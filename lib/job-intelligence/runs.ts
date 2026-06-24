@@ -7,6 +7,7 @@ import {
   buildJobIntelligenceInputHash,
 } from "@/lib/job-intelligence/input";
 import { requestJobIntelligence } from "@/lib/job-intelligence/openai-client";
+import { requestJobIntelligenceWithCache } from "@/lib/job-intelligence/cache";
 import {
   getLatestValidationReport,
   validateJobIntelligenceRun,
@@ -207,7 +208,11 @@ export async function processJobIntelligenceRun(
     promptVersion: run.promptVersion,
     schemaVersion: run.schemaVersion,
   };
-  const result = await request(input, requestConfig);
+  const result = await requestJobIntelligenceWithCache({
+    input,
+    config: requestConfig,
+    request,
+  });
   const updated = await prisma.jobIntelligenceRun.update({
     where: { id: run.id },
     data: resultUpdateData(result, now),

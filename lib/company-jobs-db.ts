@@ -9,6 +9,10 @@ import {
 } from "@/lib/job-publication";
 import { prisma } from "@/lib/prisma";
 import { prepareReadyScenarioPackage } from "@/lib/scenario-packages-db";
+import {
+  buildPublishedJobPresentation,
+  type EnglishAssessmentMode,
+} from "@/lib/published-job-presentation";
 import type { CandidateApplication } from "@/types";
 
 export type CompanyJobStats = {
@@ -26,6 +30,7 @@ export type CompanyJobStats = {
 export type CompanyJobListItem = {
   id: string;
   companyProfileId: string;
+  accountCompanyName: string;
   companyName: string;
   sector: string;
   jobTitle: string;
@@ -34,6 +39,7 @@ export type CompanyJobListItem = {
   createdAt: string;
   updatedAt: string;
   englishModuleEnabled: boolean;
+  englishAssessmentMode: EnglishAssessmentMode;
   publicationStatus: JobPublicationStatus;
   publishedAt?: string;
   scenarioPackage: {
@@ -51,6 +57,9 @@ export type CompanyJobDetail = CompanyJobListItem & {
   productType: string;
   targetUsers: string;
   realBusinessProblems: string;
+  location: string | null;
+  workModel: string | null;
+  missingPracticalInfo: string[];
   jobPostText: string;
   firstMonthResponsibilities: string;
   successDefinition: string;
@@ -357,6 +366,7 @@ function mapCompanyJobListItem(
   row: JobAnalysisRow,
   stats: CompanyJobStats = emptyStats()
 ): CompanyJobListItem {
+  const presentation = buildPublishedJobPresentation(row);
   const publicationStatus = resolveCanonicalJobPublicationStatus({
     publicationStatus: row.publicationStatus,
     publishedAt: row.publishedAt,
@@ -375,14 +385,16 @@ function mapCompanyJobListItem(
   return {
     id: row.id,
     companyProfileId: row.companyProfileId,
-    companyName: row.companyProfile.companyName,
-    sector: row.companyProfile.sector,
+    accountCompanyName: presentation.accountContext.companyName,
+    companyName: presentation.displayCompanyName,
+    sector: presentation.postingContext.sector ?? row.companyProfile.sector,
     jobTitle: row.jobTitle,
     roleFamily: row.roleFamily,
     seniority: row.seniority,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
-    englishModuleEnabled: row.englishModuleEnabled,
+    englishModuleEnabled: presentation.evaluation.englishAssessmentMode === "active",
+    englishAssessmentMode: presentation.evaluation.englishAssessmentMode,
     publicationStatus,
     publishedAt: row.publishedAt?.toISOString(),
     scenarioPackage,
@@ -396,22 +408,34 @@ function mapCompanyJobDetail(
   stats: CompanyJobStats = emptyStats()
 ): CompanyJobDetail {
   const base = mapCompanyJobListItem(row, stats);
+  const presentation = buildPublishedJobPresentation(row);
+  const missingPracticalInfo = [
+    presentation.practicalInfo.location ? null : "Lokasyon",
+    presentation.practicalInfo.workModelLabel ? null : "Çalışma modeli",
+    presentation.practicalInfo.compensation ? null : "Maaş aralığı",
+    presentation.practicalInfo.startDate ? null : "Başlama tarihi",
+  ].filter((item): item is string => Boolean(item));
   return {
     ...base,
-    companyDescription: row.companyProfile.companyDescription,
-    productType: row.companyProfile.productType,
-    targetUsers: row.companyProfile.targetUsers,
-    realBusinessProblems: row.companyProfile.realBusinessProblems,
-    jobPostText: row.jobPostText,
-    firstMonthResponsibilities: row.firstMonthResponsibilities,
-    successDefinition: row.successDefinition,
+    companyDescription:
+      presentation.postingContext.companyDescription ??
+      row.companyProfile.companyDescription,
+    productType: presentation.postingContext.productType ?? row.companyProfile.productType,
+    targetUsers: presentation.postingContext.targetUsers.join(", ") || row.companyProfile.targetUsers,
+    realBusinessProblems: presentation.realJobProblem ?? "",
+    location: presentation.practicalInfo.location,
+    workModel: presentation.practicalInfo.workModelLabel,
+    missingPracticalInfo,
+    jobPostText: presentation.role.summary,
+    firstMonthResponsibilities: presentation.role.responsibilities.join("\n"),
+    successDefinition: presentation.role.successExpectation ?? "",
     techStack: parseJsonArray(row.techStack),
     mustHaveSkills: parseJsonArray(row.mustHaveSkills),
     niceToHaveSkills: parseJsonArray(row.niceToHaveSkills),
     criticalSkillAreas: parseJsonArray(row.criticalSkillAreas),
     evaluationPriorities: parseJsonArray(row.evaluationPriorities),
     analysisDepth: row.analysisDepth,
-    candidateTimeLimit: row.candidateTimeLimit,
+    candidateTimeLimit: presentation.evaluation.durationLabel,
     scenarioPreference: row.scenarioPreference,
     englishModuleUseCases: parseJsonArray(row.englishModuleUseCases),
     englishModuleIntensity: row.englishModuleIntensity,

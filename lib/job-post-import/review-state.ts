@@ -1,11 +1,10 @@
 export type MissingFieldChoice = "leave" | "fill";
 
 export type WorkModelValue =
-  | "Ofis"
-  | "Hibrit"
-  | "Remote"
-  | "Farketmez"
-  | "Belirsiz / görüşmede netleşsin";
+  | "onsite"
+  | "hybrid"
+  | "remote"
+  | "unknown";
 
 export type AvailabilityValue =
   | "Hemen"
@@ -129,7 +128,7 @@ export function buildPracticalHiringNotes(
   const values = answers.practicalValues;
   const notes = [
     values.location?.trim() ? `Lokasyon: ${values.location.trim()}` : null,
-    values.workModel ? `Çalışma modeli: ${values.workModel}` : null,
+    values.workModel ? `Çalışma modeli: ${workModelLabel(values.workModel)}` : null,
     formatSalaryRange(values)
       ? `Maaş aralığı: ${formatSalaryRange(values)}`
       : null,
@@ -142,6 +141,13 @@ export function buildPracticalHiringNotes(
   ].filter(Boolean) as string[];
 
   return notes;
+}
+
+function workModelLabel(value: WorkModelValue) {
+  if (value === "onsite") return "Ofisten / On-site";
+  if (value === "hybrid") return "Hibrit";
+  if (value === "remote") return "Uzaktan / Remote";
+  return "Belirsiz / görüşmede netleşsin";
 }
 
 export function appendPracticalHiringNotes(

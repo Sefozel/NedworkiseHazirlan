@@ -320,6 +320,7 @@ model JobAnalysis {
   customScenarioText         String?
   customScenarioGoal         String?
   englishModuleEnabled       Boolean        @default(false)
+  englishAssessmentMode      String         @default("disabled")
   englishModuleUseCases      String         @default("[]")
   englishModuleIntensity     String         @default("SHORT")
   englishScoreImpact         String         @default("REPORT_ONLY")
@@ -571,6 +572,12 @@ model ScenarioPackage {
   seniorReviewCaseJson       String?
   candidatePreviewJson       String      @default("{}")
   companyEvidenceJson        String      @default("{}")
+  scenarioDataPackJson       String?
+  scenarioDataPackEvaluationJson String?
+  scenarioDataPackVersion    String?
+  scenarioDataPackHash       String?
+  scenarioDataPackGeneratedAt DateTime?
+  scenarioDataPackSource     String?
   preparedAt                 DateTime    @default(now())
   publishedAt                DateTime?
   createdAt                  DateTime    @default(now())
@@ -690,4 +697,30 @@ model NedaHumanReportAiCache {
   @@index([candidateId])
   @@index([provider, model])
   @@index([expiresAt])
+}
+
+model OpenAiCallCache {
+  id                 String    @id @default(cuid())
+  cacheKey           String    @unique
+  cacheScope         String
+  inputHash          String
+  model              String
+  promptVersion      String
+  schemaVersion      String
+  frameworkVersion   String?
+  companyContextHash String?
+  jobTextHash        String?
+  payloadHash        String?
+  responseJson       String
+  metadataJson       String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  lastHitAt          DateTime?
+  hitCount           Int       @default(0)
+
+  @@index([cacheScope, model])
+  @@index([cacheScope, inputHash])
+  @@index([cacheScope, jobTextHash])
+  @@index([cacheScope, companyContextHash])
+  @@index([createdAt])
 }

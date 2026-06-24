@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ENGLISH_ROLE_FIT_INTENSITIES,
+  ENGLISH_ASSESSMENT_MODES,
   ENGLISH_ROLE_FIT_USE_CASES,
   ENGLISH_SCORE_IMPACTS,
   VOICE_INTERVIEW_LANGUAGE_MODES,
@@ -101,12 +102,42 @@ export const SCENARIO_PREFERENCES = [
 
 export const PRACTICAL_WORK_MODELS = [
   "",
-  "Ofis",
-  "Hibrit",
-  "Remote",
-  "Farketmez",
-  "Belirsiz / görüşmede netleşsin",
+  "onsite",
+  "hybrid",
+  "remote",
+  "unknown",
 ] as const;
+
+export type WorkModel = Exclude<(typeof PRACTICAL_WORK_MODELS)[number], "">;
+
+export function normalizeWorkModel(value: unknown): (typeof PRACTICAL_WORK_MODELS)[number] {
+  if (typeof value !== "string") return "";
+  const text = value.trim();
+  if (!text) return "";
+  const normalized = text
+    .toLocaleLowerCase("tr-TR")
+    .replace(/[._]/g, " ")
+    .replace(/\s+/g, " ");
+  if (/^(onsite|on site|on-site|office|in office|in-office|ofis|ofisten)$/.test(normalized)) {
+    return "onsite";
+  }
+  if (/5\s*days?\s*(in|at)\s*(the\s*)?office|tam zamanlı ofis/.test(normalized)) {
+    return "onsite";
+  }
+  if (/^(hybrid|hibrit|partly remote|partially remote)$/.test(normalized)) {
+    return "hybrid";
+  }
+  if (/\b\d+\s*days?\s*(office|ofis)\b/.test(normalized)) {
+    return "hybrid";
+  }
+  if (/^(remote|fully remote|work from home|wfh|uzaktan)$/.test(normalized)) {
+    return "remote";
+  }
+  if (/farketmez|esnek|belirsiz|görüşmede|gorusmede|unknown/.test(normalized)) {
+    return "unknown";
+  }
+  return "";
+}
 
 export const PRACTICAL_START_DATE_TYPES = [
   "",
@@ -159,7 +190,10 @@ const practicalSalaryAmountSchema = z.preprocess((value) => {
 export const practicalHiringInfoSchema = z
   .object({
     location: z.string().trim().optional().default(""),
-    workModel: z.enum(PRACTICAL_WORK_MODELS).optional().default(""),
+    workModel: z
+      .preprocess((value) => normalizeWorkModel(value), z.enum(PRACTICAL_WORK_MODELS))
+      .optional()
+      .default(""),
     salaryMin: practicalSalaryAmountSchema,
     salaryMax: practicalSalaryAmountSchema,
     salaryCurrency: z.enum(PRACTICAL_SALARY_CURRENCIES).optional().default("TRY"),
@@ -219,6 +253,7 @@ export const jobAnalysisInputSchema = z.object({
   customScenarioText: z.string().trim().optional().default(""),
   customScenarioGoal: z.string().trim().optional().default(""),
   englishModuleEnabled: z.boolean().default(false),
+  englishAssessmentMode: z.enum(ENGLISH_ASSESSMENT_MODES).default("disabled"),
   englishModuleUseCases: z
     .array(z.enum(ENGLISH_ROLE_FIT_USE_CASES))
     .default([]),
@@ -240,8 +275,12 @@ export const jobAnalysisInputSchema = z.object({
 type ParsedJobAnalysisInput = z.infer<typeof jobAnalysisInputSchema>;
 export type JobAnalysisInput = Omit<
   ParsedJobAnalysisInput,
-  "evaluationIntent" | "approvedEvaluationPlan" | "aiEvaluationPlanDraft"
+  | "evaluationIntent"
+  | "approvedEvaluationPlan"
+  | "aiEvaluationPlanDraft"
+  | "englishAssessmentMode"
 > & {
+  englishAssessmentMode?: ParsedJobAnalysisInput["englishAssessmentMode"];
   evaluationIntent?: ParsedJobAnalysisInput["evaluationIntent"];
   approvedEvaluationPlan?: ApprovedEvaluationPlan;
   aiEvaluationPlanDraft?: unknown;
@@ -773,7 +812,7 @@ function followUpDirectionsFor(roleFamily: string) {
 
 function splitProblemStatements(value: string) {
   return value
-    .split(/\n|;|•|(?:^|\n)\s*[-–—]\s*|\d+\.\s+/)
+    .split(/\n|;|(?:^|\n)\s*(?:[-*•]|\d+[.)])\s+/)
     .map((item) => item.trim())
     .filter(Boolean);
 }

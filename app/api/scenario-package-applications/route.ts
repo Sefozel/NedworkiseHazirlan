@@ -358,9 +358,13 @@ export async function POST(request: Request) {
           rubricProfile: scenarioPackage.rubricProfile,
           companyExplanation: scenarioPackage.companyExplanation,
           seniorReviewCaseJson: scenarioPackage.seniorReviewCaseJson,
+          scenarioDataPackJson: scenarioPackage.scenarioDataPackJson,
+          scenarioDataPackVersion: scenarioPackage.scenarioDataPackVersion,
+          scenarioDataPackHash: scenarioPackage.scenarioDataPackHash,
           candidateSkillProfile,
           englishRoleFit: {
             enabled: scenarioPackage.jobAnalysis.englishModuleEnabled,
+            mode: scenarioPackage.jobAnalysis.englishAssessmentMode,
             useCases: parseJsonArray(
               scenarioPackage.jobAnalysis.englishModuleUseCases
             ),
@@ -379,6 +383,8 @@ export async function POST(request: Request) {
             productType: scenarioPackage.jobAnalysis.companyProfile.productType,
             englishModuleEnabled:
               scenarioPackage.jobAnalysis.englishModuleEnabled,
+            englishAssessmentMode:
+              scenarioPackage.jobAnalysis.englishAssessmentMode,
             englishModuleUseCases: parseJsonArray(
               scenarioPackage.jobAnalysis.englishModuleUseCases
             ),

@@ -42,6 +42,8 @@ async function createPublishedJob({
   companyProfileId,
   title,
   englishModuleEnabled = false,
+  englishScoreImpact = "REPORT_ONLY",
+  voiceInterviewLanguageMode = "TURKISH",
   successDefinition =
     "Başarı, üretim etkisini doğru önceliklendirmek ve çözümü anlaşılır biçimde açıklamakla görünür.",
   practicalHiringInfoJson = {},
@@ -49,6 +51,8 @@ async function createPublishedJob({
   companyProfileId: string;
   title: string;
   englishModuleEnabled?: boolean;
+  englishScoreImpact?: string;
+  voiceInterviewLanguageMode?: string;
   successDefinition?: string;
   practicalHiringInfoJson?: Record<string, unknown>;
 }) {
@@ -90,6 +94,9 @@ async function createPublishedJob({
         ],
       }),
       englishModuleEnabled,
+      englishAssessmentMode: englishModuleEnabled ? "active" : "disabled",
+      englishScoreImpact,
+      voiceInterviewLanguageMode,
       publicationStatus: "PUBLISHED",
       publishedAt: new Date(),
     },
@@ -143,6 +150,8 @@ async function assertViewModelPolish() {
     companyProfileId: company.id,
     title: "Junior Database Administrator Remote",
     englishModuleEnabled: true,
+    englishScoreImpact: "OVERALL_5",
+    voiceInterviewLanguageMode: "TURKISH_PLUS_ONE_ENGLISH",
     successDefinition: "",
     practicalHiringInfoJson: {
       location: "İstanbul",
@@ -168,8 +177,8 @@ async function assertViewModelPolish() {
     "Yedekleme ve kurtarma süreçlerinde sorun inceleme yapar.",
   ]);
   assert.ok(
-    !minimalDetail.realBusinessProblem.includes("İzleme, erişilebilirlik"),
-    "Real problem should not repeat responsibility lines"
+    minimalDetail.realBusinessProblem.includes("Veritabanı erişim gecikmesi"),
+    "Selected scenario problem should be the public real problem"
   );
   assert.ok(
     !/NEDA senaryo odak notu|strong signal|rubric/i.test(
@@ -178,8 +187,8 @@ async function assertViewModelPolish() {
     "Internal scenario notes should not be public"
   );
   assert.ok(
-    minimalDetail.realBusinessProblem.includes("Üretim veritabanında"),
-    "Remaining real problem should stay visible"
+    !minimalDetail.realBusinessProblem.includes("İzleme, erişilebilirlik"),
+    "Real problem should not repeat responsibility lines"
   );
 
   assert.deepEqual(minimalDetail.mustHaveSkills, [

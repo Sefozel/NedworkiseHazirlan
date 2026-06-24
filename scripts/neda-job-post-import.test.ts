@@ -372,7 +372,7 @@ const filledReview: ImportReviewAnswerState = {
   },
   practicalValues: {
     location: "İstanbul, Türkiye",
-    workModel: "Hibrit",
+    workModel: "hybrid",
     salaryMin: "100000",
     salaryMax: "150000",
     salaryCurrency: "TRY",

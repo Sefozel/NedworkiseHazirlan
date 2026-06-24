@@ -161,7 +161,7 @@ export type AiJobPostImportAnalysis = {
     preferredTechnologies: ExtractedField<string[]>;
   };
   language: {
-    englishRequired: ExtractedField<boolean>;
+    englishRequired: ExtractedField<string | boolean>;
     englishUseCases: ExtractedField<string[]>;
     recommendedIntensity: ExtractedField<string>;
   };
@@ -413,6 +413,14 @@ export function aiDraftToImportAnalysis({
   const supportSkillLabels = draft.skills.supporting.map((skill) => skill.label);
   const preferredSkillLabels = draft.skills.preferred.map((skill) => skill.label);
   const companyStackLabels = draft.skills.companyStackContext.map((skill) => skill.label);
+  const skillSignals = splitSkillSignals({
+    core: coreSkillLabels,
+    supporting: supportSkillLabels,
+    preferred: preferredSkillLabels,
+    companyStack: companyStackLabels,
+    evidenceText: evidenceTextForMapper(draft),
+  });
+  const englishDecision = englishModuleDecision(draft);
   const responsibilities = draft.role.primaryResponsibilities.value ?? [];
   const focusAreas = [
     ...responsibilities,
@@ -443,15 +451,31 @@ export function aiDraftToImportAnalysis({
     responsibilities: toExtracted(draft.role.primaryResponsibilities),
     requiredQualifications: fieldFromList(coreSkillLabels, "inferred", draft.skills.core.flatMap((skill) => skill.evidence)),
     preferredQualifications: fieldFromList(preferredSkillLabels, "inferred", draft.skills.preferred.flatMap((skill) => skill.evidence)),
-    technologies: fieldFromList([...coreSkillLabels, ...supportSkillLabels, ...preferredSkillLabels, ...companyStackLabels], "inferred", []),
+    technologies: fieldFromList(skillSignals.technologies, "inferred", []),
     technologyGroups: {
-      primaryTechnologies: fieldFromList(coreSkillLabels, "inferred", []),
-      supportingTools: fieldFromList(supportSkillLabels, "inferred", []),
-      adjacentTechnologies: fieldFromList(companyStackLabels, "inferred", []),
-      preferredTechnologies: fieldFromList(preferredSkillLabels, "inferred", []),
+      primaryTechnologies: fieldFromList(
+        skillSignals.coreTechnologies,
+        "inferred",
+        []
+      ),
+      supportingTools: fieldFromList(
+        skillSignals.supportingTechnologies,
+        "inferred",
+        []
+      ),
+      adjacentTechnologies: fieldFromList(
+        skillSignals.companyStackTechnologies,
+        "inferred",
+        []
+      ),
+      preferredTechnologies: fieldFromList(
+        skillSignals.preferredTechnologies,
+        "inferred",
+        []
+      ),
     },
     language: {
-      englishRequired: toExtracted(draft.languageRequirements.englishRequired),
+      englishRequired: englishDecision,
       englishUseCases: toExtracted(draft.languageRequirements.usageAreas),
       recommendedIntensity: toExtracted(draft.languageRequirements.suggestedModuleIntensity),
     },
@@ -523,7 +547,7 @@ export function aiDraftToImportAnalysis({
       jobPostText: draft.role.summary.value ?? "",
       firstMonthResponsibilities: responsibilities.map((item) => `- ${item}`).join("\n"),
       successDefinition: draft.role.successExpectation.value ?? "",
-      techStackText: [...coreSkillLabels, ...supportSkillLabels, ...preferredSkillLabels].join(", "),
+      techStackText: skillSignals.technologies.join(", "),
       mustHaveSkillsText: coreSkillLabels.join(", "),
       niceToHaveSkillsText: [...supportSkillLabels, ...preferredSkillLabels].join(", "),
       criticalSkillAreas: [],
@@ -534,8 +558,8 @@ export function aiDraftToImportAnalysis({
       wantsCustomScenario: false,
       customScenarioText: "",
       customScenarioGoal: "",
-      englishModuleEnabled: false,
-      englishModuleUseCases: [],
+      englishModuleEnabled: englishDecision.value !== "Kapalı kalsın",
+      englishModuleUseCases: englishDecision.value === "Kapalı kalsın" ? [] : ["Teknik doküman / yazılı iletişim"],
       englishModuleIntensity: "SHORT",
       englishScoreImpact: "REPORT_ONLY",
       voiceInterviewLanguageMode: "TURKISH",
@@ -750,6 +774,288 @@ function fieldFromList(
     evidence: sourceEvidence,
     requiresCompanyApproval: true,
   });
+}
+
+export function splitSkillSignals(groups: {
+  core: string[];
+  supporting: string[];
+  preferred: string[];
+  companyStack: string[];
+  evidenceText?: string[];
+}) {
+  const coreTechnologies = normalizeTechnologyItems(groups.core);
+  const supportingTechnologies = normalizeTechnologyItems(groups.supporting);
+  const preferredTechnologies = normalizeTechnologyItems(groups.preferred);
+  const companyStackTechnologies = normalizeTechnologyItems(groups.companyStack);
+  const evidenceTechnologies = extractDataAnalyticsTools(groups.evidenceText ?? []);
+  return {
+    coreTechnologies,
+    supportingTechnologies,
+    preferredTechnologies,
+    companyStackTechnologies,
+    evidenceTechnologies,
+    technologies: uniqueStrings([
+      ...coreTechnologies,
+      ...supportingTechnologies,
+      ...preferredTechnologies,
+      ...companyStackTechnologies,
+      ...evidenceTechnologies,
+    ]),
+    softSkills: uniqueStrings(
+      [...groups.core, ...groups.supporting, ...groups.preferred].filter(isSoftSkill)
+    ),
+    domainTaskSignals: uniqueStrings(
+      [...groups.core, ...groups.supporting, ...groups.preferred].filter(
+        isDomainTaskSignal
+      )
+    ),
+  };
+}
+
+export function normalizeTechnologyItems(values: string[]) {
+  return uniqueStrings(values.filter(isLikelyTechnologyOrTool));
+}
+
+export function extractDataAnalyticsTools(values: string[]) {
+  const haystack = values.join("\n");
+  const matches: string[] = [];
+  for (const tool of DATA_ANALYTICS_TOOLS) {
+    if (tool.pattern.test(haystack)) {
+      matches.push(tool.label);
+    }
+  }
+  return uniqueStrings(matches);
+}
+
+export function isLikelyTechnologyOrTool(value: string) {
+  const text = normalize(value);
+  if (!text) return false;
+  if (isSoftSkill(value) || isDomainTaskSignal(value)) return false;
+  if (
+    /\b(analytical|communication|collaboration|problem solving|team oriented|stakeholder|interpreting complex data|feature effectiveness|purchase analysis|player behavior|user event|behavior analysis)\b/.test(
+      text
+    )
+  ) {
+    return false;
+  }
+  if (
+    text === "r" ||
+    /\b(sql|python|r language|tableau|power bi|looker|bigquery|excel|google sheets|spreadsheet|spss|sas|matlab|dbt|snowflake|redshift|databricks|airflow|amplitude|mixpanel|firebase|ga4|google analytics|data studio|metabase|superset)\b/.test(text)
+  ) {
+    return true;
+  }
+  if (
+    /\b(javascript|typescript|node\.?js|react|next\.?js|nest\.?js|vue|angular|java|spring|go|golang|c#|\.net|php|ruby|rails|swift|kotlin|scala)\b/.test(
+      text
+    )
+  ) {
+    return true;
+  }
+  if (
+    /\b(postgresql|postgres|mysql|mssql|sql server|oracle|mongodb|redis|elasticsearch|opensearch|dynamodb|cassandra|database|vector db|pinecone|weaviate|qdrant)\b/.test(
+      text
+    )
+  ) {
+    return true;
+  }
+  if (
+    /\b(aws|azure|gcp|docker|kubernetes|terraform|jenkins|github|gitlab|git|jira|confluence|figma|linux|nginx|kafka|rabbitmq|ci cd|cicd)\b/.test(
+      text
+    )
+  ) {
+    return true;
+  }
+  if (/\b(tool|tools|platform|framework|library|language|database|bi)\b/.test(text)) {
+    return true;
+  }
+  return false;
+}
+
+const DATA_ANALYTICS_TOOLS: Array<{ label: string; pattern: RegExp }> = [
+  { label: "SQL", pattern: tokenPattern("SQL") },
+  { label: "Python", pattern: tokenPattern("Python") },
+  { label: "R", pattern: tokenPattern("R") },
+  { label: "Excel", pattern: tokenPattern("Excel") },
+  { label: "Google Sheets", pattern: phrasePattern("Google Sheets") },
+  { label: "Power BI", pattern: phrasePattern("Power BI") },
+  { label: "Tableau", pattern: tokenPattern("Tableau") },
+  { label: "Looker Studio", pattern: phrasePattern("Looker Studio") },
+  { label: "Looker", pattern: tokenPattern("Looker") },
+  { label: "BigQuery", pattern: tokenPattern("BigQuery") },
+  { label: "Snowflake", pattern: tokenPattern("Snowflake") },
+  { label: "PostgreSQL", pattern: tokenPattern("PostgreSQL") },
+  { label: "MySQL", pattern: tokenPattern("MySQL") },
+  { label: "pandas", pattern: tokenPattern("pandas") },
+  { label: "NumPy", pattern: tokenPattern("NumPy") },
+  { label: "Jupyter", pattern: tokenPattern("Jupyter") },
+  { label: "dbt", pattern: tokenPattern("dbt") },
+];
+
+function tokenPattern(token: string) {
+  return new RegExp(`(^|[^A-Za-z0-9_+#.-])${escapeRegExp(token)}([^A-Za-z0-9_+#.-]|$)`, "i");
+}
+
+function phrasePattern(phrase: string) {
+  const parts = phrase
+    .trim()
+    .split(/\s+/)
+    .map(escapeRegExp)
+    .join("[\\s-]+");
+  return new RegExp(`(^|[^A-Za-z0-9_+#.-])${parts}([^A-Za-z0-9_+#.-]|$)`, "i");
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function isSoftSkill(value: string) {
+  const text = normalize(value);
+  return /\b(communication|collaboration|teamwork|team oriented|analytical thinking|analytical skills|problem solving|stakeholder|presentation|english|documentation|responsible|eager|ownership)\b/.test(
+    text
+  );
+}
+
+export function isDomainTaskSignal(value: string) {
+  const text = normalize(value);
+  return /\b(player behavior|purchase behavior|purchase analysis|user event|event analysis|feature effectiveness|engagement metrics|retention|cohort|funnel|ab test|a b test|product analytics|business analysis|interpreting complex data|data set|data sets)\b/.test(
+    text
+  );
+}
+
+function englishModuleDecision(
+  draft: AiJobAnalysisDraft
+): ExtractedField<string | boolean> {
+  const evidenceText = JSON.stringify(draft.rawOpenAiSnapshot)
+    .toLocaleLowerCase("en-US")
+    .replace(/\s+/g, " ");
+  const explicitEnglish = /\b(fluent|professional|excellent|good command of|strong)\s+english\b|\benglish\s+(required|must|required|mandatory|proficiency)\b|ingilizce/i.test(
+    evidenceText
+  );
+  if (explicitEnglish || draft.languageRequirements.englishRequired.value === true) {
+    return {
+      value: "Aç",
+      confidence: "HIGH",
+      sourceSnippet:
+        draft.languageRequirements.englishRequired.evidence[0]?.quote ??
+        findEvidenceQuote(draft, /english|ingilizce/i),
+      reason: "İlanda İngilizce gerekliliği açık sinyal olarak görünüyor.",
+      needsHumanReview: true,
+    };
+  }
+  if (
+    draft.rawOpenAiSnapshot.detectedLanguage === "en" ||
+    looksLikeEnglishPosting(draft)
+  ) {
+    return {
+      value: "Sadece raporda öneri olarak göster",
+      confidence: "MEDIUM",
+      sourceSnippet: findEvidenceQuote(draft, /./),
+      reason:
+        "İlan İngilizce yazılmış; açık İngilizce zorunluluğu yok, firma onayıyla rapor önerisi olarak kullanılmalı.",
+      needsHumanReview: true,
+    };
+  }
+  return {
+    value: "Kapalı kalsın",
+    confidence: "LOW",
+    sourceSnippet: null,
+    reason: "İlanda açık İngilizce gerekliliği veya güçlü dil sinyali yok.",
+    needsHumanReview: true,
+  };
+}
+
+function looksLikeEnglishPosting(draft: AiJobAnalysisDraft) {
+  if (draft.rawOpenAiSnapshot.detectedLanguage === "tr") return false;
+  const text = evidenceTextForMapper(draft)
+    .concat(draft.rawOpenAiSnapshot.conciseSummary)
+    .join(" ")
+    .toLocaleLowerCase("en-US");
+  if (!text.trim()) return false;
+  const englishMarkers = text.match(
+    /\b(the|and|with|for|will|you|our|we|experience|requirements|skills|development|analysis|communication|team|ability|required|preferred)\b/g
+  ) ?? [];
+  const turkishMarkers = text.match(
+    /\b(ve|ile|için|olan|gereken|tercihen|deneyim|takım|ekip|beceri|aranan|nitelikler|sorumluluklar)\b/g
+  ) ?? [];
+  return englishMarkers.length >= 4 && englishMarkers.length > turkishMarkers.length * 2;
+}
+
+function findEvidenceQuote(draft: AiJobAnalysisDraft, pattern: RegExp) {
+  const raw = draft.rawOpenAiSnapshot;
+  const evidence = [
+    ...raw.roleFrame.primaryRole.evidence,
+    ...raw.roleFrame.primaryResponsibilities.flatMap((item) => item.evidence),
+    ...raw.skills.core.flatMap((item) => item.evidence),
+    ...raw.skills.supporting.flatMap((item) => item.evidence),
+    ...raw.skills.preferred.flatMap((item) => item.evidence),
+  ];
+  return evidence.find((item) => pattern.test(item.quote))?.quote ?? null;
+}
+
+function evidenceTextForMapper(draft: AiJobAnalysisDraft) {
+  const raw = draft.rawOpenAiSnapshot;
+  return uniqueStrings([
+    raw.conciseSummary,
+    raw.company.postingCompanyName.value ?? "",
+    raw.company.sector.value ?? "",
+    raw.company.productType.value ?? "",
+    raw.company.companyDescription.value ?? "",
+    raw.roleFrame.explicitTitle.value ?? "",
+    raw.roleFrame.primaryRole.displayLabel,
+    raw.roleFrame.primaryRole.specialization ?? "",
+    ...raw.company.targetUsers.values,
+    ...raw.roleFrame.primaryRole.evidence.map((item) => item.quote),
+    ...raw.roleFrame.primaryResponsibilities.flatMap((item) => [
+      item.label,
+      ...item.evidence.map((evidenceItem) => evidenceItem.quote),
+    ]),
+    ...raw.roleFrame.implementationSurfaces.flatMap((item) => [
+      item.label,
+      ...item.evidence.map((evidenceItem) => evidenceItem.quote),
+    ]),
+    ...raw.roleFrame.supportSignals.flatMap((item) => [
+      item.label,
+      ...item.evidence.map((evidenceItem) => evidenceItem.quote),
+    ]),
+    ...raw.roleFrame.preferredDepth.flatMap((item) => [
+      item.label,
+      ...item.evidence.map((evidenceItem) => evidenceItem.quote),
+    ]),
+    ...raw.roleFrame.domainContext.flatMap((item) => [
+      item.label,
+      ...item.evidence.map((evidenceItem) => evidenceItem.quote),
+    ]),
+    ...raw.skills.core.flatMap((item) => [
+      item.displayLabel,
+      ...item.evidence.map((evidenceItem) => evidenceItem.quote),
+    ]),
+    ...raw.skills.supporting.flatMap((item) => [
+      item.displayLabel,
+      ...item.evidence.map((evidenceItem) => evidenceItem.quote),
+    ]),
+    ...raw.skills.preferred.flatMap((item) => [
+      item.displayLabel,
+      ...item.evidence.map((evidenceItem) => evidenceItem.quote),
+    ]),
+    ...raw.skills.notAssessmentCritical.flatMap((item) => [
+      item.displayLabel,
+      ...item.evidence.map((evidenceItem) => evidenceItem.quote),
+    ]),
+  ]);
+}
+
+function uniqueStrings(values: string[]) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const value of values) {
+    const cleaned = value.trim();
+    if (!cleaned) continue;
+    const key = normalize(cleaned);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+  }
+  return out;
 }
 
 function emptyExtracted<T>(value: T | null): ExtractedField<T> {

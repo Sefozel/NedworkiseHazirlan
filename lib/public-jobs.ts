@@ -10,6 +10,11 @@ import {
   type PracticalHiringInfo,
 } from "@/lib/job-analysis";
 import { prisma } from "@/lib/prisma";
+import {
+  buildPublishedJobPresentation,
+  type EnglishAssessmentMode,
+  type PublishedJobPresentationRow,
+} from "@/lib/published-job-presentation";
 import { prepareReadyScenarioPackage } from "@/lib/scenario-packages-db";
 
 type PublicSearchParams = Record<string, string | string[] | undefined>;
@@ -43,6 +48,7 @@ export type PublicJobListItem = {
   candidateTimeLimit: string;
   scenarioType: string;
   englishModuleEnabled: boolean;
+  englishAssessmentMode: EnglishAssessmentMode;
   scenarioPackageId: string;
   publicJobPath: string;
   publicApplyPath: string;
@@ -101,9 +107,15 @@ type PublicJobRow = {
   criticalSkillAreas: string;
   candidateTimeLimit: string;
   englishModuleEnabled: boolean;
+  englishAssessmentMode?: string | null;
+  englishScoreImpact: string;
+  voiceInterviewLanguageMode: string;
   practicalHiringInfoJson: string;
   analysisOutputJson: string;
   scenarioBriefJson: string;
+  draftInputJson: string;
+  aiJobAnalysisDraftJson: string | null;
+  approvedEvaluationPlanJson: string | null;
   publicationStatus: string | null;
   publishedAt: Date | string | null;
   scenarioPackage?: {
@@ -112,6 +124,8 @@ type PublicJobRow = {
     title: string;
     scenarioType: string;
     estimatedDurationMinutes: number;
+    problemContext: string;
+    candidateTask: string;
     publishedAt?: Date | string | null;
   } | null;
   companyProfile: {
@@ -309,39 +323,19 @@ export async function getPublicJobForApply(jobAnalysisId: string) {
 }
 
 export function resolveCandidateFacingCompanyContext(
-  row: Pick<PublicJobRow, "scenarioBriefJson" | "companyProfile">
+  row: PublishedJobPresentationRow
 ): CandidateFacingCompanyContext {
-  const scenarioBrief = parseScenarioBrief(row.scenarioBriefJson);
-  const companyName = cleanText(
-    scenarioBrief?.companyName ?? row.companyProfile.companyName
-  );
-  const profileCompanyName = cleanText(row.companyProfile.companyName);
+  const presentation = buildPublishedJobPresentation(row);
   const usesImportedContext =
-    Boolean(scenarioBrief?.companyName) &&
-    Boolean(companyName) &&
-    companyName.toLocaleLowerCase("tr-TR") !==
-      profileCompanyName.toLocaleLowerCase("tr-TR");
-  const sector = cleanSector(scenarioBrief?.sector ?? row.companyProfile.sector);
-  const productType = cleanText(
-    scenarioBrief?.productType ??
-      (usesImportedContext ? "" : row.companyProfile.productType)
-  );
-  const targetUsers = cleanText(
-    scenarioBrief?.targetUsers ??
-      (usesImportedContext ? "" : row.companyProfile.targetUsers)
-  );
+    presentation.postingContext.source !== "account_fallback";
 
   return {
-    companyName: companyName || profileCompanyName || "Firma",
-    sector,
-    productType: productType || null,
-    targetUsers: targetUsers || null,
-    description: usesImportedContext
-      ? null
-      : cleanPublicText(row.companyProfile.companyDescription),
-    realBusinessProblems: usesImportedContext
-      ? null
-      : cleanPublicText(row.companyProfile.realBusinessProblems),
+    companyName: presentation.displayCompanyName,
+    sector: presentation.postingContext.sector,
+    productType: presentation.postingContext.productType,
+    targetUsers: presentation.postingContext.targetUsers.join(", ") || null,
+    description: presentation.postingContext.companyDescription,
+    realBusinessProblems: presentation.realJobProblem,
     usesImportedContext,
   };
 }
@@ -413,30 +407,21 @@ function mapPublicJobDetail(
   state: "OPEN" | "PAUSED"
 ): PublicJobDetail {
   const base = mapPublicJobListItem(row);
-  const scenarioBrief = parseScenarioBrief(row.scenarioBriefJson);
+  const presentation = buildPublishedJobPresentation(row);
   const practical = parsePracticalHiringInfo(row.practicalHiringInfoJson);
-  const problemContext = scenarioBrief?.problemContext ?? [];
-  const responsibilities = splitCandidateResponsibilities(
-    cleanPublicText(row.firstMonthResponsibilities)
-  );
-  const realBusinessProblem =
-    dedupeCandidateProblemText(
-      cleanPublicText(problemContext.join("\n")) ||
-        base.company.realBusinessProblems ||
-        "",
-      responsibilities
-    );
   const conditions = [
     valueRow("Lokasyon", base.location),
     valueRow("Çalışma modeli", base.workModel),
     valueRow("Maaş aralığı", base.salaryRange),
-    valueRow("Başlama tarihi", formatStartDate(practical)),
-    valueRow("Mesai dışı nöbet / alarm sorumluluğu", practical.onCallExpectation),
+    valueRow("Başlama tarihi", presentation.practicalInfo.startDate ?? formatStartDate(practical)),
+    valueRow("Mesai dışı nöbet / alarm sorumluluğu", presentation.practicalInfo.onCallOrShift),
   ].filter((item): item is { label: string; value: string } => Boolean(item));
   const applicationSteps = [
     "Bilgilerini paylaş",
     "Role özel değerlendirmeyi tamamla",
-    row.englishModuleEnabled ? "Kısa İngilizce değerlendirmeyi tamamla" : null,
+    base.englishAssessmentMode === "active"
+      ? "Kısa İngilizce değerlendirmeyi tamamla"
+      : null,
     "Başvurunu gönder",
   ].filter((item): item is string => Boolean(item));
   const applicationNeeds = [
@@ -444,9 +429,9 @@ function mapPublicJobDetail(
     "Rol tercihlerin",
     "Role özel senaryo yanıtın",
     "Varsa proje veya GitHub bağlantın",
-    row.englishModuleEnabled ? "Kısa İngilizce yanıtın" : null,
+    base.englishAssessmentMode === "active" ? "Kısa İngilizce yanıtın" : null,
   ].filter((item): item is string => Boolean(item));
-  const roleSummary = cleanPublicText(row.jobPostText);
+  const roleSummary = presentation.role.summary;
 
   const detail: PublicJobDetail = {
     ...base,
@@ -454,9 +439,9 @@ function mapPublicJobDetail(
     companyDescription: base.company.description,
     companySignals: buildCompanySignals(base.company),
     roleSummary,
-    responsibilities,
-    successDefinition: cleanPublicText(row.successDefinition),
-    realBusinessProblem,
+    responsibilities: presentation.role.responsibilities,
+    successDefinition: presentation.role.successExpectation ?? "",
+    realBusinessProblem: presentation.realJobProblem ?? "",
     mustHaveSkills: normalizeCandidateLabelList(parseJsonArray(row.mustHaveSkills)),
     niceToHaveSkills: normalizeCandidateLabelList(parseJsonArray(row.niceToHaveSkills)),
     techStack: normalizeCandidateLabelList(parseJsonArray(row.techStack), {
@@ -479,8 +464,8 @@ function mapPublicJobDetail(
 }
 
 function mapPublicJobListItem(row: PublicJobRow): PublicJobListItem {
+  const presentation = buildPublishedJobPresentation(row);
   const company = resolveCandidateFacingCompanyContext(row);
-  const practical = parsePracticalHiringInfo(row.practicalHiringInfoJson);
   const mustHaveSkills = normalizeCandidateLabelList(parseJsonArray(row.mustHaveSkills));
   const techStack = normalizeCandidateLabelList(parseJsonArray(row.techStack), {
     preserveTechnicalTerms: true,
@@ -501,18 +486,16 @@ function mapPublicJobListItem(row: PublicJobRow): PublicJobListItem {
     jobTitle: row.jobTitle,
     roleFamily: row.roleFamily,
     seniority: row.seniority,
-    summary: cleanPublicText(row.jobPostText),
-    location: cleanText(practical.location) || null,
-    workModel: workModelLabel(practical.workModel),
-    salaryRange: formatSalaryRange(practical, row.practicalHiringInfoJson),
+    summary: presentation.role.summary,
+    location: presentation.practicalInfo.location,
+    workModel: presentation.practicalInfo.workModelLabel,
+    salaryRange: presentation.practicalInfo.compensation,
     skillPreview: preview,
     remainingSkillCount: Math.max(0, allSkillCount - preview.length),
-    candidateTimeLimit:
-      row.scenarioPackage?.estimatedDurationMinutes
-        ? `${row.scenarioPackage.estimatedDurationMinutes} dakika`
-        : row.candidateTimeLimit,
+    candidateTimeLimit: presentation.evaluation.durationLabel,
     scenarioType,
-    englishModuleEnabled: Boolean(row.englishModuleEnabled),
+    englishModuleEnabled: presentation.evaluation.englishAssessmentMode === "active",
+    englishAssessmentMode: presentation.evaluation.englishAssessmentMode,
     scenarioPackageId: row.scenarioPackage?.id ?? "",
     publicJobPath: buildPublicJobPath(row.id),
     publicApplyPath: buildPublicApplyPath(row.id),
@@ -640,8 +623,7 @@ function cleanPublicText(value?: string | null) {
 function splitCandidateResponsibilities(value: string) {
   const normalized = normalizeCandidateFacingText(value);
   const candidates = normalized
-    .split(/\n|(?:^|\s)[-•]\s+|;\s+/)
-    .flatMap((item) => item.split(/\s+-\s+/))
+    .split(/\n|;\s+/)
     .map((item) => item.replace(/^[-•]\s*/, "").trim())
     .filter(Boolean);
   const items = candidates.length > 1 ? candidates : splitSentences(normalized);

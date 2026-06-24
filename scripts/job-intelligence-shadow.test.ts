@@ -133,6 +133,9 @@ async function testQueueDedupAndShadowIsolation() {
   process.env.OPENAI_JOB_INTELLIGENCE_MODE = "shadow";
   process.env.OPENAI_API_KEY = "test-key";
   try {
+    await prisma.openAiCallCache.deleteMany({
+      where: { cacheScope: "job_intelligence", model: "unit-model" },
+    });
     const company = await prisma.companyProfile.create({
       data: {
         companyName: testId,
@@ -184,9 +187,11 @@ async function testQueueDedupAndShadowIsolation() {
     });
     assert.equal(duplicate?.id, first.id);
 
+    let requestCalls = 0;
     const processed = await processJobIntelligenceRun(first.id, {
       now: new Date("2026-06-24T10:00:00.000Z"),
       request: async (_input, config) => {
+        requestCalls += 1;
         assert.equal(config.model, "unit-model");
         return {
           ok: true,
@@ -205,6 +210,7 @@ async function testQueueDedupAndShadowIsolation() {
     });
     assert.equal(processed.status, "completed");
     assert.equal(processed.modelResolved, "unit-model-resolved");
+    assert.equal(requestCalls, 1);
     const validationRun = await prisma.jobIntelligenceValidationRun.findFirst({
       where: { jobIntelligenceRunId: first.id },
     });
@@ -217,6 +223,47 @@ async function testQueueDedupAndShadowIsolation() {
     assert.equal(unchanged.roleFamily, "Full-stack");
     assert.equal(unchanged.scenarioBriefJson, JSON.stringify({ roleFamily: "Full-stack" }));
     assert.equal(unchanged.roleIntelligenceSnapshotJson, null);
+
+    const secondJob = await prisma.jobAnalysis.create({
+      data: {
+        companyProfileId: company.id,
+        jobTitle: "Full Stack Developer",
+        roleFamily: "Full-stack",
+        seniority: "Mid",
+        jobPostText: sampleInput().jobPosting.rawText,
+        firstMonthResponsibilities: "Build features",
+        successDefinition: "Ship testable software",
+        techStack: JSON.stringify(["React", "Node.js"]),
+        mustHaveSkills: JSON.stringify(["React", "Node.js"]),
+        niceToHaveSkills: JSON.stringify(["AI integration"]),
+        criticalSkillAreas: JSON.stringify(["Debugging"]),
+        evaluationPriorities: JSON.stringify(["Quality"]),
+        analysisDepth: "Dengeli Analiz",
+        candidateTimeLimit: "20 dakika",
+        scenarioPreference: "Debugging senaryosu",
+        analysisOutputJson: JSON.stringify({ roleFamily: "Full-stack" }),
+        scenarioBriefJson: JSON.stringify({ roleFamily: "Full-stack" }),
+      },
+    });
+    const cachedRun = await enqueueJobIntelligenceRun({
+      jobAnalysisId: secondJob.id,
+      config: sampleConfig("shadow"),
+    });
+    assert.ok(cachedRun);
+    const cachedProcessed = await processJobIntelligenceRun(cachedRun.id, {
+      now: new Date("2026-06-24T10:01:00.000Z"),
+      request: async () => {
+        requestCalls += 1;
+        throw new Error("Job intelligence cache miss unexpectedly called OpenAI");
+      },
+    });
+    assert.equal(cachedProcessed.status, "completed");
+    assert.equal(cachedProcessed.modelResolved, "unit-model");
+    assert.equal(requestCalls, 1, "Second identical job should use cache hit");
+    const cacheCount = await prisma.openAiCallCache.count({
+      where: { cacheScope: "job_intelligence", model: "unit-model" },
+    });
+    assert.equal(cacheCount, 1);
 
     await prisma.jobAnalysis.update({
       where: { id: job.id },
@@ -231,6 +278,9 @@ async function testQueueDedupAndShadowIsolation() {
   } finally {
     await prisma.companyProfile.deleteMany({
       where: { companyName: testId },
+    });
+    await prisma.openAiCallCache.deleteMany({
+      where: { cacheScope: "job_intelligence", model: "unit-model" },
     });
   }
 }

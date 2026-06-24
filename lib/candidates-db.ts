@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { SKILL_AREAS } from "@/data/mock/skill-areas";
+import { scenarioDataPackSchema } from "@/lib/scenario-data-pack";
 import type {
   CandidateApplication,
   DynamicFollowUpAnswer,
@@ -234,6 +235,18 @@ function asScenarioPackageContext(
       raw.seniorReviewCaseJson && typeof raw.seniorReviewCaseJson === "string"
         ? asSeniorReviewCase(parseJson(raw.seniorReviewCaseJson))
         : asSeniorReviewCase(raw.seniorReviewCaseJson),
+    scenarioDataPack:
+      typeof raw.scenarioDataPackJson === "string"
+        ? asScenarioDataPack(parseJson(raw.scenarioDataPackJson))
+        : asScenarioDataPack(raw.scenarioDataPackJson),
+    scenarioDataPackVersion:
+      typeof raw.scenarioDataPackVersion === "string"
+        ? raw.scenarioDataPackVersion
+        : undefined,
+    scenarioDataPackHash:
+      typeof raw.scenarioDataPackHash === "string"
+        ? raw.scenarioDataPackHash
+        : undefined,
     candidateSkillProfile: asCandidateSkillProfile(raw.candidateSkillProfile),
     englishRoleFit: asEnglishRoleFitConfig(raw.englishRoleFit),
     jobAnalysis: job
@@ -358,6 +371,11 @@ function asDisplayedSkillOptions(value: unknown) {
         : null;
     })
     .filter((item): item is { id: string; label: string } => Boolean(item));
+}
+
+function asScenarioDataPack(value: unknown) {
+  const result = scenarioDataPackSchema.safeParse(value);
+  return result.success ? result.data : undefined;
 }
 
 function sameSkill(left: string, right: string) {

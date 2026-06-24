@@ -122,6 +122,10 @@ export default async function CompanyJobDetailPage({
             </CardHeader>
             <CardContent className="space-y-4 pt-0">
               <DefinitionRow label="Kıdem" value={job.seniority} />
+              <DefinitionRow label="Hesap sahibi" value={job.accountCompanyName} />
+              <DefinitionRow label="İlan bağlamı" value={job.companyName} />
+              <DefinitionRow label="Lokasyon" value={job.location} />
+              <DefinitionRow label="Çalışma modeli" value={job.workModel} />
               <DefinitionRow
                 label="Değerlendirme süresi"
                 value={job.candidateTimeLimit}
@@ -132,8 +136,10 @@ export default async function CompanyJobDetailPage({
                 value={voiceLanguageLabel(job.voiceInterviewLanguageMode)}
               />
               <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-                Henüz belirtilmeyenler: Lokasyon, çalışma modeli, maaş aralığı,
-                başlama tarihi
+                Henüz belirtilmeyenler:{" "}
+                {job.missingPracticalInfo.length
+                  ? job.missingPracticalInfo.join(", ")
+                  : "Yok"}
               </p>
             </CardContent>
           </Card>
@@ -157,7 +163,11 @@ export default async function CompanyJobDetailPage({
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <Badge variant={job.englishModuleEnabled ? "info" : "muted"}>
-                    {job.englishModuleEnabled ? "Aktif" : "Kullanılmıyor"}
+                    {job.englishAssessmentMode === "active"
+                      ? "Aktif"
+                      : job.englishAssessmentMode === "report_only"
+                        ? "Sadece raporda"
+                        : "Kullanılmıyor"}
                   </Badge>
                   {job.englishModuleEnabled ? (
                     <span className="text-xs text-muted-foreground">
@@ -222,7 +232,13 @@ function NedaAssessmentPlan({
           <DefinitionRow label="Format" value={scenario.scenarioType} />
           <DefinitionRow
             label="İngilizce değerlendirme"
-            value={job.englishModuleEnabled ? "Aktif" : "Kullanılmıyor"}
+            value={
+              job.englishAssessmentMode === "active"
+                ? "Aktif"
+                : job.englishAssessmentMode === "report_only"
+                  ? "Sadece raporda"
+                  : "Kullanılmıyor"
+            }
           />
         </div>
         <LimitedChipList

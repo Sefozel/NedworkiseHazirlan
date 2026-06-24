@@ -211,6 +211,7 @@ export async function generateScenarioSuggestionsForJobAnalysis(
   const ai = await generateAiScenarioDrafts({
     analysis: jobAnalysis,
     deterministicDrafts,
+    bypassCache: options.regenerate === true,
   });
   const attemptNumber =
     (await prisma.aiScenarioGenerationAttempt.count({ where: { jobAnalysisId } })) + 1;

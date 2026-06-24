@@ -14,6 +14,7 @@
 
 import type { Skill as _Skill } from "@/data/mock/skills";
 import type { SkillArea as _SkillArea } from "@/data/mock/skill-areas";
+import type { ScenarioDataPackV1 } from "@/lib/scenario-data-pack";
 
 // ---------- Public aliases (re-exported) ----------
 
@@ -233,6 +234,9 @@ export type ScenarioPackageApplicationContext = {
   followUpQuestions?: string[];
   companyExplanation?: string;
   seniorReviewCase?: SeniorReviewCase;
+  scenarioDataPack?: ScenarioDataPackV1;
+  scenarioDataPackVersion?: string;
+  scenarioDataPackHash?: string;
   candidateSkillProfile?: CandidateSkillProfile;
   englishRoleFit?: EnglishRoleFitConfig;
   jobAnalysis?: {

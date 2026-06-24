@@ -155,7 +155,7 @@ export function normalizeSeniority(value: string) {
 export function normalizeList(value?: string | string[] | null) {
   const raw =
     typeof value === "string"
-      ? value.split(/\n|,|;|•|(?:^|\n)\s*[-–—]\s*/)
+      ? value.split(/\n|,|;|(?:^|\n)\s*(?:[-*•]|\d+[.)])\s+/)
       : Array.isArray(value)
         ? value
         : [];

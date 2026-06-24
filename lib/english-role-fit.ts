@@ -18,12 +18,18 @@ export const VOICE_INTERVIEW_LANGUAGE_MODES = [
   "TURKISH_PLUS_ONE_ENGLISH",
   "FULL_ENGLISH",
 ] as const;
+export const ENGLISH_ASSESSMENT_MODES = [
+  "disabled",
+  "report_only",
+  "active",
+] as const;
 
 export type EnglishRoleFitUseCase = (typeof ENGLISH_ROLE_FIT_USE_CASES)[number];
 export type EnglishRoleFitIntensity = (typeof ENGLISH_ROLE_FIT_INTENSITIES)[number];
 export type EnglishScoreImpact = (typeof ENGLISH_SCORE_IMPACTS)[number];
 export type VoiceInterviewLanguageMode =
   (typeof VOICE_INTERVIEW_LANGUAGE_MODES)[number];
+export type EnglishAssessmentMode = (typeof ENGLISH_ASSESSMENT_MODES)[number];
 
 export type EnglishRoleFitConfig = {
   enabled: boolean;
@@ -32,6 +38,86 @@ export type EnglishRoleFitConfig = {
   scoreImpact: EnglishScoreImpact;
   voiceInterviewLanguageMode: VoiceInterviewLanguageMode;
 };
+
+export function normalizeEnglishAssessmentMode(
+  value: unknown
+): EnglishAssessmentMode | null {
+  return ENGLISH_ASSESSMENT_MODES.includes(value as EnglishAssessmentMode)
+    ? (value as EnglishAssessmentMode)
+    : null;
+}
+
+export function resolveEnglishAssessmentMode(input: {
+  explicitMode?: unknown;
+  enabled?: boolean | null;
+  scoreImpact?: string | null;
+  voiceInterviewLanguageMode?: string | null;
+}): EnglishAssessmentMode {
+  const explicit = normalizeEnglishAssessmentMode(input.explicitMode);
+  if (explicit) return explicit;
+  if (!input.enabled) return "disabled";
+  if (
+    input.scoreImpact === "REPORT_ONLY" &&
+    (!input.voiceInterviewLanguageMode ||
+      input.voiceInterviewLanguageMode === "TURKISH")
+  ) {
+    return "report_only";
+  }
+  return "active";
+}
+
+export function englishRoleFitConfigFromAssessmentMode(input: {
+  mode: EnglishAssessmentMode;
+  useCases?: string[];
+  intensity?: EnglishRoleFitIntensity | string | null;
+  scoreImpact?: EnglishScoreImpact | string | null;
+  voiceInterviewLanguageMode?: VoiceInterviewLanguageMode | string | null;
+}): EnglishRoleFitConfig {
+  const intensity = ENGLISH_ROLE_FIT_INTENSITIES.includes(
+    input.intensity as EnglishRoleFitIntensity
+  )
+    ? (input.intensity as EnglishRoleFitIntensity)
+    : "SHORT";
+  const activeScoreImpact = ENGLISH_SCORE_IMPACTS.includes(
+    input.scoreImpact as EnglishScoreImpact
+  )
+    ? (input.scoreImpact as EnglishScoreImpact)
+    : "OVERALL_5";
+  const activeVoiceMode = VOICE_INTERVIEW_LANGUAGE_MODES.includes(
+    input.voiceInterviewLanguageMode as VoiceInterviewLanguageMode
+  )
+    ? (input.voiceInterviewLanguageMode as VoiceInterviewLanguageMode)
+    : "TURKISH_PLUS_ONE_ENGLISH";
+  if (input.mode === "disabled") {
+    return {
+      enabled: false,
+      useCases: [],
+      intensity,
+      scoreImpact: "REPORT_ONLY",
+      voiceInterviewLanguageMode: "TURKISH",
+    };
+  }
+  if (input.mode === "report_only") {
+    return {
+      enabled: true,
+      useCases: input.useCases ?? [],
+      intensity,
+      scoreImpact: "REPORT_ONLY",
+      voiceInterviewLanguageMode: "TURKISH",
+    };
+  }
+  return {
+    enabled: true,
+    useCases: input.useCases ?? [],
+    intensity,
+    scoreImpact:
+      activeScoreImpact === "REPORT_ONLY" ? "OVERALL_5" : activeScoreImpact,
+    voiceInterviewLanguageMode:
+      activeVoiceMode === "TURKISH"
+        ? "TURKISH_PLUS_ONE_ENGLISH"
+        : activeVoiceMode,
+  };
+}
 
 export type EnglishRoleFitQuestion = {
   id: string;

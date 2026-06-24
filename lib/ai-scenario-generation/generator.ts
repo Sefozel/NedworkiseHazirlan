@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { getAiScenarioGenerationConfig } from "@/lib/ai-scenario-generation/env";
 import {
   normalizeAiScenarioOutputSignals,
@@ -6,22 +5,43 @@ import {
 } from "@/lib/ai-scenario-generation/normalizer";
 import { requestAiScenarioGeneration } from "@/lib/ai-scenario-generation/openai-client";
 import { evaluationPlanSummary } from "@/lib/evaluation-framework/summary";
+import {
+  logOpenAiCacheBypass,
+  normalizeTextForCache,
+  readOpenAiCallCache,
+  sha256Json,
+  sha256Text,
+  writeOpenAiCallCache,
+  type OpenAiCallCacheIdentity,
+} from "@/lib/ai-call-cache";
 import type {
+  AiScenarioOpenAiResult,
   AiScenarioGenerationContext,
   AiScenarioGenerationResult,
+  AiScenarioOutput,
   AiScenarioInputSnapshot,
 } from "@/lib/ai-scenario-generation/types";
 import { validateAiScenarioOutput } from "@/lib/ai-scenario-generation/validator";
+import { SCENARIO_DATA_PACK_VERSION } from "@/lib/scenario-data-pack";
+
+export const AI_SCENARIO_CONTEXT_VERSION =
+  "scenario-context-presentation-data-pack-v1";
 
 export async function generateAiScenarioDrafts({
   analysis,
   deterministicDrafts,
   repairInstructions,
   env = process.env,
+  bypassCache = false,
 }: AiScenarioGenerationContext): Promise<AiScenarioGenerationResult> {
   const config = getAiScenarioGenerationConfig(env);
   const inputSnapshot = buildAiScenarioInputSnapshot(analysis, repairInstructions);
   const inputHash = hashJson(inputSnapshot);
+  const cacheIdentity = buildAiScenarioCacheIdentity({
+    inputSnapshot,
+    analysis,
+    config,
+  });
 
   const base = {
     provider: config.provider,
@@ -51,7 +71,28 @@ export async function generateAiScenarioDrafts({
     };
   }
 
-  const ai = await requestAiScenarioGeneration(inputSnapshot, config);
+  let ai: AiScenarioOpenAiResult;
+  let cacheStatus: "hit" | "miss" | "bypass" = "miss";
+  if (!bypassCache) {
+    const hit = await readOpenAiCallCache<AiScenarioOutput>({
+      identity: cacheIdentity,
+      validate: (value) => validateCachedScenarioOutput(value, inputSnapshot),
+    });
+    if (hit) {
+      cacheStatus = "hit";
+      ai = {
+        ok: true,
+        rawOutput: hit.responseJson,
+        output: hit.responseJson,
+      };
+    } else {
+      ai = await requestAiScenarioGeneration(inputSnapshot, config);
+    }
+  } else {
+    cacheStatus = "bypass";
+    logOpenAiCacheBypass(cacheIdentity);
+    ai = await requestAiScenarioGeneration(inputSnapshot, config);
+  }
   if (!ai.ok) {
     return {
       ...base,
@@ -118,6 +159,19 @@ export async function generateAiScenarioDrafts({
     };
   }
 
+  if (cacheStatus !== "hit") {
+    await writeOpenAiCallCache({
+      identity: cacheIdentity,
+      responseJson: ai.rawOutput,
+      metadataJson: {
+        tokenUsage: ai.tokenUsage,
+        normalizedScenarioCount: validation.output.scenarioOptions.length,
+        acceptedDraftCount: drafts.length,
+      },
+      overwrite: cacheStatus === "bypass",
+    });
+  }
+
   return {
     ...base,
     status: "success",
@@ -130,6 +184,63 @@ export async function generateAiScenarioDrafts({
   };
 }
 
+export function buildAiScenarioCacheIdentity({
+  inputSnapshot,
+  analysis,
+  config,
+}: {
+  inputSnapshot: AiScenarioInputSnapshot;
+  analysis: AiScenarioGenerationContext["analysis"];
+  config: ReturnType<typeof getAiScenarioGenerationConfig>;
+}): OpenAiCallCacheIdentity {
+  return {
+    cacheScope: "scenario_generation",
+    inputHash: sha256Json(inputSnapshot),
+    model: config.model,
+    promptVersion: config.promptVersion,
+    schemaVersion: config.schemaVersion,
+    frameworkVersion: analysis.approvedEvaluationPlan?.catalogVersion ?? null,
+    companyContextHash: sha256Json({
+      contextVersion: AI_SCENARIO_CONTEXT_VERSION,
+      companyName: analysis.companyName,
+      sector: analysis.sector,
+      productType: analysis.productType,
+      targetUsers: analysis.targetUsers,
+    }),
+    jobTextHash: sha256Text(normalizeTextForCache(analysis.jobPostText)),
+    payloadHash: sha256Json({
+      inputSnapshot,
+      contextVersion: AI_SCENARIO_CONTEXT_VERSION,
+      dataPackVersion: SCENARIO_DATA_PACK_VERSION,
+      deterministicEngine: "scenario-engine-v2",
+      approvedEvaluationPlanSchema:
+        analysis.approvedEvaluationPlan?.schemaVersion ?? null,
+    }),
+  };
+}
+
+function validateCachedScenarioOutput(
+  value: unknown,
+  inputSnapshot: AiScenarioInputSnapshot
+): { success: true; data: AiScenarioOutput } | { success: false; error: string } {
+  try {
+    const normalized = normalizeAiScenarioOutputSignals(value, inputSnapshot);
+    const validation = validateAiScenarioOutput(normalized.output, inputSnapshot);
+    if (validation.ok && validation.output) {
+      return { success: true, data: value as AiScenarioOutput };
+    }
+    return {
+      success: false,
+      error: validation.errors.slice(0, 5).join("; ") || "scenario output invalid",
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "scenario cache validation failed",
+    };
+  }
+}
+
 export function buildAiScenarioInputSnapshot(
   analysis: AiScenarioGenerationContext["analysis"],
   repairInstructions?: string[]
@@ -139,6 +250,7 @@ export function buildAiScenarioInputSnapshot(
   }
   const planSummary = evaluationPlanSummary(analysis.approvedEvaluationPlan);
   return {
+    contextVersion: AI_SCENARIO_CONTEXT_VERSION,
     jobAnalysisId: analysis.id,
     companyName: analysis.companyName,
     sector: analysis.sector,
@@ -187,7 +299,5 @@ export function buildAiScenarioInputSnapshot(
 }
 
 function hashJson(value: unknown) {
-  return createHash("sha256")
-    .update(JSON.stringify(value))
-    .digest("hex");
+  return sha256Json(value).slice(0, 16);
 }

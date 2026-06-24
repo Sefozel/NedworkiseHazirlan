@@ -8,6 +8,7 @@ import {
   type ScenarioBrief,
 } from "@/lib/job-analysis";
 import type {
+  EnglishAssessmentMode,
   EnglishRoleFitIntensity,
   EnglishScoreImpact,
   VoiceInterviewLanguageMode,
@@ -26,6 +27,7 @@ import {
   parseAiEvaluationPlanDraft,
   parseApprovedEvaluationPlan,
 } from "@/lib/evaluation-framework/schema";
+import { buildPublishedJobPresentation } from "@/lib/published-job-presentation";
 
 export type SavedJobAnalysis = {
   id: string;
@@ -54,6 +56,7 @@ export type SavedJobAnalysis = {
   customScenarioText?: string;
   customScenarioGoal?: string;
   englishModuleEnabled?: boolean;
+  englishAssessmentMode?: EnglishAssessmentMode;
   englishModuleUseCases?: string[];
   englishModuleIntensity?: EnglishRoleFitIntensity;
   englishScoreImpact?: EnglishScoreImpact;
@@ -159,6 +162,7 @@ async function loadApplicationCounts(jobAnalysisIds: string[]) {
 
 function mapJobAnalysis(row: JobAnalysisRow, applicationCount = 0): SavedJobAnalysis {
   const scenarioBrief = parseScenarioBrief(row.scenarioBriefJson);
+  const presentation = buildPublishedJobPresentation(row);
   const publicationStatus = resolveCanonicalJobPublicationStatus({
     publicationStatus: row.publicationStatus,
     publishedAt: row.publishedAt,
@@ -169,30 +173,43 @@ function mapJobAnalysis(row: JobAnalysisRow, applicationCount = 0): SavedJobAnal
   return {
     id: row.id,
     companyProfileId: row.companyProfileId,
-    companyName: scenarioBrief?.companyName ?? row.companyProfile.companyName,
-    sector: scenarioBrief?.sector ?? row.companyProfile.sector,
-    productType: scenarioBrief?.productType ?? row.companyProfile.productType,
-    targetUsers: scenarioBrief?.targetUsers ?? row.companyProfile.targetUsers,
-    companyDescription: row.companyProfile.companyDescription,
-    realBusinessProblems: row.companyProfile.realBusinessProblems,
+    companyName: presentation.displayCompanyName,
+    sector: presentation.postingContext.sector ?? row.companyProfile.sector,
+    productType:
+      presentation.postingContext.productType ?? row.companyProfile.productType,
+    targetUsers:
+      presentation.postingContext.targetUsers.join(", ") ||
+      row.companyProfile.targetUsers,
+    companyDescription:
+      presentation.postingContext.companyDescription ??
+      row.companyProfile.companyDescription,
+    realBusinessProblems:
+      presentation.realJobProblem ??
+      row.companyProfile.realBusinessProblems,
     jobTitle: row.jobTitle,
     roleFamily: row.roleFamily,
     seniority: row.seniority,
-    jobPostText: row.jobPostText,
-    firstMonthResponsibilities: row.firstMonthResponsibilities,
-    successDefinition: row.successDefinition,
+    jobPostText: presentation.role.summary || row.jobPostText,
+    firstMonthResponsibilities:
+      presentation.role.responsibilities.join("\n") ||
+      row.firstMonthResponsibilities,
+    successDefinition:
+      presentation.role.successExpectation ?? row.successDefinition,
     techStack: parseJsonArray(row.techStack),
     mustHaveSkills: parseJsonArray(row.mustHaveSkills),
     niceToHaveSkills: parseJsonArray(row.niceToHaveSkills),
     criticalSkillAreas: parseJsonArray(row.criticalSkillAreas),
     evaluationPriorities: parseJsonArray(row.evaluationPriorities),
     analysisDepth: row.analysisDepth,
-    candidateTimeLimit: row.candidateTimeLimit,
+    candidateTimeLimit: presentation.evaluation.durationLabel,
     scenarioPreference: row.scenarioPreference,
     wantsCustomScenario: row.wantsCustomScenario,
     customScenarioText: row.customScenarioText ?? undefined,
     customScenarioGoal: row.customScenarioGoal ?? undefined,
     englishModuleEnabled: row.englishModuleEnabled ?? false,
+    englishAssessmentMode:
+      (row.englishAssessmentMode as EnglishAssessmentMode | null) ??
+      undefined,
     englishModuleUseCases: parseJsonArray(row.englishModuleUseCases ?? "[]"),
     englishModuleIntensity:
       (row.englishModuleIntensity as EnglishRoleFitIntensity | null) ??

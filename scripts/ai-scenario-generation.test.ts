@@ -14,6 +14,14 @@ import type { AiScenarioOutput } from "../lib/ai-scenario-generation/types";
 import { validateAiScenarioOutput } from "../lib/ai-scenario-generation/validator";
 import type { SavedJobAnalysis } from "../lib/job-analysis-db";
 import {
+  buildEvaluationPlanInput,
+  type EvaluationPlanSourceInput,
+} from "../lib/evaluation-framework/input";
+import {
+  approveEvaluationPlanDraft,
+  buildManualEvaluationPlanDraft,
+} from "../lib/evaluation-framework/plan";
+import {
   generateScenarioSuggestions,
   type ScenarioSuggestionDraft,
 } from "../lib/scenario-engine";
@@ -97,6 +105,7 @@ function makeAnalysis(
       successDefinition:
         "Kök nedeni analiz eder, kanıt sırasını kurar ve kalıcı çözüm önerir.",
     },
+    approvedEvaluationPlan: approvedPlan(),
     aiScenarioGenerationCount: 0,
     aiScenarioLastStatus: undefined,
     aiScenarioLastProvider: undefined,
@@ -107,6 +116,40 @@ function makeAnalysis(
     updatedAt: new Date(0).toISOString(),
     ...overrides,
   };
+}
+
+function approvedPlan() {
+  const source: EvaluationPlanSourceInput = {
+    approvedJobAnalysisId: "ai-scenario-job",
+    jobTitle: "Mid Backend Developer",
+    roleFamily: "Backend",
+    specialization: "Backend API",
+    seniority: "Mid",
+    sector: "E-commerce",
+    productType: "Retail tech platform",
+    targetUsers: ["operasyon ekipleri", "müşteri destek ekipleri"],
+    realJobProblem:
+      "Ödeme başarılı göründüğü halde order ve inventory state bazı siparişlerde güncellenmiyor.",
+    responsibilities: [
+      "Order/payment/inventory servislerinde hata analizi ve kalıcı çözüm üretmek.",
+    ],
+    coreSkills: ["REST API", "PostgreSQL", "Debugging", "Data consistency"],
+    supportingSkills: ["Queue", "Observability"],
+    preferredSkills: [],
+    evaluationIntent: "balanced_evidence",
+    model: "gpt-4.1",
+  };
+  const input = buildEvaluationPlanInput(source);
+  const draft = buildManualEvaluationPlanDraft({
+    input,
+    model: "gpt-4.1",
+    planRunId: "manual-ai-scenario-test",
+  });
+  return approveEvaluationPlanDraft({
+    draft,
+    approvedJobAnalysisId: "ai-scenario-job",
+    approvedBy: "test",
+  });
 }
 
 function makeAiOutput(): AiScenarioOutput {

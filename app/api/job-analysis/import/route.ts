@@ -6,8 +6,9 @@ import {
   buildJobIntelligenceInputFromRawText,
   sourceHashForText,
 } from "@/lib/ai-job-analysis/draft";
+import { isOpenAiCacheBypass } from "@/lib/ai-call-cache";
+import { requestJobIntelligenceWithCache } from "@/lib/job-intelligence/cache";
 import { getJobIntelligenceConfig } from "@/lib/job-intelligence/config";
-import { requestJobIntelligence } from "@/lib/job-intelligence/openai-client";
 import type { JobIntelligenceSnapshotOutput } from "@/lib/job-intelligence/schema";
 import { canUseImportedCompanyContextOverride } from "@/lib/job-post-import/context-override";
 import { prisma } from "@/lib/prisma";
@@ -31,6 +32,7 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+    const bypassCache = isOpenAiCacheBypass(body);
 
     const companyProfile = auth.companyProfileId
       ? await prisma.companyProfile.findUnique({
@@ -58,7 +60,11 @@ export async function POST(request: Request) {
         publicDescription: companyProfile?.companyDescription ?? null,
       },
     });
-    const response = await requestJobIntelligence(input, config);
+    const response = await requestJobIntelligenceWithCache({
+      input,
+      config,
+      bypassCache,
+    });
     if (!response.ok) {
       return NextResponse.json(
         {

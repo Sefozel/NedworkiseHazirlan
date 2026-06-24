@@ -462,6 +462,7 @@ export async function processScenarioGenerationJob(
     analysis: jobAnalysis,
     deterministicDrafts,
     repairInstructions,
+    bypassCache: job.source === "MANUAL",
   });
   const attemptNumber = startedAttempt.attemptNumber;
   const classification = classifyAiScenarioFailure(ai);

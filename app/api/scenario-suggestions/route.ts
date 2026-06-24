@@ -21,7 +21,8 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const jobAnalysisId =
     typeof body?.jobAnalysisId === "string" ? body.jobAnalysisId : "";
-  const regenerate = body?.regenerate === true;
+  const bypassCache = body?.forceRefresh === true || body?.bypassCache === true;
+  const regenerate = body?.regenerate === true || bypassCache;
 
   if (!jobAnalysisId) {
     return NextResponse.json(

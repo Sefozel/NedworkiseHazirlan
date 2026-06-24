@@ -16,6 +16,7 @@ export type AiScenarioConfig = {
 };
 
 export type AiScenarioInputSnapshot = {
+  contextVersion?: string;
   jobAnalysisId: string;
   companyName: string;
   sector: string;
@@ -169,4 +170,5 @@ export type AiScenarioGenerationContext = {
   deterministicDrafts: ScenarioSuggestionDraft[];
   repairInstructions?: string[];
   env?: Partial<NodeJS.ProcessEnv>;
+  bypassCache?: boolean;
 };

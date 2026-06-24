@@ -41,6 +41,7 @@ import {
   SECTORS,
   SENIORITIES,
   SKILL_ATLAS_AREAS,
+  normalizeWorkModel,
   sanitizeBusinessProblemBullets,
   type JobAnalysisOutput,
   type PracticalHiringInfo,
@@ -48,6 +49,7 @@ import {
 } from "@/lib/job-analysis";
 import {
   ENGLISH_ROLE_FIT_USE_CASES,
+  type EnglishAssessmentMode,
   type EnglishRoleFitIntensity,
   type EnglishScoreImpact,
   type VoiceInterviewLanguageMode,
@@ -140,6 +142,7 @@ type FormState = {
   customScenarioText: string;
   customScenarioGoal: string;
   englishModuleEnabled: boolean;
+  englishAssessmentMode: EnglishAssessmentMode;
   englishModuleUseCases: string[];
   englishModuleIntensity: EnglishRoleFitIntensity;
   englishScoreImpact: EnglishScoreImpact;
@@ -233,6 +236,7 @@ const initialState: FormState = {
   customScenarioText: "",
   customScenarioGoal: "",
   englishModuleEnabled: false,
+  englishAssessmentMode: "disabled",
   englishModuleUseCases: [],
   englishModuleIntensity: "SHORT",
   englishScoreImpact: "REPORT_ONLY",
@@ -485,7 +489,7 @@ export function JobAnalysisWizard({
       }
 
       setImportAnalysis(json.analysis);
-      setImportReviewAnswers(emptyImportReviewAnswerState());
+      setImportReviewAnswers(initialImportReviewAnswersForAnalysis(json.analysis));
       setImportFieldEdits({});
       setImportStep(1);
     } catch {
@@ -510,10 +514,17 @@ export function JobAnalysisWizard({
       edited.englishModuleEnabled,
       prefill.englishModuleEnabled
     );
+    const nextEnglishAssessmentMode = resolveEnglishAssessmentModeFromReview(
+      importReviewAnswers.englishEnabled,
+      edited.englishModuleEnabled,
+      prefill.englishModuleEnabled
+    );
     const nextEnglishScoreImpact =
       importReviewAnswers.englishEnabled === "report_only"
         ? "REPORT_ONLY"
-        : prefill.englishScoreImpact;
+        : nextEnglishAssessmentMode === "active"
+          ? "OVERALL_5"
+          : prefill.englishScoreImpact;
     const nextSkills = adjustMustHaveSkillsForImportReview(
       edited.mustHaveSkillsText ?? prefill.mustHaveSkillsText,
       importReviewAnswers.haRequirement
@@ -543,12 +554,20 @@ export function JobAnalysisWizard({
       importAnalysis.importContext.canUseImportedContextOverride &&
       Boolean(importAnalysis.importContext.importedCompanyName?.trim()) &&
       Boolean(importAnalysis.importContext.companyNameMismatch);
+    const nextCompanyName =
+      canUseImportedContext
+        ? textOrCurrent(
+            edited.companyName ??
+              importAnalysis.importContext.importedCompanyName ??
+              prefill.companyName,
+            state.companyName
+          )
+        : initialCompanyName ??
+          textOrCurrent(edited.companyName ?? prefill.companyName, state.companyName);
     setDurationManuallyEdited(false);
     setState((current) => ({
       ...current,
-      companyName:
-        initialCompanyName ??
-        textOrCurrent(edited.companyName ?? prefill.companyName, current.companyName),
+      companyName: nextCompanyName,
       sector: sectorMapping.canonicalSector,
       sectorOriginalLabel: sectorMapping.originalSectorLabel,
       sectorMappingNote: sectorMapping.reason,
@@ -622,6 +641,7 @@ export function JobAnalysisWizard({
           ? textOrEmpty(prefill.customScenarioGoal)
           : "",
       englishModuleEnabled: nextEnglishEnabled ?? false,
+      englishAssessmentMode: nextEnglishAssessmentMode,
       englishModuleUseCases:
         nextEnglishEnabled
           ? edited.englishModuleUseCases?.filter(isEnglishUseCaseValue) ??
@@ -640,7 +660,9 @@ export function JobAnalysisWizard({
       ),
       voiceInterviewLanguageMode: optionOrDefault(
         ["TURKISH", "TURKISH_PLUS_ONE_ENGLISH", "FULL_ENGLISH"] as const,
-        prefill.voiceInterviewLanguageMode,
+        nextEnglishAssessmentMode === "active"
+          ? "TURKISH_PLUS_ONE_ENGLISH"
+          : prefill.voiceInterviewLanguageMode,
         "TURKISH"
       ),
       practicalLocation:
@@ -1115,37 +1137,7 @@ function ImportAnalysisReview({
           reviewAnswers={reviewAnswers}
           onReviewAnswersChange={onReviewAnswersChange}
         />
-        <ImportCategory
-          title="NEDA ölçüm önerileri"
-          rows={[
-            editableRow(
-              "nedaSuggestions.measuredAreas",
-              "Ölçülecek alanlar",
-              analysis.nedaSuggestions.measuredAreas,
-              "list"
-            ),
-            editableRow(
-              "nedaSuggestions.scenarioDomains",
-              "Senaryo alanları",
-              analysis.nedaSuggestions.scenarioDomains,
-              "list"
-            ),
-            editableRow(
-              "nedaSuggestions.scenarioTypes",
-              "Senaryo tipleri",
-              analysis.nedaSuggestions.scenarioTypes,
-              "list"
-            ),
-            editableRow(
-              "nedaSuggestions.interviewFocus",
-              "Görüşme odağı",
-              analysis.nedaSuggestions.interviewFocus,
-              "list"
-            ),
-          ]}
-          fieldEdits={fieldEdits}
-          onFieldEditChange={updateFieldEdit}
-        />
+        <EvaluationPlanInfoCard />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-3">
@@ -1387,17 +1379,21 @@ function ImportPracticalHiringReview({
       missingKey: "Başlama tarihi",
       description: "İlan metninde başlama tarihi belirtilmemiş.",
     },
-    {
-      ...editableRow(
-        "practical.onCallOrShift",
-        ON_CALL_DISPLAY_LABEL,
-        analysis.practical.onCallOrShift,
-        "select",
-        [...PRACTICAL_ON_CALL_EXPECTATIONS.filter(Boolean)]
-      ),
-      missingKey: LEGACY_ON_CALL_LABEL,
-      description: ON_CALL_DESCRIPTION,
-    },
+    ...(shouldShowOnCallFieldForAnalysis(analysis)
+      ? [
+          {
+            ...editableRow(
+              "practical.onCallOrShift",
+              ON_CALL_DISPLAY_LABEL,
+              analysis.practical.onCallOrShift,
+              "select",
+              [...PRACTICAL_ON_CALL_EXPECTATIONS.filter(Boolean)]
+            ),
+            missingKey: LEGACY_ON_CALL_LABEL,
+            description: ON_CALL_DESCRIPTION,
+          },
+        ]
+      : []),
   ];
 
   const setChoice = (field: string, choice: MissingFieldChoice) => {
@@ -1827,13 +1823,10 @@ function MissingFieldEditor({
           className="bg-card"
         >
           <option value="">Seçin</option>
-          <option value="Ofis">Ofis</option>
-          <option value="Hibrit">Hibrit</option>
-          <option value="Remote">Remote</option>
-          <option value="Farketmez">Farketmez</option>
-          <option value="Belirsiz / görüşmede netleşsin">
-            Belirsiz / görüşmede netleşsin
-          </option>
+          <option value="onsite">Ofisten / On-site</option>
+          <option value="hybrid">Hibrit</option>
+          <option value="remote">Uzaktan / Remote</option>
+          <option value="unknown">Belirsiz / görüşmede netleşsin</option>
         </Select>
         <PracticalValueSummary value={values.workModel} />
       </div>
@@ -1956,7 +1949,7 @@ function PracticalValueSummary({ value }: { value?: string }) {
   if (!text) return null;
   return (
     <p className="mt-1.5 text-[11px] font-medium text-amber-900 dark:text-amber-300">
-      Aktarılacak değer: {text}
+      Aktarılacak değer: {workModelOptionLabel(text)}
     </p>
   );
 }
@@ -2209,7 +2202,9 @@ function ImportFieldEditor({
         <option value="">Seçin</option>
         {(row.options ?? []).map((option) => (
           <option key={option} value={option}>
-            {option}
+            {row.key === "practical.workModel"
+              ? workModelOptionLabel(option)
+              : option}
           </option>
         ))}
       </Select>
@@ -2285,25 +2280,22 @@ function ImportAnalysisPreview({
 
       <MissingReviewPanel analysis={analysis} />
 
-      <div className="mt-4 rounded-md border border-border bg-slate-50 dark:bg-slate-800/50 p-3">
-        <div className="text-xs font-semibold text-slate-950 dark:text-slate-100">
-          Bu ilan için uygun senaryo alanları
-        </div>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {(analysis.nedaSuggestions.scenarioDomains.value ?? []).map((item) => (
-            <span
-              key={item}
-              className="rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-300"
-            >
-              {item}
-            </span>
-          ))}
-        </div>
-        <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-          NEDA sadece önerir; senaryo tipi, süre, İngilizce modül yoğunluğu ve
-          yayın kararı firma tarafından seçilir.
-        </p>
+      <EvaluationPlanInfoCard compact />
+    </div>
+  );
+}
+
+function EvaluationPlanInfoCard({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className="rounded-lg border border-sky-200 dark:border-sky-900/50 bg-sky-50/70 dark:bg-sky-950/30 p-3">
+      <div className="text-xs font-semibold text-sky-900 dark:text-sky-200">
+        Role özel değerlendirme planı
       </div>
+      <p className={cn("mt-1 text-xs leading-relaxed text-sky-900/80 dark:text-sky-200/80", compact ? "max-w-3xl" : "")}>
+        Değerlendirme planı, form onaylandıktan sonra rol ve yetkinliklere göre
+        ayrı adımda üretilecek. Bu yüzden import ön analizinde eski ölçüm
+        önerileri için “Eksik” durumu gösterilmiyor.
+      </p>
     </div>
   );
 }
@@ -2420,6 +2412,8 @@ function ScenarioSuggestionPanel({
 }: {
   analysis: AiJobPostImportAnalysis;
 }) {
+  const domains = analysis.nedaSuggestions.scenarioDomains.value ?? [];
+  if (!domains.length) return <EvaluationPlanInfoCard compact />;
   const domainEvidence = new Map(
     analysis.nedaSuggestionEvidence.scenarioDomains.map((item) => [
       item.label,
@@ -2432,7 +2426,7 @@ function ScenarioSuggestionPanel({
         Önerilen senaryo alanları
       </div>
       <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
-        {(analysis.nedaSuggestions.scenarioDomains.value ?? []).map((item) => (
+        {domains.map((item) => (
           <div
             key={item}
             className="rounded-md border border-border bg-slate-50 dark:bg-slate-800/50 px-2.5 py-2 text-[11px] text-slate-700 dark:text-slate-300"
@@ -3007,27 +3001,29 @@ function PracticalHiringInfoForm({
         ) : null}
       </div>
 
-      <Field label={ON_CALL_DISPLAY_LABEL}>
-        <Select
-          value={state.practicalOnCallExpectation}
-          onChange={(event) =>
-            setField(
-              "practicalOnCallExpectation",
-              event.target.value as FormState["practicalOnCallExpectation"]
-            )
-          }
-        >
-          <option value="">Seçin</option>
-          {PRACTICAL_ON_CALL_EXPECTATIONS.filter(Boolean).map((expectation) => (
-            <option key={expectation} value={expectation}>
-              {expectation}
-            </option>
-          ))}
-        </Select>
-        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-          {ON_CALL_DESCRIPTION}
-        </p>
-      </Field>
+      {shouldShowOnCallFieldForState(state) ? (
+        <Field label={ON_CALL_DISPLAY_LABEL}>
+          <Select
+            value={state.practicalOnCallExpectation}
+            onChange={(event) =>
+              setField(
+                "practicalOnCallExpectation",
+                event.target.value as FormState["practicalOnCallExpectation"]
+              )
+            }
+          >
+            <option value="">Seçin</option>
+            {PRACTICAL_ON_CALL_EXPECTATIONS.filter(Boolean).map((expectation) => (
+              <option key={expectation} value={expectation}>
+                {expectation}
+              </option>
+            ))}
+          </Select>
+          <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+            {ON_CALL_DESCRIPTION}
+          </p>
+        </Field>
+      ) : null}
     </FormGroup>
   );
 }
@@ -4076,9 +4072,17 @@ function EnglishRoleFitSettings({
           <input
             type="checkbox"
             checked={state.englishModuleEnabled}
-            onChange={(event) =>
-              setField("englishModuleEnabled", event.target.checked)
-            }
+            onChange={(event) => {
+              const enabled = event.target.checked;
+              setField("englishModuleEnabled", enabled);
+              setField("englishAssessmentMode", enabled ? "active" : "disabled");
+              if (enabled && state.englishScoreImpact === "REPORT_ONLY") {
+                setField("englishScoreImpact", "OVERALL_5");
+              }
+              if (enabled && state.voiceInterviewLanguageMode === "TURKISH") {
+                setField("voiceInterviewLanguageMode", "TURKISH_PLUS_ONE_ENGLISH");
+              }
+            }}
             className="h-4 w-4 accent-foreground"
           />
           İngilizce Rol Uyumu
@@ -4130,12 +4134,14 @@ function EnglishRoleFitSettings({
             <Field label="Puan etkisi">
               <Select
                 value={state.englishScoreImpact}
-                onChange={(event) =>
+                onChange={(event) => {
+                  const value = event.target.value as EnglishScoreImpact;
+                  setField("englishScoreImpact", value);
                   setField(
-                    "englishScoreImpact",
-                    event.target.value as EnglishScoreImpact
-                  )
-                }
+                    "englishAssessmentMode",
+                    value === "REPORT_ONLY" ? "report_only" : "active"
+                  );
+                }}
               >
                 <option value="REPORT_ONLY">Sadece raporda göster</option>
                 <option value="OVERALL_5">Overall’a %5 etki etsin</option>
@@ -5311,6 +5317,25 @@ function buildEditedImportValues(
   };
 }
 
+function initialImportReviewAnswersForAnalysis(
+  analysis: AiJobPostImportAnalysis
+): ImportReviewAnswers {
+  const answers = emptyImportReviewAnswerState();
+  const englishValue = stringFromImportEditValue(
+    analysis.language.englishRequired.value
+  );
+  if (/^Aç$/i.test(englishValue)) {
+    answers.englishEnabled = "enable";
+  } else if (/Sadece raporda|öneri/i.test(englishValue)) {
+    answers.englishEnabled = "report_only";
+  } else if (/Kapalı|Hayır/i.test(englishValue)) {
+    answers.englishEnabled = "disable";
+  } else if (analysis.language.englishRequired.needsHumanReview) {
+    answers.englishEnabled = "decide_later";
+  }
+  return answers;
+}
+
 function transferSectorDisplay(
   analysis: AiJobPostImportAnalysis,
   edited: EditedImportValues
@@ -5370,11 +5395,8 @@ function buildPracticalFormPrefill(
       nonMissingFieldValue(analysis.practical.location),
     workModel:
       values.workModel ??
-      optionOrUndefined(PRACTICAL_WORK_MODELS, editedWorkModel) ??
-      optionOrUndefined(
-        PRACTICAL_WORK_MODELS,
-        nonMissingFieldValue(analysis.practical.workModel)
-      ),
+      (normalizeWorkModel(editedWorkModel) ||
+        normalizeWorkModel(nonMissingFieldValue(analysis.practical.workModel))),
     salaryMin: values.salaryMin || extractedSalary.salaryMin,
     salaryMax: values.salaryMax || extractedSalary.salaryMax,
     salaryCurrency:
@@ -5389,14 +5411,57 @@ function buildPracticalFormPrefill(
         nonMissingFieldValue(analysis.practical.startDate)
       ),
     startDate: values.availabilityDate,
-    onCallExpectation:
-      values.onCallOrShift ??
-      optionOrUndefined(PRACTICAL_ON_CALL_EXPECTATIONS, editedOnCall) ??
-      optionOrUndefined(
-        PRACTICAL_ON_CALL_EXPECTATIONS,
-        nonMissingFieldValue(analysis.practical.onCallOrShift)
-      ),
+    onCallExpectation: shouldShowOnCallFieldForAnalysis(analysis)
+      ? values.onCallOrShift ??
+        optionOrUndefined(PRACTICAL_ON_CALL_EXPECTATIONS, editedOnCall) ??
+        optionOrUndefined(
+          PRACTICAL_ON_CALL_EXPECTATIONS,
+          nonMissingFieldValue(analysis.practical.onCallOrShift)
+        )
+      : undefined,
   };
+}
+
+function shouldShowOnCallFieldForAnalysis(analysis: AiJobPostImportAnalysis) {
+  return shouldShowOnCallForText([
+    analysis.role.title.value,
+    analysis.role.family.value,
+    analysis.role.specialization.value,
+    analysis.role.summary.value,
+    ...(analysis.responsibilities.value ?? []),
+    ...(analysis.requiredQualifications.value ?? []),
+    ...(analysis.preferredQualifications.value ?? []),
+    ...(analysis.technologyGroups.primaryTechnologies.value ?? []),
+    ...(analysis.technologyGroups.supportingTools.value ?? []),
+  ]);
+}
+
+function shouldShowOnCallFieldForState(state: FormState) {
+  return shouldShowOnCallForText([
+    state.jobTitle,
+    state.roleFamily,
+    state.jobPostText,
+    state.firstMonthResponsibilities,
+    state.successDefinition,
+    state.techStackText,
+    state.mustHaveSkillsText,
+    state.niceToHaveSkillsText,
+  ]);
+}
+
+function shouldShowOnCallForText(values: Array<string | string[] | null | undefined>) {
+  const text = values.flat().filter(Boolean).join(" ").toLocaleLowerCase("en-US");
+  if (
+    /\b(devops|sre|site reliability|cloud infrastructure|platform|production ownership|support|implementation|operations|cybersecurity|soc|incident response|on-call|on call|nöbet|alarm|alerting|monitoring|pager|escalation|eskalasyon)\b/i.test(
+      text
+    )
+  ) {
+    return true;
+  }
+  if (/\bbackend\b/i.test(text) && /\b(production|incident|monitoring|alert|on-call|on call)\b/i.test(text)) {
+    return true;
+  }
+  return false;
 }
 
 function parseImportedSalaryRange(value: string | undefined): {
@@ -5432,7 +5497,9 @@ function practicalValuesFromFormState(state: FormState): PracticalFieldValues {
     salaryCurrency: state.practicalSalaryCurrency,
     availability: state.practicalStartDateType || undefined,
     availabilityDate: state.practicalStartDate,
-    onCallOrShift: state.practicalOnCallExpectation || undefined,
+    onCallOrShift: shouldShowOnCallFieldForState(state)
+      ? state.practicalOnCallExpectation || undefined
+      : undefined,
   };
 }
 
@@ -5528,6 +5595,7 @@ function buildJobAnalysisSubmitPayload(state: FormState) {
     customScenarioText: state.customScenarioText,
     customScenarioGoal: state.customScenarioGoal,
     englishModuleEnabled: state.englishModuleEnabled,
+    englishAssessmentMode: state.englishAssessmentMode,
     englishModuleUseCases: state.englishModuleUseCases,
     englishModuleIntensity: state.englishModuleIntensity,
     englishScoreImpact: state.englishScoreImpact,
@@ -5555,7 +5623,7 @@ function buildPracticalHiringInfoFromState(
 ): PracticalHiringInfo {
   return {
     location: state.practicalLocation.trim(),
-    workModel: state.practicalWorkModel,
+    workModel: normalizeWorkModel(state.practicalWorkModel),
     salaryMin: parsePracticalSalaryAmount(state.practicalSalaryMin),
     salaryMax: parsePracticalSalaryAmount(state.practicalSalaryMax),
     salaryCurrency: state.practicalSalaryCurrency,
@@ -5564,7 +5632,9 @@ function buildPracticalHiringInfoFromState(
       state.practicalStartDateType === "Tarih seç"
         ? state.practicalStartDate.trim()
         : "",
-    onCallExpectation: state.practicalOnCallExpectation,
+    onCallExpectation: shouldShowOnCallFieldForState(state)
+      ? state.practicalOnCallExpectation
+      : "",
   };
 }
 
@@ -5668,10 +5738,6 @@ function editableTransferLabelMap(): Record<string, string> {
     "practical.salaryRange": "Maaş aralığı",
     "practical.startDate": "Başlama tarihi",
     "practical.onCallOrShift": ON_CALL_DISPLAY_LABEL,
-    "nedaSuggestions.measuredAreas": "Ölçülecek alanlar",
-    "nedaSuggestions.scenarioDomains": "Senaryo alanları",
-    "nedaSuggestions.scenarioTypes": "Senaryo tipleri",
-    "nedaSuggestions.interviewFocus": "Görüşme odağı",
   };
 }
 
@@ -5746,11 +5812,32 @@ function resolveEnglishModuleEnabled(
   return editedValue ?? fallback;
 }
 
+function resolveEnglishAssessmentModeFromReview(
+  reviewValue: EnglishModuleReviewValue | undefined,
+  editedValue: boolean | undefined,
+  fallback: boolean | undefined
+): EnglishAssessmentMode {
+  if (reviewValue === "enable") return "active";
+  if (reviewValue === "report_only") return "report_only";
+  if (reviewValue === "disable") return "disabled";
+  const enabled = editedValue ?? fallback ?? false;
+  return enabled ? "report_only" : "disabled";
+}
+
 function resolveScenarioFocus(answers: ImportReviewAnswers) {
   if (answers.scenarioFocus === "Kendi odak notumu yazacağım") {
     return answers.scenarioFocusCustomNote?.trim();
   }
   return answers.scenarioFocus?.trim();
+}
+
+function workModelOptionLabel(value?: string) {
+  const model = normalizeWorkModel(value);
+  if (model === "onsite") return "Ofisten / On-site";
+  if (model === "hybrid") return "Hibrit";
+  if (model === "remote") return "Uzaktan / Remote";
+  if (model === "unknown") return "Belirsiz / görüşmede netleşsin";
+  return value?.trim() ?? "";
 }
 
 function appendRoleSpecializationNote(

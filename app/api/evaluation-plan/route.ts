@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireCompanyForRoute } from "@/lib/auth/guards";
+import { isOpenAiCacheBypass } from "@/lib/ai-call-cache";
+import { requestEvaluationPlanDraftWithCache } from "@/lib/evaluation-framework/cache";
 import { getEvaluationPlanConfig } from "@/lib/evaluation-framework/env";
 import {
   buildEvaluationPlanInput,
   type EvaluationPlanSourceInput,
 } from "@/lib/evaluation-framework/input";
-import { requestEvaluationPlanDraft } from "@/lib/evaluation-framework/openai-client";
 import { buildManualEvaluationPlanDraft } from "@/lib/evaluation-framework/plan";
 import { aiEvaluationPlanDraftSchema } from "@/lib/evaluation-framework/schema";
 import {
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
     if (!auth.ok) return auth.response;
 
     const body = await request.json().catch(() => null);
+    const bypassCache = isOpenAiCacheBypass(body);
     const evaluationIntent = normalizeIntent(body?.evaluationIntent);
     if (!evaluationIntent) {
       return NextResponse.json(
@@ -72,7 +74,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await requestEvaluationPlanDraft(input, config);
+    const result = await requestEvaluationPlanDraftWithCache({
+      input,
+      config,
+      bypassCache,
+    });
     if (!result.ok) {
       return NextResponse.json(
         {
@@ -110,6 +116,7 @@ export async function POST(request: Request) {
       draft: validated.data,
       source: "openai_evaluation_plan",
       tokenUsage: result.tokenUsage,
+      cacheStatus: result.cacheStatus,
     });
   } catch (error) {
     console.error("[evaluation-plan] generation failed", error);

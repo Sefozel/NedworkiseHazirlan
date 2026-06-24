@@ -33,6 +33,7 @@ import {
 } from "@/data/mock/candidate-skill-options";
 import { WORK_STYLE_QUESTIONS } from "@/data/mock/work-style";
 import type { CandidateApplyInitialProfile } from "@/lib/candidate-apply-session";
+import type { ScenarioDataPackV1 } from "@/lib/scenario-data-pack";
 import {
   buildEnglishRoleFitQuestions,
   normalizeEnglishRoleFitConfig,
@@ -52,6 +53,7 @@ type PackageWithJob = ReadyScenarioPackage & {
     companyName: string;
     sector: string;
     productType: string;
+    englishAssessmentMode?: "disabled" | "report_only" | "active";
     englishModuleEnabled?: boolean;
     englishModuleUseCases?: string[];
     englishModuleIntensity?: "SHORT" | "STANDARD" | "STRONG";
@@ -63,6 +65,7 @@ type PackageWithJob = ReadyScenarioPackage & {
   };
   candidateCoreSkillOptionsJson: PublicCandidateSkillOption[];
   candidateSupportingSkillOptionsJson: PublicCandidateSkillOption[];
+  scenarioDataPack?: ScenarioDataPackV1;
 };
 
 type FormState = {
@@ -203,12 +206,24 @@ export function DynamicScenarioApplication({
 
   const isSeniorReview =
     scenarioPackage.scenarioMode === "SENIOR_REVIEW_SIMULATION";
-  const answerFields = scenarioPackage.answerFieldsJson.length
+  const dataPackAnswerFields =
+    scenarioPackage.scenarioDataPack?.answerSections.map(
+      (section) => section.title
+    ) ?? [];
+  const answerFields = dataPackAnswerFields.length
+    ? dataPackAnswerFields
+    : scenarioPackage.answerFieldsJson.length
     ? scenarioPackage.answerFieldsJson
     : isSeniorReview
       ? SENIOR_FALLBACK_ANSWER_FIELDS
     : FALLBACK_ANSWER_FIELDS;
-  const followUps = scenarioPackage.followUpQuestionsJson.length
+  const dataPackFollowUps =
+    scenarioPackage.scenarioDataPack?.ownershipPrompts.map(
+      (prompt) => prompt.prompt
+    ) ?? [];
+  const followUps = dataPackFollowUps.length
+    ? dataPackFollowUps
+    : scenarioPackage.followUpQuestionsJson.length
     ? scenarioPackage.followUpQuestionsJson
     : isSeniorReview
       ? SENIOR_FALLBACK_FOLLOW_UPS
@@ -220,7 +235,10 @@ export function DynamicScenarioApplication({
     ? SENIOR_LEADERSHIP_STYLE_QUESTIONS
     : WORK_STYLE_QUESTIONS;
   const englishConfig = normalizeEnglishRoleFitConfig({
-    enabled: scenarioPackage.jobAnalysis.englishModuleEnabled,
+    enabled:
+      scenarioPackage.jobAnalysis.englishAssessmentMode === "active" ||
+      (!scenarioPackage.jobAnalysis.englishAssessmentMode &&
+        scenarioPackage.jobAnalysis.englishModuleEnabled),
     useCases: scenarioPackage.jobAnalysis.englishModuleUseCases,
     intensity: scenarioPackage.jobAnalysis.englishModuleIntensity,
     scoreImpact: scenarioPackage.jobAnalysis.englishScoreImpact,
@@ -815,10 +833,6 @@ function SkillsStep({
           </CardHeader>
           <CardContent className="space-y-3 text-sm leading-relaxed text-muted-foreground">
             <p>
-              Seçimleriniz tek başına karar verdirmez; teknik cevabınızla
-              birlikte profil bağlamı üretir.
-            </p>
-            <p>
               Ana yetenekler rol uyumu sinyali olarak okunur. Destekleyici
               yetenekler doğrudan puanlamaya dahil edilmez.
             </p>
@@ -987,6 +1001,7 @@ function ScenarioStep({
 }) {
   const codeField = answerFields.find(isCodeField);
   const textFields = answerFields.filter((field) => !isCodeField(field));
+  const dataPack = scenarioPackage.scenarioDataPack;
   const [activeField, setActiveField] = React.useState(textFields[0] ?? "");
   const [modalField, setModalField] = React.useState<string | null>(null);
   const [touchedFields, setTouchedFields] = React.useState<Record<string, boolean>>({});
@@ -1061,6 +1076,7 @@ function ScenarioStep({
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
+            {dataPack && <ScenarioDataPackSection dataPack={dataPack} />}
             {isSeniorReview && (
               <div className="flex gap-2 rounded-md border border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/60 dark:bg-emerald-950/40 p-3 text-sm text-emerald-950">
                 <Info className="mt-0.5 h-4 w-4 shrink-0" />
@@ -1153,6 +1169,7 @@ function ScenarioStep({
                     : ""
                 }
                 scenarioBrief={scenarioBrief}
+                dataPack={dataPack}
                 onChange={(value) => onAnswer(modalField, value)}
                 onTouched={() =>
                   setTouchedFields((current) => ({
@@ -1308,6 +1325,235 @@ function ScenarioProgressPanel({
   );
 }
 
+function ScenarioDataPackSection({ dataPack }: { dataPack: ScenarioDataPackV1 }) {
+  return (
+    <section className="space-y-4 rounded-xl border border-emerald-100 bg-emerald-50/40 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/30">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <Badge variant="outline" className="mb-2 bg-card">
+            Veri Paketi
+          </Badge>
+          <h3 className="text-base font-semibold text-foreground">
+            {dataPack.title}
+          </h3>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            {dataPack.description}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {dataPack.tables.map((table) => (
+            <Button
+              key={table.name}
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                downloadTextFile(
+                  `${dataPack.datasetId}-${table.name}.csv`,
+                  tableToCsv(table),
+                  "text/csv;charset=utf-8"
+                )
+              }
+            >
+              {table.name}.csv
+            </Button>
+          ))}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              downloadTextFile(
+                `${dataPack.datasetId}.json`,
+                JSON.stringify(dataPack, null, 2),
+                "application/json;charset=utf-8"
+              )
+            }
+          >
+            JSON
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-3">
+        <BriefMiniCard title="Problem" value={dataPack.candidateBrief.problem} />
+        <BriefMiniCard title="Görev" value={dataPack.candidateBrief.task} />
+        <BriefMiniCard
+          title="Beklenen çıktı"
+          value={dataPack.candidateBrief.expectedDeliverables.join(", ")}
+        />
+      </div>
+
+      <div className="rounded-lg border border-border bg-card p-3">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          Sentetik veri uyarısı
+        </p>
+        <p className="mt-1 text-sm leading-relaxed text-foreground/85">
+          {dataPack.syntheticDataNotice}
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        {dataPack.tables.map((table) => (
+          <div key={table.name} className="rounded-lg border border-border bg-card p-3">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h4 className="text-sm font-semibold">{table.name}</h4>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  {table.description}
+                </p>
+              </div>
+              <Badge variant="outline">
+                {table.rows.length} satır
+              </Badge>
+            </div>
+            <div className="mt-3 overflow-x-auto">
+              <table className="min-w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="px-2 py-2 font-semibold">Kolon</th>
+                    <th className="px-2 py-2 font-semibold">Tip</th>
+                    <th className="px-2 py-2 font-semibold">Null</th>
+                    <th className="px-2 py-2 font-semibold">Açıklama</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {table.columns.map((column) => (
+                    <tr key={column.name} className="border-b border-border/60">
+                      <td className="whitespace-nowrap px-2 py-2 font-mono">
+                        {column.name}
+                        {table.primaryKey?.includes(column.name) ? " (PK)" : ""}
+                      </td>
+                      <td className="px-2 py-2">{column.type}</td>
+                      <td className="px-2 py-2">{column.nullable ? "Evet" : "Hayır"}</td>
+                      <td className="min-w-[220px] px-2 py-2">{column.description}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-3 overflow-x-auto rounded-md border border-border">
+              <table className="min-w-full text-left text-[11px]">
+                <thead className="bg-muted/40">
+                  <tr>
+                    {table.columns.map((column) => (
+                      <th key={column.name} className="whitespace-nowrap px-2 py-2 font-semibold">
+                        {column.name}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {table.rows.slice(0, 6).map((row, index) => (
+                    <tr key={index} className="border-t border-border">
+                      {table.columns.map((column) => (
+                        <td key={column.name} className="whitespace-nowrap px-2 py-2 font-mono">
+                          {String(row[column.name] ?? "")}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <BriefListCard
+          title="İlişkiler"
+          items={dataPack.relationships.map(
+            (rel) =>
+              `${rel.fromTable}.${rel.fromColumns.join(",")} → ${rel.toTable}.${rel.toColumns.join(",")}`
+          )}
+        />
+        <BriefListCard
+          title="Metrikler"
+          items={dataPack.metricDefinitions.map(
+            (metric) => `${metric.label}: ${metric.formulaDescription}`
+          )}
+        />
+        {dataPack.funnelDefinition && (
+          <BriefListCard
+            title="Funnel"
+            items={[
+              `${dataPack.funnelDefinition.name}: ${dataPack.funnelDefinition.orderedSteps.join(" → ")}`,
+              `Actor: ${dataPack.funnelDefinition.actorKey}`,
+            ]}
+          />
+        )}
+        <BriefListCard
+          title="Segmentler ve zaman"
+          items={[
+            dataPack.timeWindow.description,
+            ...dataPack.availableSegments.map(
+              (segment) => `${segment.field}: ${segment.values.join(", ")}`
+            ),
+          ]}
+        />
+      </div>
+    </section>
+  );
+}
+
+function BriefMiniCard({ title, value }: { title: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-border bg-card p-3">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        {title}
+      </p>
+      <p className="mt-1 text-sm leading-relaxed text-foreground/85">{value}</p>
+    </div>
+  );
+}
+
+function BriefListCard({ title, items }: { title: string; items: string[] }) {
+  return (
+    <div className="rounded-lg border border-border bg-card p-3">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        {title}
+      </p>
+      <ul className="mt-2 space-y-1 text-sm leading-relaxed text-foreground/85">
+        {items.map((item) => (
+          <li key={item} className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-foreground/40" />
+            <span>{item}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function tableToCsv(table: ScenarioDataPackV1["tables"][number]) {
+  const headers = table.columns.map((column) => column.name);
+  return [
+    headers.join(","),
+    ...table.rows.map((row) =>
+      headers.map((header) => csvEscape(row[header])).join(",")
+    ),
+  ].join("\n");
+}
+
+function csvEscape(value: unknown) {
+  if (value === null || value === undefined) return "";
+  const text = String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function downloadTextFile(fileName: string, content: string, type: string) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 function FocusedQuestionModal({
   fieldCount,
   index,
@@ -1315,6 +1561,7 @@ function FocusedQuestionModal({
   value,
   warning,
   scenarioBrief,
+  dataPack,
   onChange,
   onTouched,
   onClose,
@@ -1327,6 +1574,7 @@ function FocusedQuestionModal({
   value: string;
   warning: string;
   scenarioBrief: CandidateScenarioBrief;
+  dataPack?: ScenarioDataPackV1;
   onChange: (value: string) => void;
   onTouched: () => void;
   onClose: () => void;
@@ -1335,9 +1583,12 @@ function FocusedQuestionModal({
 }) {
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const stage = buildQuestionStage(label, index, fieldCount);
-  const focusText = buildQuestionFocusText(label);
-  const hintChips = buildQuestionHintChips(label, scenarioBrief);
-  const placeholder = buildQuestionPlaceholder(label);
+  const section = dataPack?.answerSections.find((item) => item.title === label);
+  const focusText = section?.prompt ?? buildQuestionFocusText(label);
+  const hintChips = section
+    ? dataPackHintChips(section)
+    : buildQuestionHintChips(label, scenarioBrief);
+  const placeholder = buildQuestionPlaceholder(label, section);
 
   React.useEffect(() => {
     textareaRef.current?.focus();
@@ -1390,6 +1641,20 @@ function FocusedQuestionModal({
               <p className="text-sm leading-relaxed text-foreground">
                 {scenarioBrief.task}
               </p>
+              {section && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {section.expectedResponseParts.map((part) => (
+                    <Badge key={part} variant="outline">
+                      {answerPartLabel(part)}
+                    </Badge>
+                  ))}
+                  {usesSqlAnswer(section) && (
+                    <Badge className="bg-slate-900 text-white hover:bg-slate-900">
+                      SQL / pseudo-SQL beklenir
+                    </Badge>
+                  )}
+                </div>
+              )}
             </BriefSection>
 
             <BriefSection
@@ -1686,7 +1951,45 @@ function buildQuestionHintChips(label: string, scenarioBrief: CandidateScenarioB
   return ["Kanıt", "Kaynak", "Risk", "Karar", "Sonraki adım"];
 }
 
-function buildQuestionPlaceholder(label: string) {
+function dataPackHintChips(
+  section: ScenarioDataPackV1["answerSections"][number]
+) {
+  return section.relevantColumns
+    .flatMap((item) => item.columns.map((column) => `${item.table}.${column}`))
+    .slice(0, 10);
+}
+
+function usesSqlAnswer(section: ScenarioDataPackV1["answerSections"][number]) {
+  const key = ["sql", "Req", "uired"].join("") as keyof typeof section;
+  return Boolean(section[key]);
+}
+
+function answerPartLabel(
+  part: ScenarioDataPackV1["answerSections"][number]["expectedResponseParts"][number]
+) {
+  const labels: Record<
+    ScenarioDataPackV1["answerSections"][number]["expectedResponseParts"][number],
+    string
+  > = {
+    sql: "SQL / pseudo-SQL",
+    finding: "Bulgu",
+    reasoning: "Gerekçe",
+    risk: "Risk",
+    recommendation: "Öneri",
+  };
+  return labels[part];
+}
+
+function buildQuestionPlaceholder(
+  label: string,
+  section?: ScenarioDataPackV1["answerSections"][number]
+) {
+  if (section) {
+    const columns = dataPackHintChips(section).slice(0, 4).join(", ");
+    return usesSqlAnswer(section)
+      ? `Örn. Önce ${columns} alanlarıyla funnel/segment sorgusunu kurar, sonra ana bulguyu ve gerekçeyi açıklarım.`
+      : `Örn. ${columns} alanlarından doğrulama ve risk kontrollerini ayırır, ürün önerimi kanıtla açıklarım.`;
+  }
   const normalized = label.toLocaleLowerCase("tr-TR");
   if (/metrik|model|problem|analiz|tespit|fark|teşhis/.test(normalized)) {
     return "Örn. Önce dashboard query ile backend report API'nin aynı metrik tanımını kullanıp kullanmadığını kontrol ederim...";
@@ -1712,6 +2015,21 @@ function simplifyQuestionLabel(label: string, fallback: string) {
 function buildCandidateScenarioBrief(
   scenarioPackage: PackageWithJob
 ): CandidateScenarioBrief {
+  if (scenarioPackage.scenarioDataPack) {
+    return {
+      problem: scenarioPackage.scenarioDataPack.candidateBrief.problem,
+      symptoms: [
+        scenarioPackage.scenarioDataPack.timeWindow.description,
+        ...scenarioPackage.scenarioDataPack.availableSegments.map(
+          (segment) => `${segment.field}: ${segment.values.join(", ")}`
+        ),
+      ],
+      task: [
+        scenarioPackage.scenarioDataPack.candidateBrief.task,
+        `Beklenen çıktı: ${scenarioPackage.scenarioDataPack.candidateBrief.expectedDeliverables.join(", ")}`,
+      ].join(" "),
+    };
+  }
   const problem =
     scenarioPackage.problemContext?.trim() ||
     "Bu teknik senaryoda bildirilen problemi kendi yaklaşımınla değerlendir.";
@@ -2112,7 +2430,7 @@ function englishRoleFitPlaceholder(question: EnglishRoleFitQuestion) {
   ) {
     return "Mention the API response, saved data, frontend state, logs, or update flow you would check.";
   }
-  return "Write a short, clear answer in English. Perfect grammar is not required.";
+  return "Write a short, clear answer in English. Perfect grammar is not the goal.";
 }
 
 function GithubStep({

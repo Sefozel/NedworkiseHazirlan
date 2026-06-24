@@ -9,6 +9,11 @@ import {
 } from "../lib/scenario-generation-jobs";
 import { buildJobAnalysis, type JobAnalysisInput } from "../lib/job-analysis";
 import { buildJobAnalysisCreateData } from "../lib/job-analysis-create-data";
+import { buildEvaluationPlanInput } from "../lib/evaluation-framework/input";
+import {
+  approveEvaluationPlanDraft,
+  buildManualEvaluationPlanDraft,
+} from "../lib/evaluation-framework/plan";
 import {
   ensureDefaultScenarioSuggestions,
   getScenarioGenerationUsage,
@@ -25,7 +30,7 @@ const created = {
 };
 
 function makeInput(overrides: Partial<JobAnalysisInput> = {}): JobAnalysisInput {
-  return {
+  const base: JobAnalysisInput = {
     companyName: "AsyncCo",
     sector: "SaaS",
     productType: "B2B operasyon paneli",
@@ -66,6 +71,40 @@ function makeInput(overrides: Partial<JobAnalysisInput> = {}): JobAnalysisInput 
       onCallExpectation: "",
     },
     ...overrides,
+  };
+  return withApprovedPlan(base);
+}
+
+function withApprovedPlan(input: JobAnalysisInput): JobAnalysisInput {
+  const planInput = buildEvaluationPlanInput({
+    approvedJobAnalysisId: "pending-job-analysis",
+    jobTitle: input.jobTitle,
+    roleFamily: input.roleFamily,
+    specialization: null,
+    seniority: input.seniority,
+    sector: input.sector,
+    productType: input.productType,
+    targetUsers: input.targetUsers,
+    realJobProblem: input.realBusinessProblems,
+    responsibilities: input.firstMonthResponsibilities,
+    coreSkills: input.mustHaveSkills,
+    supportingSkills: input.techStack,
+    preferredSkills: input.niceToHaveSkills,
+    evaluationIntent: input.evaluationIntent ?? "balanced_evidence",
+    model: "test-model",
+  });
+  const draft = buildManualEvaluationPlanDraft({
+    input: planInput,
+    model: "test-model",
+    planRunId: "scenario-background-plan",
+  });
+  return {
+    ...input,
+    approvedEvaluationPlan: approveEvaluationPlanDraft({
+      draft,
+      approvedJobAnalysisId: "pending-job-analysis",
+      approvedBy: "test",
+    }),
   };
 }
 
