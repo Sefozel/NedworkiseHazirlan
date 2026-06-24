@@ -21,6 +21,8 @@ import {
 } from "@/lib/scenario-suggestions-db";
 import { requireCompanyUser } from "@/lib/auth/guards";
 import type { AiJobAnalysisDraft } from "@/lib/ai-job-analysis/draft";
+import type { ApprovedEvaluationPlan } from "@/lib/evaluation-framework/types";
+import { evaluationPlanSummary } from "@/lib/evaluation-framework/summary";
 
 export const dynamic = "force-dynamic";
 
@@ -98,6 +100,7 @@ export default async function SavedJobAnalysisPage({
       />
 
       <AiJobAnalysisDebugCard draft={analysis.aiJobAnalysisDraft} />
+      <ApprovedEvaluationPlanCard plan={analysis.approvedEvaluationPlan} />
 
       <ScenarioSuggestionsSection
         jobAnalysisId={analysis.id}
@@ -119,14 +122,61 @@ export default async function SavedJobAnalysisPage({
   );
 }
 
+function ApprovedEvaluationPlanCard({
+  plan,
+}: {
+  plan?: ApprovedEvaluationPlan;
+}) {
+  if (!plan) {
+    return (
+      <Card className="mb-5 border-amber-200 bg-amber-50/40 dark:border-amber-900/50 dark:bg-amber-950/20">
+        <CardHeader>
+          <CardTitle className="text-base">Değerlendirme planı gerekli</CardTitle>
+          <CardDescription>
+            Senaryo üretimi için önce role-aware değerlendirme planı onaylanmalı.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
+  const summary = evaluationPlanSummary(plan);
+  return (
+    <Card className="mb-5 border-blue-200 bg-blue-50/40 dark:border-blue-900/50 dark:bg-blue-950/20">
+      <CardHeader>
+        <CardTitle className="text-base">Approved Evaluation Plan</CardTitle>
+        <CardDescription>
+          {plan.catalogVersion} · {summary.intentLabel} · {plan.durationMinutes} dk · {plan.depth}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3 md:grid-cols-3">
+        <RoleInfoCard
+          label="Yaklaşım"
+          value={summary.approachLabel}
+          helper={summary.approachDescription}
+        />
+        <RoleInfoCard
+          label="Ölçüm alanları"
+          value={summary.measurementAreaLabels.slice(0, 5).join(", ")}
+        />
+        <RoleInfoCard
+          label="Öncelikler"
+          value={summary.priorityLabels.slice(0, 5).join(", ")}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
 function AiJobAnalysisDebugCard({
   draft,
 }: {
   draft?: AiJobAnalysisDraft;
 }) {
   if (!draft) return null;
-  const focus = draft.evaluationGuidance.technicalFocus.value ?? [];
-  const avoid = draft.evaluationGuidance.avoidAsPrimary.value ?? [];
+  const focus = [
+    ...(draft.role.primaryResponsibilities.value ?? []),
+    ...draft.skills.core.map((skill) => skill.label),
+  ];
   return (
     <Card className="mb-5 border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/50 dark:bg-emerald-950/20">
       <CardHeader>
@@ -150,10 +200,6 @@ function AiJobAnalysisDebugCard({
           label="Core focus"
           value={draft.skills.core.slice(0, 4).map((skill) => skill.label).join(", ") || "Onay bekliyor"}
           helper={focus.slice(0, 3).join(", ")}
-        />
-        <RoleInfoCard
-          label="Avoid"
-          value={avoid.slice(0, 4).join(", ") || "Yok"}
         />
         <RoleInfoCard
           label="Run"

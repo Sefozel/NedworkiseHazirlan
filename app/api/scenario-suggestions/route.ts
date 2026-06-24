@@ -50,6 +50,20 @@ export async function POST(request: Request) {
       );
     }
 
+    const analysis = await prisma.jobAnalysis.findUnique({
+      where: { id: jobAnalysisId },
+      select: { approvedEvaluationPlanJson: true },
+    });
+    if (!analysis?.approvedEvaluationPlanJson) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Senaryo üretmeden önce değerlendirme planını onaylayın.",
+        },
+        { status: 409 }
+      );
+    }
+
     await ensureDefaultScenarioSuggestions(jobAnalysisId);
     await enqueueScenarioGenerationJob({
       jobAnalysisId,

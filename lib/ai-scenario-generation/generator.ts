@@ -5,6 +5,7 @@ import {
   normalizeAiScenarioSuggestions,
 } from "@/lib/ai-scenario-generation/normalizer";
 import { requestAiScenarioGeneration } from "@/lib/ai-scenario-generation/openai-client";
+import { evaluationPlanSummary } from "@/lib/evaluation-framework/summary";
 import type {
   AiScenarioGenerationContext,
   AiScenarioGenerationResult,
@@ -133,6 +134,10 @@ export function buildAiScenarioInputSnapshot(
   analysis: AiScenarioGenerationContext["analysis"],
   repairInstructions?: string[]
 ): AiScenarioInputSnapshot {
+  if (!analysis.approvedEvaluationPlan) {
+    throw new Error("Approved evaluation plan is required for AI scenario generation.");
+  }
+  const planSummary = evaluationPlanSummary(analysis.approvedEvaluationPlan);
   return {
     jobAnalysisId: analysis.id,
     companyName: analysis.companyName,
@@ -150,16 +155,16 @@ export function buildAiScenarioInputSnapshot(
     techStack: analysis.techStack,
     mustHaveSkills: analysis.mustHaveSkills,
     niceToHaveSkills: analysis.niceToHaveSkills,
-    selectedSkillAtlasAreas: analysis.criticalSkillAreas,
-    evaluationPriorities: analysis.evaluationPriorities,
-    evaluationPreference: analysis.analysisDepth,
-    candidateDuration: analysis.candidateTimeLimit,
-    scenarioPreference: analysis.scenarioPreference,
+    selectedSkillAtlasAreas: planSummary.measurementAreaLabels,
+    evaluationPriorities: planSummary.priorityLabels,
+    evaluationPreference: analysis.approvedEvaluationPlan.depth,
+    candidateDuration: `${analysis.approvedEvaluationPlan.durationMinutes} dakika`,
+    scenarioPreference: planSummary.approachLabel,
     deterministicSummary: {
       companyContextSummary: analysis.analysisOutput.companyContextSummary,
       scenarioBriefText: analysis.analysisOutput.scenarioBriefText,
       recommendedScenarioType: analysis.analysisOutput.recommendedScenarioType,
-      measuredSkillAreas: analysis.scenarioBrief?.measuredSkillAreas ?? [],
+      measuredSkillAreas: planSummary.measurementAreaLabels,
       testedSkills: analysis.scenarioBrief?.testedSkills ?? [],
       supportingSkills: analysis.scenarioBrief?.supportingSkills ?? [],
     },
@@ -169,10 +174,12 @@ export function buildAiScenarioInputSnapshot(
       sector: analysis.sector,
       productType: analysis.productType,
     },
-    roleIntelligenceGuidance:
-      analysis.roleIntelligenceSnapshot?.mode === "assist"
-        ? analysis.roleIntelligenceSnapshot.scenarioGuidance
-        : undefined,
+    approvedEvaluationPlan: analysis.approvedEvaluationPlan,
+    approvedEvaluationPlanLabels: {
+      measurementAreas: planSummary.measurementAreaLabels,
+      priorities: planSummary.priorityLabels,
+      approach: planSummary.approachLabel,
+    },
     repairInstructions: repairInstructions?.length
       ? repairInstructions.slice(0, 5)
       : undefined,

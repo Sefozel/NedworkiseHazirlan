@@ -1,4 +1,5 @@
 import type { SavedJobAnalysis } from "@/lib/job-analysis-db";
+import { evaluationPlanSummary } from "@/lib/evaluation-framework/summary";
 import {
   metadataForTemplate,
   selectScenarioEngineV2Template,
@@ -179,47 +180,34 @@ const VARIANTS: Array<{
 export function generateScenarioSuggestions(
   analysis: SavedJobAnalysis
 ): ScenarioSuggestionDraft[] {
+  const approvedPlan = analysis.approvedEvaluationPlan;
+  if (!approvedPlan) {
+    throw new Error("Approved evaluation plan is required for scenario suggestions.");
+  }
+  const planSummary = evaluationPlanSummary(approvedPlan);
   if (isSeniorReviewAnalysis(analysis)) {
     return generateSeniorReviewSuggestions(analysis);
   }
 
   const family = pickScenarioFamily(analysis);
   const measuredAreas = unique([
-    ...analysis.criticalSkillAreas,
-    ...(analysis.scenarioBrief?.measuredSkillAreas ?? []),
-    ...family.measuredAreaDefaults,
-  ]).slice(0, 6);
+    ...planSummary.measurementAreaLabels,
+    ...approvedPlan.customMeasurementAreas.map((item) => item.label),
+  ]).slice(0, 8);
   const testedSkills = unique([
-    ...(analysis.roleIntelligenceSnapshot?.mode === "assist"
-      ? analysis.roleIntelligenceSnapshot.scenarioGuidance.approvedCoreSkills
-      : []),
     ...analysis.mustHaveSkills,
     ...analysis.analysisOutput.testedSkillRecommendations,
     ...(analysis.scenarioBrief?.testedSkills ?? []),
-    ...family.testedSkillDefaults,
   ]).slice(0, 4);
   const supportingSkills = unique([
-    ...(analysis.roleIntelligenceSnapshot?.mode === "assist"
-      ? [
-          ...analysis.roleIntelligenceSnapshot.scenarioGuidance.supportingSkills,
-          ...analysis.roleIntelligenceSnapshot.scenarioGuidance.preferredSkills,
-        ]
-      : []),
     ...analysis.niceToHaveSkills,
     ...analysis.analysisOutput.supportingSkillRecommendations,
     ...(analysis.scenarioBrief?.supportingSkills ?? []),
-    ...(family.supportingSkillDefaults ?? []),
   ]).filter((skill) => !testedSkills.includes(skill)).slice(0, 4);
 
   return VARIANTS.map((variant) => {
     const content = variantContentFor(family, variant.variant);
-    const guidance =
-      analysis.roleIntelligenceSnapshot?.mode === "assist"
-        ? analysis.roleIntelligenceSnapshot.scenarioGuidance
-        : undefined;
-    const guidanceTaskNote = guidance
-      ? ` Role Intelligence odağı: ${guidance.focusAreas.slice(0, 4).join(", ")}. Kaçınılacak bağlam: ${guidance.avoidAreas.slice(0, 3).join(", ")}.`
-      : "";
+    const guidanceTaskNote = ` Onaylı değerlendirme yaklaşımı: ${planSummary.approachLabel}. Öncelikler: ${planSummary.priorityLabels.slice(0, 4).join(", ")}.`;
     const taxonomy = deriveScenarioTaxonomy({
       roleFamily: analysis.roleFamily,
       jobTitle: analysis.jobTitle,
@@ -252,8 +240,11 @@ export function generateScenarioSuggestions(
       scenarioMode: "STANDARD_SCENARIO",
       title: content.title,
       scenarioType: family.scenarioType,
-      difficulty: variant.difficulty,
-      estimatedDurationMinutes: variant.duration,
+      difficulty: approvedPlan.depth === "deep" ? "Derinleştirici" : variant.difficulty,
+      estimatedDurationMinutes: Math.min(
+        Math.max(variant.duration, approvedPlan.durationMinutes - 6),
+        approvedPlan.durationMinutes
+      ),
       companyContext: `${analysis.companyName}, ${analysis.sector} alanında ${analysis.productType} için ${analysis.targetUsers} kullanıcılarına odaklanıyor. Bu öneri ${analysis.jobTitle} rolünün ${analysis.seniority} seviyesi için hazırlandı.`,
       problemContext: content.problemContext,
       reportedProblemJson: content.reportedProblems,
@@ -361,12 +352,15 @@ function isSeniorReviewAnalysis(analysis: SavedJobAnalysis) {
 function generateSeniorReviewSuggestions(
   analysis: SavedJobAnalysis
 ): ScenarioSuggestionDraft[] {
+  const approvedPlan = analysis.approvedEvaluationPlan;
+  if (!approvedPlan) {
+    throw new Error("Approved evaluation plan is required for senior review suggestions.");
+  }
+  const planSummary = evaluationPlanSummary(approvedPlan);
   const family = pickSeniorReviewFamily(analysis);
   const measuredAreas = unique([
-    ...analysis.criticalSkillAreas,
-    ...(analysis.scenarioBrief?.measuredSkillAreas ?? []),
-    ...family.measuredAreaDefaults,
-    ...family.seniorSkillAreas,
+    ...planSummary.measurementAreaLabels,
+    ...approvedPlan.customMeasurementAreas.map((item) => item.label),
   ]).slice(0, 8);
   const testedSkills = unique([
     ...analysis.mustHaveSkills,
@@ -391,9 +385,12 @@ function generateSeniorReviewSuggestions(
       variant: variant.variant,
       scenarioMode: "SENIOR_REVIEW_SIMULATION",
       title: family.titles[variant.variant],
-      scenarioType: "Senior Teknik Liderlik Simülasyonu",
+      scenarioType: planSummary.approachLabel,
       difficulty: variant.difficulty,
-      estimatedDurationMinutes: variant.duration,
+      estimatedDurationMinutes: Math.min(
+        Math.max(variant.duration, approvedPlan.durationMinutes - 8),
+        approvedPlan.durationMinutes
+      ),
       companyContext: `${analysis.companyName}, ${analysis.sector} alanında ${analysis.productType} için ${analysis.targetUsers} kullanıcılarına odaklanıyor. Bu öneri ${analysis.jobTitle} rolünün Senior seviyesi için teknik liderlik/review simülasyonu olarak hazırlandı.`,
       problemContext: reviewCase.caseContext,
       reportedProblemJson: [
@@ -402,7 +399,7 @@ function generateSeniorReviewSuggestions(
         "Adaydan çözümü senior/tech lead gözüyle değerlendirmesi beklenir.",
       ],
       candidateTask:
-        "Aşağıdaki junior/mid çözümü teknik lider gözüyle inceleyin. Kod yazmanız değil; riski nasıl gördüğünüz, feedback’i nasıl verdiğiniz, hızlı fix ile kalıcı çözümü nasıl ayırdığınız ve production’a almadan önce neyi doğrulayacağınız değerlendirilecektir.",
+        `Aşağıdaki junior/mid çözümü teknik lider gözüyle inceleyin. Kod yazmanız değil; ${planSummary.priorityLabels.slice(0, 4).join(", ")} önceliklerine göre riski nasıl gördüğünüz, feedback’i nasıl verdiğiniz ve doğrulamayı nasıl planladığınız değerlendirilecektir.`,
       answerFieldsJson: variant.answerFields,
       measuredSkillAreasJson: measuredAreas,
       testedSkillsJson: testedSkills,

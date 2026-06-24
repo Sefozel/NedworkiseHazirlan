@@ -1,5 +1,6 @@
 import type { SavedJobAnalysis } from "@/lib/job-analysis-db";
 import type { ScenarioSuggestionDraft } from "@/lib/scenario-engine";
+import type { ApprovedEvaluationPlan } from "@/lib/evaluation-framework/types";
 import type { ScenarioGuidance } from "@/lib/role-intelligence/types";
 
 export type AiScenarioLevel = "fast" | "balanced" | "differentiating";
@@ -50,6 +51,16 @@ export type AiScenarioInputSnapshot = {
     sector: string;
     productType: string;
   };
+  approvedEvaluationPlan?: ApprovedEvaluationPlan;
+  approvedEvaluationPlanLabels?: {
+    measurementAreas: string[];
+    priorities: string[];
+    approach: string;
+  };
+  /**
+   * Deprecated compatibility field. New scenario generation does not populate or
+   * consume Role Intelligence guidance as evaluation-plan source.
+   */
   roleIntelligenceGuidance?: ScenarioGuidance;
   repairInstructions?: string[];
 };

@@ -106,6 +106,11 @@ export async function enqueueScenarioGenerationJob({
   if (!jobAnalysis) {
     throw new Error("Job analysis not found");
   }
+  if (!jobAnalysis.approvedEvaluationPlan) {
+    throw new Error(
+      "Approved evaluation plan is required before scenario generation."
+    );
+  }
 
   await ensureDefaultScenarioSuggestions(jobAnalysisId);
 
@@ -1094,6 +1099,7 @@ export function buildScenarioGenerationFingerprintInput({
     | "scenarioPreference"
     | "criticalSkillAreas"
     | "evaluationPriorities"
+    | "approvedEvaluationPlan"
   >;
   config: Pick<
     ReturnType<typeof getAiScenarioGenerationConfig>,
@@ -1111,9 +1117,11 @@ export function buildScenarioGenerationFingerprintInput({
     techStack: jobAnalysis.techStack,
     firstMonthResponsibilities: jobAnalysis.firstMonthResponsibilities,
     successDefinition: jobAnalysis.successDefinition,
-    scenarioPreference: jobAnalysis.scenarioPreference,
-    measuredAreas: jobAnalysis.criticalSkillAreas,
-    priorities: jobAnalysis.evaluationPriorities,
+    evaluationPlanHash: jobAnalysis.approvedEvaluationPlan?.planInputHash ?? null,
+    evaluationIntent: jobAnalysis.approvedEvaluationPlan?.evaluationIntent ?? null,
+    measurementAreaIds: jobAnalysis.approvedEvaluationPlan?.measurementAreaIds ?? [],
+    priorityIds: jobAnalysis.approvedEvaluationPlan?.priorityIds ?? [],
+    approachId: jobAnalysis.approvedEvaluationPlan?.approachId ?? null,
     promptVersion: config.promptVersion,
     schemaVersion: config.schemaVersion,
     model: config.model,

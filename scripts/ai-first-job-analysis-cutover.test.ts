@@ -14,6 +14,11 @@ import {
   type JobIntelligenceSnapshotOutput,
 } from "../lib/job-intelligence/schema";
 import { JOB_INTELLIGENCE_SCHEMA_VERSION } from "../lib/job-intelligence/types";
+import { buildEvaluationPlanInput } from "../lib/evaluation-framework/input";
+import {
+  approveEvaluationPlanDraft,
+  buildManualEvaluationPlanDraft,
+} from "../lib/evaluation-framework/plan";
 
 const SEZZLE_AI_ENGINEERING_INTERN_TEXT = [
   "Company: Sezzle",
@@ -88,7 +93,8 @@ function main() {
   assert.equal(built.scenarioBrief.testedSkills.includes("Golang"), false);
   assert.equal(built.scenarioBrief.testedSkills.includes("React"), false);
   assert.equal(built.scenarioBrief.testedSkills.includes("Kubernetes"), false);
-  assert.ok(built.scenarioBrief.scenarioContext.includes("AI training data"));
+  assert.ok(built.scenarioBrief.scenarioContext.includes("onaylı değerlendirme planı"));
+  assert.ok(built.scenarioBrief.approvedEvaluationPlan?.measurementAreaIds.includes("training_data_quality"));
   assert.equal(
     /Next\.js|JavaScript Full Stack|DBA|backup|recovery/i.test(
       [
@@ -99,8 +105,6 @@ function main() {
     ),
     false
   );
-  assert.ok(built.scenarioBrief.aiJobAnalysisDraft?.avoidAsPrimary.includes("JavaScript Full Stack"));
-
   assert.ok(String(createData.aiJobAnalysisDraftJson).includes("AI Engineering Intern"));
   assert.equal("roleIntelligenceSnapshotJson" in createData, false);
   assert.equal("roleIntelligenceMode" in createData, false);
@@ -111,7 +115,7 @@ function main() {
 
 function buildInput(importAnalysis: ReturnType<typeof aiDraftToImportAnalysis>): JobAnalysisInput {
   const prefill = importAnalysis.prefill;
-  return {
+  const input: JobAnalysisInput = {
     companyName: prefill.companyName ?? "Sezzle",
     sector: prefill.sector ?? "Fintech",
     productType: prefill.productType ?? "AI-enabled fintech product workflows",
@@ -165,6 +169,41 @@ function buildInput(importAnalysis: ReturnType<typeof aiDraftToImportAnalysis>):
     },
     aiJobAnalysisDraft: importAnalysis.aiDraft,
     aiJobAnalysisRunId: importAnalysis.aiDraft.analysisRunId,
+  };
+  return withApprovedPlan(input);
+}
+
+function withApprovedPlan(input: JobAnalysisInput): JobAnalysisInput {
+  const draft = buildManualEvaluationPlanDraft({
+    input: buildEvaluationPlanInput({
+      approvedJobAnalysisId: "pending-job-analysis",
+      jobTitle: input.jobTitle,
+      roleFamily: input.roleFamily,
+      specialization: "AI Training / Code Evaluation",
+      seniority: input.seniority,
+      sector: input.sector,
+      productType: input.productType,
+      targetUsers: input.targetUsers,
+      realJobProblem: input.realBusinessProblems,
+      responsibilities: input.firstMonthResponsibilities,
+      coreSkills: input.mustHaveSkills,
+      supportingSkills: input.techStack,
+      preferredSkills: input.niceToHaveSkills,
+      evaluationIntent: "balanced_evidence",
+      model: "test-model",
+    }),
+    model: "test-model",
+    planRunId: "sezzle-ai-first-plan",
+  });
+  return {
+    ...input,
+    evaluationIntent: "balanced_evidence",
+    aiEvaluationPlanDraft: draft,
+    approvedEvaluationPlan: approveEvaluationPlanDraft({
+      draft,
+      approvedJobAnalysisId: "pending-job-analysis",
+      approvedBy: "test",
+    }),
   };
 }
 

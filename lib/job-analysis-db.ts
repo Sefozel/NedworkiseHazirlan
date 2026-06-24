@@ -18,6 +18,14 @@ import {
 } from "@/lib/job-publication";
 import type { RoleIntelligenceSnapshot } from "@/lib/role-intelligence/types";
 import type { AiJobAnalysisDraft } from "@/lib/ai-job-analysis/draft";
+import type {
+  AiEvaluationPlanDraft,
+  ApprovedEvaluationPlan,
+} from "@/lib/evaluation-framework/types";
+import {
+  parseAiEvaluationPlanDraft,
+  parseApprovedEvaluationPlan,
+} from "@/lib/evaluation-framework/schema";
 
 export type SavedJobAnalysis = {
   id: string;
@@ -56,6 +64,12 @@ export type SavedJobAnalysis = {
   roleIntelligenceSnapshot?: RoleIntelligenceSnapshot;
   aiJobAnalysisDraft?: AiJobAnalysisDraft;
   aiJobAnalysisRunId?: string;
+  evaluationIntent?: string;
+  aiEvaluationPlanDraft?: AiEvaluationPlanDraft;
+  aiEvaluationPlanRunId?: string;
+  approvedEvaluationPlan?: ApprovedEvaluationPlan;
+  evaluationPlanInputHash?: string;
+  evaluationPlanApprovedAt?: string;
   aiScenarioGenerationCount: number;
   aiScenarioLastStatus?: string;
   aiScenarioLastProvider?: string;
@@ -196,6 +210,16 @@ function mapJobAnalysis(row: JobAnalysisRow, applicationCount = 0): SavedJobAnal
     ),
     aiJobAnalysisDraft: parseAiJobAnalysisDraft(row.aiJobAnalysisDraftJson),
     aiJobAnalysisRunId: row.aiJobAnalysisRunId ?? undefined,
+    evaluationIntent: row.evaluationIntent ?? undefined,
+    aiEvaluationPlanDraft: parseAiEvaluationPlanDraftJson(
+      row.aiEvaluationPlanDraftJson
+    ),
+    aiEvaluationPlanRunId: row.aiEvaluationPlanRunId ?? undefined,
+    approvedEvaluationPlan: parseApprovedEvaluationPlanJson(
+      row.approvedEvaluationPlanJson
+    ),
+    evaluationPlanInputHash: row.evaluationPlanInputHash ?? undefined,
+    evaluationPlanApprovedAt: row.evaluationPlanApprovedAt?.toISOString(),
     aiScenarioGenerationCount: row.aiScenarioGenerationCount,
     aiScenarioLastStatus: row.aiScenarioLastStatus ?? undefined,
     aiScenarioLastProvider: row.aiScenarioLastProvider ?? undefined,
@@ -235,7 +259,7 @@ function parseAiJobAnalysisDraft(value: string | null | undefined) {
     if (
       parsed &&
       typeof parsed === "object" &&
-      parsed.schemaVersion === "ai-job-analysis-v1" &&
+      parsed.schemaVersion === "ai-job-analysis-v2" &&
       typeof parsed.analysisRunId === "string"
     ) {
       return parsed as AiJobAnalysisDraft;
@@ -244,6 +268,24 @@ function parseAiJobAnalysisDraft(value: string | null | undefined) {
     return undefined;
   }
   return undefined;
+}
+
+function parseAiEvaluationPlanDraftJson(value: string | null | undefined) {
+  if (!value) return undefined;
+  try {
+    return parseAiEvaluationPlanDraft(JSON.parse(value)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function parseApprovedEvaluationPlanJson(value: string | null | undefined) {
+  if (!value) return undefined;
+  try {
+    return parseApprovedEvaluationPlan(JSON.parse(value)) ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function parsePracticalHiringInfo(value: string | null | undefined) {

@@ -17,6 +17,7 @@
     "test:job-intelligence": "tsx scripts/job-intelligence-shadow.test.ts",
     "test:job-intelligence-validation": "tsx scripts/job-intelligence-validation.test.ts",
     "test:job-intelligence-semantic": "tsx scripts/job-intelligence-semantic-calibration.test.ts",
+    "test:evaluation-framework": "tsx scripts/evaluation-framework-v1.test.ts",
     "taxonomy:import:esco": "TAXONOMY_PROVIDER=esco tsx scripts/taxonomy-import.ts --provider esco",
     "taxonomy:import:onet": "TAXONOMY_PROVIDER=onet tsx scripts/taxonomy-import.ts --provider onet",
     "taxonomy:reindex": "tsx scripts/taxonomy-reindex.ts",

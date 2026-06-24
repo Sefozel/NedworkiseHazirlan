@@ -13,6 +13,11 @@ import {
 } from "@/lib/ai-job-analysis/draft";
 import type { JobIntelligenceSnapshotOutput } from "@/lib/job-intelligence/schema";
 import { JOB_INTELLIGENCE_SCHEMA_VERSION } from "@/lib/job-intelligence/types";
+import { buildEvaluationPlanInput } from "@/lib/evaluation-framework/input";
+import {
+  approveEvaluationPlanDraft,
+  buildManualEvaluationPlanDraft,
+} from "@/lib/evaluation-framework/plan";
 
 const JOB_TEXT = `We are looking for a Full Stack Developer who will take an active role in the end-to-end development of our software projects, including frontend, backend, and service-based solutions.
 
@@ -85,7 +90,8 @@ function main() {
   });
   assert.match(primaryScope, /Full-stack|React|Next\.js|Node\.js|NestJS|RESTful API|MSSQL/);
   assert.doesNotMatch(primaryScope, /Java Backend|DBA|Patroni|HA cluster|backup\/recovery|replication|PostgreSQL monitoring|DevOps\/Platform/i);
-  assert.ok(built.scenarioBrief.aiJobAnalysisDraft?.avoidAsPrimary.includes("DBA operations"));
+  assert.ok(built.scenarioBrief.approvedEvaluationPlan?.measurementAreaIds.includes("api_service_behavior"));
+  assert.ok(built.scenarioBrief.scenarioContext.includes("onaylı değerlendirme planı"));
   assert.ok(String(createData.aiJobAnalysisDraftJson).includes("Full Stack Developer"));
   assert.equal("roleIntelligenceSnapshotJson" in createData, false);
 
@@ -111,7 +117,7 @@ function main() {
 
 function buildInput(importAnalysis: AiJobPostImportAnalysis): JobAnalysisInput {
   const prefill = importAnalysis.prefill;
-  return {
+  const input: JobAnalysisInput = {
     companyName: "NEDA Test Company",
     sector: prefill.sector ?? "Other",
     productType: prefill.productType ?? "Web-based business applications",
@@ -160,6 +166,43 @@ function buildInput(importAnalysis: AiJobPostImportAnalysis): JobAnalysisInput {
     },
     aiJobAnalysisDraft: importAnalysis.aiDraft,
     aiJobAnalysisRunId: importAnalysis.aiDraft.analysisRunId,
+  };
+  return withApprovedPlan(input);
+}
+
+function withApprovedPlan(input: JobAnalysisInput): JobAnalysisInput {
+  const aiDraft = input.aiJobAnalysisDraft as AiJobPostImportAnalysis["aiDraft"] | undefined;
+  const planInput = buildEvaluationPlanInput({
+    approvedJobAnalysisId: "pending-job-analysis",
+    jobTitle: input.jobTitle,
+    roleFamily: input.roleFamily,
+    specialization: aiDraft?.role.specialization.value ?? null,
+    seniority: input.seniority,
+    sector: input.sector,
+    productType: input.productType,
+    targetUsers: input.targetUsers,
+    realJobProblem: input.realBusinessProblems,
+    responsibilities: input.firstMonthResponsibilities,
+    coreSkills: input.mustHaveSkills,
+    supportingSkills: input.techStack,
+    preferredSkills: input.niceToHaveSkills,
+    evaluationIntent: "balanced_evidence",
+    model: "test-model",
+  });
+  const draft = buildManualEvaluationPlanDraft({
+    input: planInput,
+    model: "test-model",
+    planRunId: "fullstack-ui-plan",
+  });
+  return {
+    ...input,
+    evaluationIntent: "balanced_evidence",
+    aiEvaluationPlanDraft: draft,
+    approvedEvaluationPlan: approveEvaluationPlanDraft({
+      draft,
+      approvedJobAnalysisId: "pending-job-analysis",
+      approvedBy: "test",
+    }),
   };
 }
 

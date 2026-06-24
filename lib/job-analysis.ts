@@ -6,6 +6,12 @@ import {
   VOICE_INTERVIEW_LANGUAGE_MODES,
 } from "@/lib/english-role-fit";
 import { deriveScenarioTaxonomy } from "@/lib/scenario-taxonomy";
+import { approvedEvaluationPlanSchema } from "@/lib/evaluation-framework/schema";
+import {
+  EVALUATION_INTENTS,
+  type ApprovedEvaluationPlan,
+  type EvaluationIntent,
+} from "@/lib/evaluation-framework/types";
 
 export const SECTORS = [
   "Gaming",
@@ -226,9 +232,20 @@ export const jobAnalysisInputSchema = z.object({
   roleIntelligenceSnapshot: z.unknown().optional(),
   aiJobAnalysisDraft: z.unknown().optional(),
   aiJobAnalysisRunId: z.string().trim().optional(),
+  evaluationIntent: z.enum(EVALUATION_INTENTS).default("balanced_evidence"),
+  approvedEvaluationPlan: approvedEvaluationPlanSchema.optional(),
+  aiEvaluationPlanDraft: z.unknown().optional(),
 });
 
-export type JobAnalysisInput = z.infer<typeof jobAnalysisInputSchema>;
+type ParsedJobAnalysisInput = z.infer<typeof jobAnalysisInputSchema>;
+export type JobAnalysisInput = Omit<
+  ParsedJobAnalysisInput,
+  "evaluationIntent" | "approvedEvaluationPlan" | "aiEvaluationPlanDraft"
+> & {
+  evaluationIntent?: ParsedJobAnalysisInput["evaluationIntent"];
+  approvedEvaluationPlan?: ApprovedEvaluationPlan;
+  aiEvaluationPlanDraft?: unknown;
+};
 export type PracticalHiringInfo = z.infer<typeof practicalHiringInfoSchema>;
 
 export type JobAnalysisOutput = {
@@ -244,6 +261,14 @@ export type JobAnalysisOutput = {
   scenarioBriefText: string;
   customScenarioIncluded: boolean;
   customScenarioNote?: string;
+  evaluationPlanSummary?: {
+    evaluationIntent: EvaluationIntent;
+    measurementAreas: string[];
+    priorities: string[];
+    approach: string;
+    durationMinutes: number;
+    depth: string;
+  };
 };
 
 export type ScenarioBrief = {
@@ -279,6 +304,18 @@ export type ScenarioBrief = {
     focus: string[];
     avoidAsPrimary: string[];
     readiness: string;
+  };
+  approvedEvaluationPlan?: {
+    schemaVersion: string;
+    catalogVersion: string;
+    evaluationIntent: EvaluationIntent;
+    measurementAreaIds: string[];
+    customMeasurementAreas: string[];
+    priorityIds: string[];
+    approachId: string;
+    durationMinutes: number;
+    depth: string;
+    planInputHash: string;
   };
 };
 
@@ -441,6 +478,7 @@ export function parseAnalysisOutput(value: string): JobAnalysisOutput {
     scenarioBriefText: parsed.scenarioBriefText ?? parsed.scenarioEngineBrief ?? "",
     customScenarioIncluded: parsed.customScenarioIncluded ?? false,
     customScenarioNote: parsed.customScenarioNote,
+    evaluationPlanSummary: parsed.evaluationPlanSummary,
   };
 }
 

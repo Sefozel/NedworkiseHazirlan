@@ -69,6 +69,23 @@ import type {
   FieldConfidence,
 } from "@/lib/ai-job-analysis/draft";
 import {
+  EVALUATION_APPROACH_CATALOG,
+  EVALUATION_INTENT_LABELS,
+  EVALUATION_PRIORITY_CATALOG,
+  MEASUREMENT_AREA_CATALOG,
+  approachById,
+  measurementAreaById,
+  priorityById,
+} from "@/lib/evaluation-framework/catalog";
+import {
+  APPROVED_EVALUATION_PLAN_SCHEMA_VERSION,
+  EVALUATION_FRAMEWORK_VERSION,
+  type AiEvaluationPlanDraft,
+  type ApprovedEvaluationPlan,
+  type EvaluationDepth,
+  type EvaluationIntent,
+} from "@/lib/evaluation-framework/types";
+import {
   emptyImportReviewAnswerState,
   formatSalaryRange,
   getImportFieldEditValue,
@@ -141,6 +158,20 @@ type FormState = {
   scenarioFocusNote: string;
   aiJobAnalysisDraft: AiJobAnalysisDraft | null;
   aiJobAnalysisRunId: string;
+  evaluationIntent: EvaluationIntent;
+  aiEvaluationPlanDraft: AiEvaluationPlanDraft | null;
+  selectedMeasurementAreaIds: string[];
+  selectedPriorityIds: string[];
+  selectedApproachId: string;
+  customMeasurementAreas: Array<{
+    id: string;
+    label: string;
+    description: string | null;
+  }>;
+  customEvaluationAreaLabel: string;
+  customEvaluationAreaDescription: string;
+  evaluationPlanCompanyNotes: string;
+  approvedEvaluationPlan: ApprovedEvaluationPlan | null;
 };
 
 type AnalysisResponse = {
@@ -193,13 +224,8 @@ const initialState: FormState = {
   techStackText: "React, TypeScript, REST API",
   mustHaveSkillsText: "React, TypeScript, REST API, State",
   niceToHaveSkillsText: "",
-  criticalSkillAreas: [
-    "Framework kullanımı",
-    "API ve veri akışı",
-    "Kod okuma ve debugging",
-    "Teknik iletişim ve karar açıklama",
-  ],
-  evaluationPriorities: ["Kalite", "Ürün mantığı", "Teknik iletişim"],
+  criticalSkillAreas: [],
+  evaluationPriorities: [],
   analysisDepth: "Hızlı Analiz",
   candidateTimeLimit: "12 dakika",
   scenarioPreference: "Debugging senaryosu",
@@ -225,6 +251,16 @@ const initialState: FormState = {
   scenarioFocusNote: "",
   aiJobAnalysisDraft: null,
   aiJobAnalysisRunId: "",
+  evaluationIntent: "balanced_evidence",
+  aiEvaluationPlanDraft: null,
+  selectedMeasurementAreaIds: [],
+  selectedPriorityIds: [],
+  selectedApproachId: "",
+  customMeasurementAreas: [],
+  customEvaluationAreaLabel: "",
+  customEvaluationAreaDescription: "",
+  evaluationPlanCompanyNotes: "",
+  approvedEvaluationPlan: null,
 };
 
 const steps = [
@@ -310,16 +346,27 @@ export function JobAnalysisWizard({
 
   const setField = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setState((current) => {
+      const resetPlan = shouldResetEvaluationPlan(key);
+      const base = resetPlan
+        ? {
+            aiEvaluationPlanDraft: null,
+            selectedMeasurementAreaIds: [],
+            selectedPriorityIds: [],
+            selectedApproachId: "",
+            approvedEvaluationPlan: null,
+          }
+        : {};
       if (key === "sector") {
         return {
           ...current,
+          ...base,
           sector: value as FormState["sector"],
           sectorOriginalLabel: "",
           sectorMappingNote: "",
         };
       }
 
-      return { ...current, [key]: value };
+      return { ...current, ...base, [key]: value };
     });
   };
 
@@ -622,6 +669,16 @@ export function JobAnalysisWizard({
       scenarioFocusNote: scenarioFocus ?? "",
       aiJobAnalysisDraft: importAnalysis.aiDraft,
       aiJobAnalysisRunId: importAnalysis.aiDraft.analysisRunId,
+      evaluationIntent: "balanced_evidence",
+      aiEvaluationPlanDraft: null,
+      selectedMeasurementAreaIds: [],
+      selectedPriorityIds: [],
+      selectedApproachId: "",
+      customMeasurementAreas: [],
+      customEvaluationAreaLabel: "",
+      customEvaluationAreaDescription: "",
+      evaluationPlanCompanyNotes: "",
+      approvedEvaluationPlan: null,
     }));
     setStep(0);
     setError(null);
@@ -2472,8 +2529,6 @@ function JobAnalysisFormSteps({
         <PreferenceStep
           state={state}
           setField={setField}
-          setAnalysisDepth={setAnalysisDepth}
-          setCandidateTimeLimit={setCandidateTimeLimit}
         />
       )}
 
@@ -2499,6 +2554,7 @@ function JobAnalysisFormSteps({
               onClick={() =>
                 setStep((current) => Math.min(steps.length - 1, current + 1))
               }
+              disabled={step === 2 && !state.approvedEvaluationPlan}
             >
               Devam
             </Button>
@@ -2983,6 +3039,8 @@ function TechnicalStep({
   state: FormState;
   setField: <K extends keyof FormState>(key: K, value: FormState[K]) => void;
 }) {
+  const [isGeneratingPlan, setIsGeneratingPlan] = React.useState(false);
+  const [planError, setPlanError] = React.useState<string | null>(null);
   const setCommaSeparatedField = (
     key: "techStackText" | "mustHaveSkillsText" | "niceToHaveSkillsText",
     values: string[]
@@ -2992,6 +3050,87 @@ function TechnicalStep({
   const technologies = splitTags(state.techStackText);
   const requiredSkills = splitTags(state.mustHaveSkillsText);
   const preferredSkills = splitTags(state.niceToHaveSkillsText);
+  const selectedApproach = state.selectedApproachId
+    ? approachById(state.selectedApproachId)
+    : undefined;
+
+  const generatePlan = async (manual: boolean) => {
+    setIsGeneratingPlan(true);
+    setPlanError(null);
+    try {
+      const response = await fetch("/api/evaluation-plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          manual,
+          ...evaluationPlanRequestFromState(
+            state,
+            requiredSkills,
+            preferredSkills
+          ),
+        }),
+      });
+      const json = await readJsonResponse<{
+        ok: boolean;
+        draft?: AiEvaluationPlanDraft;
+        error?: string;
+      }>(response);
+      if (!json?.ok || !json.draft) {
+        setPlanError(
+          json?.error ??
+            "Değerlendirme önerileri oluşturulamadı. Tekrar deneyin veya katalogdan manuel plan oluşturun."
+        );
+        return;
+      }
+      applyEvaluationPlanDraft(json.draft, setField);
+    } catch {
+      setPlanError(
+        "Değerlendirme önerileri oluşturulamadı. Tekrar deneyin veya katalogdan manuel plan oluşturun."
+      );
+    } finally {
+      setIsGeneratingPlan(false);
+    }
+  };
+
+  const approvePlan = () => {
+    if (!state.aiEvaluationPlanDraft || !state.selectedApproachId) return;
+    const plan: ApprovedEvaluationPlan = {
+      schemaVersion: APPROVED_EVALUATION_PLAN_SCHEMA_VERSION,
+      catalogVersion: EVALUATION_FRAMEWORK_VERSION,
+      approvedJobAnalysisId: "pending-job-analysis",
+      evaluationIntent: state.aiEvaluationPlanDraft.evaluationIntent,
+      measurementAreaIds: state.selectedMeasurementAreaIds,
+      customMeasurementAreas: state.customMeasurementAreas,
+      priorityIds: state.selectedPriorityIds,
+      approachId: state.selectedApproachId,
+      customApproach: null,
+      durationMinutes: state.aiEvaluationPlanDraft.suggestedDurationMinutes,
+      depth: state.aiEvaluationPlanDraft.suggestedDepth,
+      companyNotes: state.evaluationPlanCompanyNotes.trim() || null,
+      approvedBy: "company_user",
+      approvedAt: new Date().toISOString(),
+      sourceAiPlanRunId: state.aiEvaluationPlanDraft.planRunId,
+      planInputHash: state.aiEvaluationPlanDraft.inputHash,
+    };
+    setField("approvedEvaluationPlan", plan);
+  };
+
+  const addCustomMeasurementArea = () => {
+    const label = state.customEvaluationAreaLabel.trim();
+    if (!label) return;
+    const id = `custom_${Date.now()}`;
+    setField("customMeasurementAreas", [
+      ...state.customMeasurementAreas,
+      {
+        id,
+        label,
+        description: state.customEvaluationAreaDescription.trim() || null,
+      },
+    ]);
+    setField("customEvaluationAreaLabel", "");
+    setField("customEvaluationAreaDescription", "");
+    setField("approvedEvaluationPlan", null);
+  };
 
   return (
     <Section
@@ -3046,53 +3185,80 @@ function TechnicalStep({
 
           <DecisionBlock
             index={2}
-            title="NEDA'nın ölçeceği alanlar"
-            helper="Bu rolde aday hangi teknik alanlarda ölçülecek? Hepsini seçmek yerine en kritik 3–5 alanı seçin."
+            title="Role-aware değerlendirme planı"
+            helper="Firma amacını seçin; NEDA bu rol, sektör, kıdem ve amaç için katalogdan sınırlı bir öneri seti oluştursun."
             tone="emerald"
           >
-            <CompactCheckboxGroup
-              values={SKILL_ATLAS_AREAS}
-              selected={state.criticalSkillAreas}
-              onChange={(next) => setField("criticalSkillAreas", next)}
-              descriptions={SKILL_ATLAS_DESCRIPTIONS}
-              detailTitle="Seçili alan açıklaması"
-              emptyDetail="Bir alanın detayını görmek için üzerindeki bilgi simgesine dokunun veya alanı seçin."
-              selectedTone="mint"
-            />
-            <InlineTip tone="emerald" title="3–5 alan seçmek genelde yeterli">
-              Çok fazla alan seçmek senaryoyu dağıtabilir. Bu rol için gerçekten
-              kritik alanları işaretleyin.
-            </InlineTip>
-          </DecisionBlock>
-
-          <DecisionBlock
-            index={3}
-            title="Değerlendirme öncelikleri"
-            helper="NEDA aday cevabında hangi davranışları daha dikkatli okuyacak?"
-            tone="amber"
-          >
-            <CompactCheckboxGroup
-              values={EVALUATION_PRIORITIES}
-              selected={state.evaluationPriorities}
-              onChange={(next) => setField("evaluationPriorities", next)}
-              descriptions={EVALUATION_PRIORITY_DESCRIPTIONS}
-              detailTitle="Öncelik açıklaması"
-              emptyDetail="Bir önceliğin neyi etkilediğini görmek için bilgi simgesine dokunun veya önceliği seçin."
-              compact
-              selectedTone="amber"
-            />
-            <InlineTip tone="amber" title="Öncelikler tek başına puan değildir">
-              Bu seçimler, aday cevabında hangi davranışlara daha dikkatli
-              bakılacağını anlamak için kullanılır.
-            </InlineTip>
+            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+              <Field label="Değerlendirme amacı">
+                <Select
+                  value={state.evaluationIntent}
+                  onChange={(event) =>
+                    setField(
+                      "evaluationIntent",
+                      event.target.value as EvaluationIntent
+                    )
+                  }
+                >
+                  {Object.entries(EVALUATION_INTENT_LABELS).map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  onClick={() => generatePlan(false)}
+                  disabled={isGeneratingPlan}
+                  className="gap-1.5"
+                >
+                  {isGeneratingPlan ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-4 w-4" />
+                  )}
+                  AI plan oluştur
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => generatePlan(true)}
+                  disabled={isGeneratingPlan}
+                >
+                  Katalogdan manuel plan oluştur
+                </Button>
+              </div>
+            </div>
+            {planError ? (
+              <div className="mt-3 rounded-md border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs leading-relaxed text-amber-900 dark:text-amber-300">
+                <span className="font-semibold">Plan oluşturulamadı.</span>{" "}
+                {planError}
+              </div>
+            ) : null}
+            {state.aiEvaluationPlanDraft ? (
+              <EvaluationPlanDraftEditor
+                state={state}
+                setField={setField}
+                onAddCustomMeasurementArea={addCustomMeasurementArea}
+                onApprove={approvePlan}
+              />
+            ) : (
+              <InlineTip tone="emerald" title="Plan source of truth">
+                Senaryo üretimi artık eski checkbox veya template listelerini
+                okumaz; burada onaylanan planı bekler.
+              </InlineTip>
+            )}
           </DecisionBlock>
         </div>
 
-        <MeasurementSummary
+        <EvaluationPlanSummaryPanel
           state={state}
           technologies={technologies}
           requiredSkills={requiredSkills}
           preferredSkills={preferredSkills}
+          selectedApproachLabel={selectedApproach?.labels.tr}
         />
       </div>
     </Section>
@@ -3149,6 +3315,305 @@ function DecisionBlock({
       </div>
       {children}
     </section>
+  );
+}
+
+function EvaluationPlanDraftEditor({
+  state,
+  setField,
+  onAddCustomMeasurementArea,
+  onApprove,
+}: {
+  state: FormState;
+  setField: <K extends keyof FormState>(key: K, value: FormState[K]) => void;
+  onAddCustomMeasurementArea: () => void;
+  onApprove: () => void;
+}) {
+  const draft = state.aiEvaluationPlanDraft;
+  if (!draft) return null;
+
+  const toggleMeasurement = (id: string) => {
+    setField(
+      "selectedMeasurementAreaIds",
+      state.selectedMeasurementAreaIds.includes(id)
+        ? state.selectedMeasurementAreaIds.filter((item) => item !== id)
+        : [...state.selectedMeasurementAreaIds, id]
+    );
+    setField("approvedEvaluationPlan", null);
+  };
+  const togglePriority = (id: string) => {
+    setField(
+      "selectedPriorityIds",
+      state.selectedPriorityIds.includes(id)
+        ? state.selectedPriorityIds.filter((item) => item !== id)
+        : [...state.selectedPriorityIds, id]
+    );
+    setField("approvedEvaluationPlan", null);
+  };
+  const canApprove =
+    state.selectedMeasurementAreaIds.length >= 3 &&
+    state.selectedPriorityIds.length >= 3 &&
+    Boolean(state.selectedApproachId);
+
+  return (
+    <div className="mt-4 space-y-4">
+      <div className="rounded-md border border-border bg-slate-50/70 dark:bg-slate-800/50 p-3 text-xs leading-relaxed text-muted-foreground">
+        <span className="font-semibold text-foreground">
+          {draft.model} · {draft.schemaVersion}
+        </span>{" "}
+        {draft.roleFamilyUsed} · {draft.seniorityUsed} ·{" "}
+        {draft.industryOverlayUsed}
+      </div>
+
+      <div>
+        <p className="mb-2 text-xs font-semibold text-foreground">
+          NEDA'nın önerdiği ölçüm alanları
+        </p>
+        <div className="grid gap-2 md:grid-cols-2">
+          {draft.measurementAreaCandidates.map((candidate) => {
+            const item = measurementAreaById(candidate.id);
+            const selected = state.selectedMeasurementAreaIds.includes(candidate.id);
+            return (
+              <button
+                key={candidate.id}
+                type="button"
+                onClick={() => toggleMeasurement(candidate.id)}
+                className={cn(
+                  "rounded-md border p-3 text-left transition",
+                  selected
+                    ? "border-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/30"
+                    : "border-border bg-card hover:border-emerald-200"
+                )}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">
+                      {item?.labels.tr ?? candidate.id}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                      {candidate.reason}
+                    </p>
+                  </div>
+                  {selected ? <Badge variant="success">Seçili</Badge> : null}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="rounded-md border border-dashed border-border bg-card p-3">
+        <p className="text-xs font-semibold text-foreground">
+          Kendi ölçüm alanımı ekle
+        </p>
+        <div className="mt-2 grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <Input
+            value={state.customEvaluationAreaLabel}
+            onChange={(event) =>
+              setField("customEvaluationAreaLabel", event.target.value)
+            }
+            placeholder="Örn. Domain-specific debugging"
+          />
+          <Input
+            value={state.customEvaluationAreaDescription}
+            onChange={(event) =>
+              setField("customEvaluationAreaDescription", event.target.value)
+            }
+            placeholder="Kısa açıklama"
+          />
+          <Button type="button" variant="outline" onClick={onAddCustomMeasurementArea}>
+            Ekle
+          </Button>
+        </div>
+        {state.customMeasurementAreas.length ? (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {state.customMeasurementAreas.map((item) => (
+              <Badge key={item.id} variant="outline">
+                {item.label}
+              </Badge>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
+      <div>
+        <p className="mb-2 text-xs font-semibold text-foreground">
+          Değerlendirme öncelikleri
+        </p>
+        <div className="grid gap-2 md:grid-cols-2">
+          {draft.priorityCandidates.map((candidate) => {
+            const item = priorityById(candidate.id);
+            const selected = state.selectedPriorityIds.includes(candidate.id);
+            return (
+              <button
+                key={candidate.id}
+                type="button"
+                onClick={() => togglePriority(candidate.id)}
+                className={cn(
+                  "rounded-md border p-3 text-left transition",
+                  selected
+                    ? "border-amber-300 bg-amber-50/60 dark:bg-amber-950/30"
+                    : "border-border bg-card hover:border-amber-200"
+                )}
+              >
+                <p className="text-sm font-semibold text-foreground">
+                  {item?.labels.tr ?? candidate.id}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  {candidate.reason}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <p className="mb-2 text-xs font-semibold text-foreground">
+          Değerlendirme yaklaşımı
+        </p>
+        <div className="grid gap-2 md:grid-cols-3">
+          {draft.approachCandidates.map((candidate) => {
+            const item = approachById(candidate.id);
+            const selected = state.selectedApproachId === candidate.id;
+            return (
+              <button
+                key={candidate.id}
+                type="button"
+                onClick={() => {
+                  setField("selectedApproachId", candidate.id);
+                  setField("approvedEvaluationPlan", null);
+                }}
+                className={cn(
+                  "rounded-md border p-3 text-left transition",
+                  selected
+                    ? "border-blue-300 bg-blue-50/60 dark:bg-blue-950/30"
+                    : "border-border bg-card hover:border-blue-200"
+                )}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-sm font-semibold text-foreground">
+                    {item?.labels.tr ?? candidate.id}
+                  </p>
+                  {candidate.recommended ? <Badge variant="info">Öneri</Badge> : null}
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  {candidate.reason}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <Field label="Firma notu" helper="Senaryo üretimine kısa plan notu olarak aktarılır.">
+        <Textarea
+          value={state.evaluationPlanCompanyNotes}
+          onChange={(event) => {
+            setField("evaluationPlanCompanyNotes", event.target.value);
+            setField("approvedEvaluationPlan", null);
+          }}
+          placeholder="Örn. AI/RAG kısmı sadece opsiyonel entegrasyon sorusu olarak kalsın."
+        />
+      </Field>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card p-3">
+        <div className="text-xs leading-relaxed text-muted-foreground">
+          {state.approvedEvaluationPlan ? (
+            <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+              Plan onaylandı. Senaryo üretimi bu planı kullanacak.
+            </span>
+          ) : (
+            <span>
+              Planı onaylamadan analiz oluşturulamaz. En az 3 ölçüm alanı, 3
+              öncelik ve 1 yaklaşım seçin.
+            </span>
+          )}
+        </div>
+        <Button type="button" onClick={onApprove} disabled={!canApprove}>
+          Planı onayla
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function EvaluationPlanSummaryPanel({
+  state,
+  technologies,
+  requiredSkills,
+  preferredSkills,
+  selectedApproachLabel,
+}: {
+  state: FormState;
+  technologies: string[];
+  requiredSkills: string[];
+  preferredSkills: string[];
+  selectedApproachLabel?: string;
+}) {
+  return (
+    <GuideRail>
+      <GuideCard title="Plan özeti" tone={state.approvedEvaluationPlan ? "emerald" : "amber"}>
+        <div className="space-y-2">
+          <p>
+            Amaç:{" "}
+            <span className="font-semibold text-foreground">
+              {EVALUATION_INTENT_LABELS[state.evaluationIntent]}
+            </span>
+          </p>
+          <p>
+            Ölçüm alanı:{" "}
+            <span className="font-semibold text-foreground">
+              {state.selectedMeasurementAreaIds.length +
+                state.customMeasurementAreas.length || 0}
+            </span>
+          </p>
+          <p>
+            Öncelik:{" "}
+            <span className="font-semibold text-foreground">
+              {state.selectedPriorityIds.length || 0}
+            </span>
+          </p>
+          <p>
+            Yaklaşım:{" "}
+            <span className="font-semibold text-foreground">
+              {selectedApproachLabel ?? "Seçilmedi"}
+            </span>
+          </p>
+          <p>
+            Süre/derinlik:{" "}
+            <span className="font-semibold text-foreground">
+              {state.aiEvaluationPlanDraft
+                ? `${state.aiEvaluationPlanDraft.suggestedDurationMinutes} dk · ${state.aiEvaluationPlanDraft.suggestedDepth}`
+                : "Plan bekleniyor"}
+            </span>
+          </p>
+        </div>
+      </GuideCard>
+      <GuideCard title="Rol girdileri" tone="sky">
+        <TagPreview label="Teknolojiler" items={technologies} />
+        <TagPreview label="Core skill" items={requiredSkills} />
+        <TagPreview label="Preferred" items={preferredSkills} />
+      </GuideCard>
+      {state.aiEvaluationPlanDraft?.clarificationWarnings.length ? (
+        <GuideCard title="Netleştirme uyarıları" tone="amber">
+          <ul className="space-y-1">
+            {state.aiEvaluationPlanDraft.clarificationWarnings.map((warning) => (
+              <li key={warning}>- {warning}</li>
+            ))}
+          </ul>
+        </GuideCard>
+      ) : null}
+    </GuideRail>
+  );
+}
+
+function TagPreview({ label, items }: { label: string; items: string[] }) {
+  return (
+    <div className="mt-2">
+      <p className="font-semibold text-foreground">{label}</p>
+      <p>{items.slice(0, 6).join(", ") || "Yok"}</p>
+    </div>
   );
 }
 
@@ -3484,134 +3949,46 @@ function ScenarioApproachRecommendationCard({
 function PreferenceStep({
   state,
   setField,
-  setAnalysisDepth,
-  setCandidateTimeLimit,
 }: {
   state: FormState;
   setField: <K extends keyof FormState>(key: K, value: FormState[K]) => void;
-  setAnalysisDepth: (value: FormState["analysisDepth"]) => void;
-  setCandidateTimeLimit: (value: FormState["candidateTimeLimit"]) => void;
 }) {
-  const isSenior = isSeniorSeniority(state.seniority);
-  const scenarioPreferences = isSenior
-    ? SCENARIO_PREFERENCES.filter(isSeniorScenarioPreference)
-    : SCENARIO_PREFERENCES.filter(
-        (preference) => !isSeniorScenarioPreference(preference)
-      );
-  const recommendation = buildScenarioApproachRecommendation(state);
-  const alternativeFormats = roleAwareScenarioApproachOptions(state);
-  const selectedApproach =
-    alternativeFormats.find(
-      (option) => option.internalPreference === state.scenarioPreference
-    ) ?? recommendation;
-  const [showFormatAlternatives, setShowFormatAlternatives] =
-    React.useState(false);
-  const [approachManuallyChanged, setApproachManuallyChanged] =
-    React.useState(false);
-  const timeLimits = isSenior
-    ? CANDIDATE_TIME_LIMITS.filter((limit) =>
-        ["20 dakika", "40 dakika", "55 dakika"].includes(limit)
-      )
-    : CANDIDATE_TIME_LIMITS;
-
-  React.useEffect(() => {
-    if (approachManuallyChanged) return;
-    if (!scenarioPreferences.includes(recommendation.internalPreference)) return;
-    if (state.scenarioPreference === recommendation.internalPreference) return;
-    setField("scenarioPreference", recommendation.internalPreference);
-  }, [
-    approachManuallyChanged,
-    recommendation.internalPreference,
-    scenarioPreferences,
-    setField,
-    state.scenarioPreference,
-  ]);
-
-  const selectApproach = (option: ScenarioApproachOption) => {
-    setApproachManuallyChanged(true);
-    setField("scenarioPreference", option.internalPreference);
-  };
+  const plan = state.approvedEvaluationPlan;
+  const approach = plan ? approachById(plan.approachId) : undefined;
+  const measurementLabels =
+    plan?.measurementAreaIds.map((id) => measurementAreaById(id)?.labels.tr ?? id) ??
+    [];
+  const priorityLabels =
+    plan?.priorityIds.map((id) => priorityById(id)?.labels.tr ?? id) ?? [];
 
   return (
     <Section
       title="Değerlendirme ve önizleme"
-      description="Süre, derinlik ve senaryo yönünü seçin; ardından oluşturulacak analizi hızlıca gözden geçirin."
+      description="Onaylı değerlendirme planını ve ek modülleri son kez gözden geçirin."
     >
-      <div className="rounded-lg border border-blue-200 dark:border-blue-900/50 bg-blue-50/70 dark:bg-blue-950/40 p-3 text-sm leading-relaxed text-blue-950">
-        <span className="font-semibold">Firma tercihi gerekir:</span> Bu
-        alanlar otomatik karar verilecek alanlar değildir; NEDA önerir, son
-        tercih firmaya aittir.
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <PreferenceSelectCard
-          label="Analiz derinliği"
-          helper="Senaryonun ne kadar kapsamlı olacağını belirler."
-        >
-          <Select
-            value={state.analysisDepth}
-            onChange={(event) =>
-              setAnalysisDepth(event.target.value as FormState["analysisDepth"])
-            }
-          >
-            {ANALYSIS_DEPTHS.map((depth) => (
-              <option key={depth} value={depth}>
-                {depth}
-              </option>
-            ))}
-          </Select>
-        </PreferenceSelectCard>
-        <PreferenceSelectCard
-          label="Aday süresi"
-          helper="Adayın cevap için ayıracağı yaklaşık süre."
-        >
-          <Select
-            value={state.candidateTimeLimit}
-            onChange={(event) =>
-              setCandidateTimeLimit(
-                event.target.value as FormState["candidateTimeLimit"]
-              )
-            }
-          >
-            {timeLimits.map((limit) => (
-              <option key={limit} value={limit}>
-                {limit}
-              </option>
-            ))}
-          </Select>
-        </PreferenceSelectCard>
-      </div>
-      <ScenarioApproachRecommendationCard
-        recommendation={recommendation}
-        selectedApproach={selectedApproach}
-        alternatives={alternativeFormats}
-        showAlternatives={showFormatAlternatives}
-        focusSourceLabel={
-          state.scenarioFocusNote ? "Firma tarafından seçilen odak" : undefined
-        }
-        onUseRecommendation={() => {
-          selectApproach(recommendation);
-          setShowFormatAlternatives(false);
-        }}
-        onToggleAlternatives={() =>
-          setShowFormatAlternatives((current) => !current)
-        }
-        onSelectAlternative={selectApproach}
-      />
-      <div className="grid gap-3 lg:grid-cols-2">
-        <GuidanceCard title={state.analysisDepth} tone="navy">
-          {analysisDepthDescription(state.analysisDepth)}
-        </GuidanceCard>
-        <GuidanceCard title={selectedApproach.formatLabel} tone="navy">
-          {selectedApproach.description}
-        </GuidanceCard>
-      </div>
+      {!plan ? (
+        <div className="rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 p-3 text-sm leading-relaxed text-amber-900 dark:text-amber-300">
+          <span className="font-semibold">Değerlendirme planı eksik.</span>{" "}
+          Senaryo üretimi için önce 3. adımda planı onaylayın.
+        </div>
+      ) : (
+        <div className="grid gap-3 lg:grid-cols-2">
+          <GuidanceCard title={EVALUATION_INTENT_LABELS[plan.evaluationIntent]} tone="emerald">
+            {measurementLabels.join(", ")}
+          </GuidanceCard>
+          <GuidanceCard title={approach?.labels.tr ?? plan.approachId} tone="navy">
+            {plan.durationMinutes} dakika · {plan.depth} ·{" "}
+            {priorityLabels.join(", ")}
+          </GuidanceCard>
+        </div>
+      )}
       <div className="grid gap-3 lg:grid-cols-2">
         <GuideCard title="Son kontrol">
-          Analizi oluşturmadan önce rol, süre, değerlendirme yaklaşımı ve
-          ölçülecek alanların doğru olduğundan emin olun.
+          Analizi oluşturmadan önce rol, onaylı değerlendirme planı ve pratik
+          bilgilerin doğru olduğundan emin olun.
         </GuideCard>
         <GuideCard title="NEDA ne yapacak?" tone="navy">
-          Bu bilgilerle role uygun senaryo paketi, ölçüm alanları ve aday
+          Bu bilgilerle yalnızca onaylı plana bağlı senaryo paketi ve aday
           değerlendirme çerçevesi oluşturulur.
         </GuideCard>
       </div>
@@ -3660,7 +4037,7 @@ function PreferenceStep({
           </Field>
         </div>
       )}
-      <FinalAnalysisSummary state={state} selectedApproach={selectedApproach} />
+      <FinalAnalysisSummary state={state} />
     </Section>
   );
 }
@@ -4044,12 +4421,17 @@ function PreferenceSelectCard({
 
 function FinalAnalysisSummary({
   state,
-  selectedApproach,
 }: {
   state: FormState;
-  selectedApproach: ScenarioApproachOption;
 }) {
   const practicalItems = practicalPreviewItems(state);
+  const plan = state.approvedEvaluationPlan;
+  const approach = plan ? approachById(plan.approachId) : undefined;
+  const measurementLabels =
+    plan?.measurementAreaIds.map((id) => measurementAreaById(id)?.labels.tr ?? id) ??
+    [];
+  const priorityLabels =
+    plan?.priorityIds.map((id) => priorityById(id)?.labels.tr ?? id) ?? [];
   return (
     <div className="rounded-lg border border-border bg-slate-50/60 dark:bg-slate-800/50 p-4 shadow-xs">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -4074,29 +4456,33 @@ function FinalAnalysisSummary({
         />
         <PreviewMetric
           label="Değerlendirme"
-          value={`${state.analysisDepth} · ${state.candidateTimeLimit}`}
+          value={
+            plan
+              ? `${plan.durationMinutes} dk · ${plan.depth}`
+              : "Plan onayı bekleniyor"
+          }
         />
         <PreviewMetric
           label="Değerlendirme yaklaşımı"
-          value={selectedApproach.formatLabel}
+          value={approach?.labels.tr ?? "Plan onayı bekleniyor"}
         />
         <PreviewMetric
           label="Önerilen teknik odak"
-          value={selectedApproach.domainTags.slice(0, 3).join(" · ")}
+          value={measurementLabels.slice(0, 3).join(" · ") || "Plan onayı bekleniyor"}
         />
         <PreviewMetric
           label="Ölçülecek alanlar"
           value={
-            state.criticalSkillAreas.length
-              ? state.criticalSkillAreas.join(", ")
+            measurementLabels.length
+              ? measurementLabels.join(", ")
               : "Henüz alan seçilmedi"
           }
         />
         <PreviewMetric
           label="Öncelikler"
           value={
-            state.evaluationPriorities.length
-              ? state.evaluationPriorities.join(", ")
+            priorityLabels.length
+              ? priorityLabels.join(", ")
               : "Henüz öncelik seçilmedi"
           }
         />
@@ -5050,6 +5436,72 @@ function practicalValuesFromFormState(state: FormState): PracticalFieldValues {
   };
 }
 
+function evaluationPlanRequestFromState(
+  state: FormState,
+  requiredSkills: string[],
+  preferredSkills: string[]
+) {
+  return {
+    approvedJobAnalysisId: "pending-job-analysis",
+    jobTitle: state.jobTitle,
+    roleFamily: state.roleFamily,
+    specialization: state.aiJobAnalysisDraft?.role.specialization.value ?? null,
+    seniority: state.seniority,
+    sector: state.sector,
+    productType: state.productType,
+    targetUsers: state.targetUsers,
+    realJobProblem: state.realBusinessProblems,
+    responsibilities: state.firstMonthResponsibilities,
+    coreSkills: requiredSkills,
+    supportingSkills: splitTags(state.techStackText).filter(
+      (item) => !requiredSkills.includes(item)
+    ),
+    preferredSkills,
+    evaluationIntent: state.evaluationIntent,
+  };
+}
+
+function applyEvaluationPlanDraft(
+  draft: AiEvaluationPlanDraft,
+  setField: <K extends keyof FormState>(key: K, value: FormState[K]) => void
+) {
+  setField("aiEvaluationPlanDraft", draft);
+  setField(
+    "selectedMeasurementAreaIds",
+    draft.measurementAreaCandidates
+      .filter((item) => item.selectedByDefault)
+      .map((item) => item.id)
+  );
+  setField(
+    "selectedPriorityIds",
+    draft.priorityCandidates
+      .filter((item) => item.selectedByDefault)
+      .map((item) => item.id)
+  );
+  setField(
+    "selectedApproachId",
+    draft.approachCandidates.find((item) => item.recommended)?.id ??
+      draft.approachCandidates[0]?.id ??
+      ""
+  );
+  setField("approvedEvaluationPlan", null);
+}
+
+function shouldResetEvaluationPlan(key: keyof FormState) {
+  return [
+    "jobTitle",
+    "roleFamily",
+    "seniority",
+    "sector",
+    "productType",
+    "realBusinessProblems",
+    "firstMonthResponsibilities",
+    "mustHaveSkillsText",
+    "niceToHaveSkillsText",
+    "evaluationIntent",
+  ].includes(key);
+}
+
 function buildJobAnalysisSubmitPayload(state: FormState) {
   return {
     companyName: state.companyName,
@@ -5083,6 +5535,9 @@ function buildJobAnalysisSubmitPayload(state: FormState) {
     practicalHiringInfo: buildPracticalHiringInfoFromState(state),
     aiJobAnalysisDraft: state.aiJobAnalysisDraft ?? undefined,
     aiJobAnalysisRunId: state.aiJobAnalysisRunId || undefined,
+    evaluationIntent: state.evaluationIntent,
+    aiEvaluationPlanDraft: state.aiEvaluationPlanDraft ?? undefined,
+    approvedEvaluationPlan: state.approvedEvaluationPlan ?? undefined,
     importContext: {
       importedCompanyName: state.importedContextCompanyName,
       originalSectorLabel: state.sectorOriginalLabel,

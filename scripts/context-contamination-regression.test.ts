@@ -16,6 +16,11 @@ import { buildJobAnalysisCreateData } from "../lib/job-analysis-create-data";
 import type { SavedJobAnalysis } from "../lib/job-analysis-db";
 import { generateScenarioSuggestions } from "../lib/scenario-engine";
 import { buildScenarioGenerationFingerprintInput } from "../lib/scenario-generation-jobs";
+import { buildEvaluationPlanInput } from "../lib/evaluation-framework/input";
+import {
+  approveEvaluationPlanDraft,
+  buildManualEvaluationPlanDraft,
+} from "../lib/evaluation-framework/plan";
 import {
   deriveScenarioTaxonomy,
   isDatabaseOperationsText,
@@ -89,6 +94,7 @@ function makeSavedAnalysis(
   input: JobAnalysisInput,
   built: ReturnType<typeof buildJobAnalysis>
 ): SavedJobAnalysis {
+  const approvedEvaluationPlan = makeApprovedPlan(input);
   return {
     id: "ctx-regression-job",
     companyProfileId: "ctx-regression-company",
@@ -123,12 +129,41 @@ function makeSavedAnalysis(
     practicalHiringInfo: input.practicalHiringInfo,
     analysisOutput: built.analysisOutput,
     scenarioBrief: built.scenarioBrief,
+    approvedEvaluationPlan,
     aiScenarioGenerationCount: 0,
     publicationStatus: "DRAFT",
     draftStep: 4,
     createdAt: new Date("2026-06-23T00:00:00.000Z").toISOString(),
     updatedAt: new Date("2026-06-23T00:00:00.000Z").toISOString(),
   };
+}
+
+function makeApprovedPlan(input: JobAnalysisInput) {
+  const planInput = buildEvaluationPlanInput({
+    approvedJobAnalysisId: "ctx-regression-job",
+    jobTitle: input.jobTitle,
+    roleFamily: input.roleFamily,
+    seniority: input.seniority,
+    sector: input.sector,
+    productType: input.productType,
+    targetUsers: input.targetUsers,
+    realJobProblem: input.realBusinessProblems,
+    responsibilities: input.firstMonthResponsibilities,
+    coreSkills: input.mustHaveSkills,
+    supportingSkills: input.techStack,
+    preferredSkills: input.niceToHaveSkills,
+    evaluationIntent: "balanced_evidence",
+    model: "test-model",
+  });
+  return approveEvaluationPlanDraft({
+    draft: buildManualEvaluationPlanDraft({
+      input: planInput,
+      model: "test-model",
+      planRunId: "ctx-regression-plan",
+    }),
+    approvedJobAnalysisId: "ctx-regression-job",
+    approvedBy: "test",
+  });
 }
 
 function makeAiOutput(): AiScenarioOutput {

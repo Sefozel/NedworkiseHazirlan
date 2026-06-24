@@ -12,6 +12,7 @@ import {
   type JobAnalysisOutput,
   type ScenarioBrief,
 } from "@/lib/job-analysis";
+import { evaluationPlanSummary } from "@/lib/evaluation-framework/summary";
 import {
   buildEvidenceCatalog,
   toModelEvidenceCatalog,
@@ -74,7 +75,7 @@ export type ClarificationQuestion = {
 };
 
 export type AiJobAnalysisDraft = {
-  schemaVersion: "ai-job-analysis-v1";
+  schemaVersion: "ai-job-analysis-v2";
   analysisRunId: string;
   model: string;
   generatedAt: string;
@@ -125,13 +126,6 @@ export type AiJobAnalysisDraft = {
     englishRequired: AnalysisField<boolean>;
     usageAreas: AnalysisField<string[]>;
     suggestedModuleIntensity: AnalysisField<string>;
-  };
-  evaluationGuidance: {
-    measurementAreas: AnalysisField<string[]>;
-    recommendedApproach: AnalysisField<string>;
-    technicalFocus: AnalysisField<string[]>;
-    avoidAsPrimary: AnalysisField<string[]>;
-    recommendedScenarioTypes: AnalysisField<string[]>;
   };
   clarificationQuestions: ClarificationQuestion[];
   readiness: "ready" | "draft_allowed" | "blocked";
@@ -290,11 +284,13 @@ export function buildAiJobAnalysisDraft({
 }): AiJobAnalysisDraft {
   const primaryRole = output.roleFrame.primaryRole;
   const responsibilityLabels = output.roleFrame.primaryResponsibilities.map((item) => item.label);
-  const focusAreas = output.scenarioGuidance.focusAreas;
-  const formats = output.scenarioGuidance.recommendedFormats.map((item) => item.label || item.format);
+  const focusAreas = [
+    ...output.roleFrame.primaryResponsibilities.map((item) => item.label),
+    ...output.skills.core.map((skill) => skill.displayLabel),
+  ];
 
   return {
-    schemaVersion: "ai-job-analysis-v1",
+    schemaVersion: "ai-job-analysis-v2",
     analysisRunId,
     model,
     generatedAt,
@@ -390,13 +386,6 @@ export function buildAiJobAnalysisDraft({
       usageAreas: inferredList([], "missing"),
       suggestedModuleIntensity: inferredText("SHORT", "missing"),
     },
-    evaluationGuidance: {
-      measurementAreas: listAnalysisField(measurementAreasFromDraft(output), output.roleFrame.primaryResponsibilities.flatMap((item) => item.evidence)),
-      recommendedApproach: inferredText(formats[0] ?? "Kanıt temelli teknik değerlendirme", "inferred"),
-      technicalFocus: listAnalysisField(focusAreas, output.roleFrame.primaryResponsibilities.flatMap((item) => item.evidence)),
-      avoidAsPrimary: listAnalysisField(output.scenarioGuidance.avoidAreas, []),
-      recommendedScenarioTypes: listAnalysisField(formats, []),
-    },
     clarificationQuestions: output.clarificationQuestions.map((item) => ({
       question: item.question,
       reason: item.reason,
@@ -425,9 +414,12 @@ export function aiDraftToImportAnalysis({
   const preferredSkillLabels = draft.skills.preferred.map((skill) => skill.label);
   const companyStackLabels = draft.skills.companyStackContext.map((skill) => skill.label);
   const responsibilities = draft.role.primaryResponsibilities.value ?? [];
-  const focusAreas = draft.evaluationGuidance.technicalFocus.value ?? [];
-  const measuredAreas = measurementAreasFromLabels([...focusAreas, ...coreSkillLabels]);
-  const scenarioPreference = scenarioPreferenceFromDraft(draft);
+  const focusAreas = [
+    ...responsibilities,
+    ...coreSkillLabels,
+  ].slice(0, 8);
+  const measuredAreas: (typeof SKILL_ATLAS_AREAS)[number][] = [];
+  const scenarioPreference: (typeof SCENARIO_PREFERENCES)[number] = "Debugging senaryosu";
 
   return {
     source: "openai_job_intelligence",
@@ -479,15 +471,15 @@ export function aiDraftToImportAnalysis({
     },
     nedaSuggestions: {
       measuredAreas: fieldFromList(measuredAreas, "inferred", []),
-      scenarioDomains: fieldFromList(focusAreas, "inferred", []),
-      scenarioTypes: fieldFromList(draft.evaluationGuidance.recommendedScenarioTypes.value ?? [], "inferred", []),
-      interviewFocus: fieldFromList(focusAreas, "inferred", []),
+      scenarioDomains: fieldFromList([], "missing", []),
+      scenarioTypes: fieldFromList([], "missing", []),
+      interviewFocus: fieldFromList([], "missing", []),
     },
     nedaSuggestionEvidence: {
-      measuredAreas: measuredAreas.map((label) => ({ label, reason: "OpenAI draft measurement area.", confidence: "MEDIUM" })),
-      scenarioDomains: focusAreas.map((label) => ({ label, reason: "OpenAI draft technical focus.", confidence: "MEDIUM" })),
-      scenarioTypes: (draft.evaluationGuidance.recommendedScenarioTypes.value ?? []).map((label) => ({ label, reason: "OpenAI draft scenario type.", confidence: "MEDIUM" })),
-      interviewFocus: focusAreas.map((label) => ({ label, reason: "OpenAI draft interview focus.", confidence: "MEDIUM" })),
+      measuredAreas: [],
+      scenarioDomains: [],
+      scenarioTypes: [],
+      interviewFocus: [],
     },
     warnings: {
       missingFields: missingFields(draft),
@@ -524,7 +516,7 @@ export function aiDraftToImportAnalysis({
       productType: draft.companyContext.productType.value ?? "",
       targetUsers: (draft.companyContext.targetUsers.value ?? []).join(", "),
       companyDescription: draft.companyContext.companyDescription.value ?? "",
-      realBusinessProblems: focusAreas.map((item) => `- ${item}`).join("\n"),
+      realBusinessProblems: responsibilities.map((item) => `- ${item}`).join("\n"),
       jobTitle: draft.role.title.value ?? "",
       roleFamily,
       seniority,
@@ -534,8 +526,8 @@ export function aiDraftToImportAnalysis({
       techStackText: [...coreSkillLabels, ...supportSkillLabels, ...preferredSkillLabels].join(", "),
       mustHaveSkillsText: coreSkillLabels.join(", "),
       niceToHaveSkillsText: [...supportSkillLabels, ...preferredSkillLabels].join(", "),
-      criticalSkillAreas: measuredAreas,
-      evaluationPriorities: evaluationPrioritiesFromDraft(draft),
+      criticalSkillAreas: [],
+      evaluationPriorities: [],
       analysisDepth: "Dengeli Analiz",
       candidateTimeLimit: seniority === "Intern" || seniority === "Junior" ? "12 dakika" : "20 dakika",
       scenarioPreference,
@@ -556,9 +548,12 @@ export function buildAiFirstJobAnalysisOutput(input: JobAnalysisInput): {
   scenarioBrief: ScenarioBrief;
 } {
   const draft = parseAiDraft(input.aiJobAnalysisDraft);
-  const focus = draft?.evaluationGuidance.technicalFocus.value ?? splitLines(input.realBusinessProblems);
-  const avoid = draft?.evaluationGuidance.avoidAsPrimary.value ?? [];
-  const scenarioTypes = draft?.evaluationGuidance.recommendedScenarioTypes.value ?? [input.scenarioPreference];
+  const plan = input.approvedEvaluationPlan;
+  const planSummary = plan ? evaluationPlanSummary(plan) : null;
+  const focus =
+    planSummary?.measurementAreaLabels ??
+    splitLines(input.realBusinessProblems).slice(0, 5);
+  const planDuration = plan ? `${plan.durationMinutes} dakika` : input.candidateTimeLimit;
   const core = input.mustHaveSkills;
   const supporting = input.niceToHaveSkills;
   const businessProblems = splitLines(input.realBusinessProblems).length
@@ -573,17 +568,28 @@ export function buildAiFirstJobAnalysisOutput(input: JobAnalysisInput): {
     ].filter(Boolean).join(" · "),
     roleFamily: input.roleFamily,
     seniority: input.seniority,
-    criticalSkillAtlasAreas: input.criticalSkillAreas,
-    recommendedDuration: input.candidateTimeLimit,
+    criticalSkillAtlasAreas: planSummary?.measurementAreaLabels ?? [],
+    recommendedDuration: planDuration,
     businessProblems,
     testedSkillRecommendations: core,
     supportingSkillRecommendations: supporting,
-    recommendedScenarioType: scenarioTypes[0] ?? input.scenarioPreference,
+    recommendedScenarioType: planSummary?.approachLabel ?? "Onaylı değerlendirme planı bekleniyor",
     scenarioBriefText:
-      draft?.evaluationGuidance.recommendedApproach.value ??
-      `${input.jobTitle} rolü için ${focus.slice(0, 4).join(", ")} alanlarını ölçen kanıt temelli değerlendirme önerilir.`,
+      planSummary
+        ? `${input.jobTitle} rolü için ${planSummary.approachLabel} yaklaşımıyla ${planSummary.measurementAreaLabels.slice(0, 5).join(", ")} alanlarını ölçen onaylı değerlendirme planı kullanılacak.`
+        : `${input.jobTitle} rolü için değerlendirme planı onayı bekleniyor.`,
     customScenarioIncluded: input.wantsCustomScenario,
     customScenarioNote: input.customScenarioText || undefined,
+    evaluationPlanSummary: planSummary && plan
+      ? {
+          evaluationIntent: plan.evaluationIntent,
+          measurementAreas: planSummary.measurementAreaLabels,
+          priorities: planSummary.priorityLabels,
+          approach: planSummary.approachLabel,
+          durationMinutes: plan.durationMinutes,
+          depth: plan.depth,
+        }
+      : undefined,
   };
   const scenarioBrief: ScenarioBrief = {
     companyName: input.companyName,
@@ -593,16 +599,16 @@ export function buildAiFirstJobAnalysisOutput(input: JobAnalysisInput): {
     roleFamily: input.roleFamily,
     seniority: input.seniority,
     jobTitle: input.jobTitle,
-    candidateTimeLimit: input.candidateTimeLimit,
-    scenarioPreference: input.scenarioPreference,
-    recommendedScenarioType: scenarioTypes[0] ?? input.scenarioPreference,
+    candidateTimeLimit: planDuration,
+    scenarioPreference: planSummary?.approachLabel ?? input.scenarioPreference,
+    recommendedScenarioType: planSummary?.approachLabel ?? input.scenarioPreference,
     scenarioContext: analysisOutput.scenarioBriefText,
     problemContext: businessProblems,
-    measuredSkillAreas: input.criticalSkillAreas,
+    measuredSkillAreas: planSummary?.measurementAreaLabels ?? [],
     testedSkills: core,
     supportingSkills: supporting,
-    expectedSignals: input.evaluationPriorities,
-    followUpDirections: input.criticalSkillAreas,
+    expectedSignals: planSummary?.priorityLabels ?? [],
+    followUpDirections: planSummary?.measurementAreaLabels ?? [],
     successDefinition: input.successDefinition,
     practicalHiringInfo: input.practicalHiringInfo,
     aiJobAnalysisDraft: draft ? {
@@ -612,9 +618,23 @@ export function buildAiFirstJobAnalysisOutput(input: JobAnalysisInput): {
       roleFamily: draft.role.roleFamily.value,
       seniority: draft.role.seniority.value,
       focus,
-      avoidAsPrimary: avoid,
+      avoidAsPrimary: [],
       readiness: draft.readiness,
     } : undefined,
+    approvedEvaluationPlan: plan
+      ? {
+          schemaVersion: plan.schemaVersion,
+          catalogVersion: plan.catalogVersion,
+          evaluationIntent: plan.evaluationIntent,
+          measurementAreaIds: plan.measurementAreaIds,
+          customMeasurementAreas: plan.customMeasurementAreas.map((item) => item.label),
+          priorityIds: plan.priorityIds,
+          approachId: plan.approachId,
+          durationMinutes: plan.durationMinutes,
+          depth: plan.depth,
+          planInputHash: plan.planInputHash,
+        }
+      : undefined,
   };
   return { analysisOutput, scenarioBrief };
 }
@@ -622,7 +642,7 @@ export function buildAiFirstJobAnalysisOutput(input: JobAnalysisInput): {
 export function parseAiDraft(value: unknown): AiJobAnalysisDraft | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const draft = value as Partial<AiJobAnalysisDraft>;
-  return draft.schemaVersion === "ai-job-analysis-v1" ? (draft as AiJobAnalysisDraft) : null;
+  return draft.schemaVersion === "ai-job-analysis-v2" ? (draft as AiJobAnalysisDraft) : null;
 }
 
 function textField(field: {
@@ -804,47 +824,6 @@ function salaryRangeText(draft: AiJobAnalysisDraft) {
   return `${amount} ${c.currency ?? ""} ${c.period ?? ""} ${c.grossOrNet === "unknown" ? "" : c.grossOrNet}`.trim();
 }
 
-function measurementAreasFromDraft(output: JobIntelligenceSnapshotOutput) {
-  return measurementAreasFromLabels([
-    ...output.scenarioGuidance.focusAreas,
-    ...output.skills.core.map((skill) => skill.displayLabel),
-  ]);
-}
-
-function measurementAreasFromLabels(labels: string[]): (typeof SKILL_ATLAS_AREAS)[number][] {
-  const text = normalize(labels.join(" "));
-  const areas: (typeof SKILL_ATLAS_AREAS)[number][] = [];
-  if (/debug|code review|kod|llm|ai|python|javascript|java|react|api/.test(text)) areas.push("Kod okuma ve debugging");
-  if (/problem|reason|analysis|analiz|edge|quality|training data/.test(text)) areas.push("Problem çözme ve algoritmik düşünme");
-  if (/api|integration|service|data flow|sql/.test(text)) areas.push("API ve veri akışı");
-  if (/database|sql|data|model/.test(text)) areas.push("Veri tabanı / veri modelleme");
-  if (/test|validation|quality/.test(text)) areas.push("Test ve kalite farkındalığı");
-  if (/communication|feedback|technical english|collaboration/.test(text)) areas.push("Teknik iletişim ve karar açıklama");
-  return areas.length ? Array.from(new Set(areas)).slice(0, 5) : ["Problem çözme ve algoritmik düşünme", "Teknik iletişim ve karar açıklama"];
-}
-
-function scenarioPreferenceFromDraft(draft: AiJobAnalysisDraft): (typeof SCENARIO_PREFERENCES)[number] {
-  const text = normalize([
-    ...(draft.evaluationGuidance.recommendedScenarioTypes.value ?? []),
-    ...(draft.evaluationGuidance.technicalFocus.value ?? []),
-    draft.evaluationGuidance.recommendedApproach.value ?? "",
-  ].join(" "));
-  if (/data|sql|metric|analysis|training data/.test(text)) return "Ürün/veri akışı senaryosu";
-  if (/test|validation|quality/.test(text)) return "Test/kalite senaryosu";
-  if (/system|architecture|decision/.test(text)) return "Mimari karar senaryosu";
-  if (/api|model/.test(text)) return "API/veri modelleme senaryosu";
-  return "Debugging senaryosu";
-}
-
-function evaluationPrioritiesFromDraft(draft: AiJobAnalysisDraft): (typeof EVALUATION_PRIORITIES)[number][] {
-  const text = normalize([...(draft.evaluationGuidance.technicalFocus.value ?? []), ...(draft.skills.core.map((skill) => skill.label))].join(" "));
-  const priorities: (typeof EVALUATION_PRIORITIES)[number][] = ["Kalite", "Teknik iletişim"];
-  if (/test|validation|quality/.test(text)) priorities.push("Test");
-  if (/architecture|system|design/.test(text)) priorities.push("Mimari");
-  if (/product|business|user/.test(text)) priorities.push("Ürün mantığı");
-  return Array.from(new Set(priorities)).slice(0, 4);
-}
-
 function missingFields(draft: AiJobAnalysisDraft) {
   return [
     draft.companyContext.postingCompanyName.status === "missing" ? "Firma adı" : null,
@@ -858,7 +837,6 @@ function reviewFields(draft: AiJobAnalysisDraft) {
     draft.role.title.requiresCompanyApproval ? "Rol" : null,
     draft.role.roleFamily.requiresCompanyApproval ? "Rol ailesi" : null,
     draft.role.seniority.requiresCompanyApproval ? "Kıdem" : null,
-    draft.evaluationGuidance.recommendedApproach.requiresCompanyApproval ? "Değerlendirme yaklaşımı" : null,
   ].filter(Boolean) as string[];
   return Array.from(new Set(fields));
 }

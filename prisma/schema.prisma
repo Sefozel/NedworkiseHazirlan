@@ -329,6 +329,12 @@ model JobAnalysis {
   scenarioBriefJson          String
   aiJobAnalysisDraftJson     String?
   aiJobAnalysisRunId         String?
+  evaluationIntent           String         @default("balanced_evidence")
+  aiEvaluationPlanDraftJson  String?
+  aiEvaluationPlanRunId      String?
+  approvedEvaluationPlanJson String?
+  evaluationPlanInputHash    String?
+  evaluationPlanApprovedAt   DateTime?
   publicationStatus          String         @default("DRAFT")
   publishedAt                DateTime?
   draftStep                  Int            @default(0)
@@ -356,6 +362,8 @@ model JobAnalysis {
   @@index([companyProfileId, publicationStatus, updatedAt])
   @@index([roleFamily, seniority])
   @@index([aiJobAnalysisRunId])
+  @@index([aiEvaluationPlanRunId])
+  @@index([evaluationIntent])
   @@index([roleIntelligenceMode])
 }
 

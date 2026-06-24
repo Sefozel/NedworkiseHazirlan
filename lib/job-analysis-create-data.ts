@@ -34,6 +34,12 @@ export const JOB_ANALYSIS_CREATE_FIELD_ALLOWLIST = [
   "scenarioBriefJson",
   "aiJobAnalysisDraftJson",
   "aiJobAnalysisRunId",
+  "evaluationIntent",
+  "aiEvaluationPlanDraftJson",
+  "aiEvaluationPlanRunId",
+  "approvedEvaluationPlanJson",
+  "evaluationPlanInputHash",
+  "evaluationPlanApprovedAt",
   "publicationStatus",
   "draftStep",
   "draftInputJson",
@@ -90,6 +96,19 @@ export function buildJobAnalysisCreateData({
       typeof input.aiJobAnalysisRunId === "string" && input.aiJobAnalysisRunId
         ? input.aiJobAnalysisRunId
         : undefined,
+    evaluationIntent: input.evaluationIntent ?? "balanced_evidence",
+    aiEvaluationPlanDraftJson: input.aiEvaluationPlanDraft
+      ? JSON.stringify(input.aiEvaluationPlanDraft)
+      : undefined,
+    aiEvaluationPlanRunId:
+      input.approvedEvaluationPlan?.sourceAiPlanRunId || undefined,
+    approvedEvaluationPlanJson: input.approvedEvaluationPlan
+      ? JSON.stringify(input.approvedEvaluationPlan)
+      : undefined,
+    evaluationPlanInputHash: input.approvedEvaluationPlan?.planInputHash,
+    evaluationPlanApprovedAt: input.approvedEvaluationPlan?.approvedAt
+      ? new Date(input.approvedEvaluationPlan.approvedAt)
+      : undefined,
     publicationStatus: "DRAFT",
     draftStep: 4,
     draftInputJson: JSON.stringify(input),

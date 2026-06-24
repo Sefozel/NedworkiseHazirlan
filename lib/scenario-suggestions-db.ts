@@ -87,6 +87,11 @@ export async function ensureDefaultScenarioSuggestions(
   if (!jobAnalysis) {
     throw new Error("Job analysis not found");
   }
+  if (!jobAnalysis.approvedEvaluationPlan) {
+    throw new Error(
+      "Approved evaluation plan is required before default scenario suggestions."
+    );
+  }
 
   const deterministicDrafts = generateScenarioSuggestions(jobAnalysis);
   await prisma.$transaction(

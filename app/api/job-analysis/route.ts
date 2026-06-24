@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { requireCompanyForRoute } from "@/lib/auth/guards";
-import { jobAnalysisInputSchema } from "@/lib/job-analysis";
+import {
+  jobAnalysisInputSchema,
+  type JobAnalysisInput,
+} from "@/lib/job-analysis";
 import { buildAiFirstJobAnalysisOutput } from "@/lib/ai-job-analysis/draft";
 import { buildJobAnalysisCreateData } from "@/lib/job-analysis-create-data";
 import { prisma } from "@/lib/prisma";
@@ -30,6 +33,22 @@ export async function POST(request: Request) {
     }
 
     const input = parsed.data;
+    if (!input.approvedEvaluationPlan) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Değerlendirme planını onaylayın.",
+          details: [
+            {
+              path: "approvedEvaluationPlan",
+              message:
+                "Scenario generation uses ApprovedJobAnalysis + ApprovedEvaluationPlan only.",
+            },
+          ],
+        },
+        { status: 400 }
+      );
+    }
     const companyProfile = auth.companyProfileId
       ? await prisma.companyProfile.findUniqueOrThrow({
           where: { id: auth.companyProfileId },
@@ -70,11 +89,16 @@ export async function POST(request: Request) {
             realBusinessProblems: true,
           },
         });
-    const { analysisOutput, scenarioBrief } = buildAiFirstJobAnalysisOutput(input);
+    const normalizedInput = normalizeEvaluationPlanJobId(
+      input,
+      draftId || "pending-job-analysis"
+    );
+    const { analysisOutput, scenarioBrief } =
+      buildAiFirstJobAnalysisOutput(normalizedInput);
 
     const createData = buildJobAnalysisCreateData({
       companyProfileId: companyProfile.id,
-      input,
+      input: normalizedInput,
       analysisOutput,
       scenarioBrief,
       supportsPracticalHiringInfoJson: supportsJobAnalysisField(
@@ -93,13 +117,21 @@ export async function POST(request: Request) {
           select: { id: true, createdAt: true },
         });
 
+    const finalPayload =
+      record.id === normalizedInput.approvedEvaluationPlan?.approvedJobAnalysisId
+        ? { analysisOutput, scenarioBrief }
+        : await finalizeEvaluationPlanForRecord({
+            recordId: record.id,
+            input: normalizedInput,
+          });
+
     return NextResponse.json(
       {
         ok: true,
         analysisId: record.id,
         createdAt: record.createdAt.toISOString(),
-        analysis: analysisOutput,
-        scenarioBrief,
+        analysis: finalPayload.analysisOutput,
+        scenarioBrief: finalPayload.scenarioBrief,
         scenarioSuggestions: null,
         generationUsage: null,
         generationJob: null,
@@ -123,6 +155,52 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
+}
+
+function normalizeEvaluationPlanJobId(
+  input: JobAnalysisInput,
+  jobAnalysisId: string
+): JobAnalysisInput {
+  if (!input.approvedEvaluationPlan) return input;
+  return {
+    ...input,
+    approvedEvaluationPlan: {
+      ...input.approvedEvaluationPlan,
+      approvedJobAnalysisId: jobAnalysisId,
+    },
+  };
+}
+
+async function finalizeEvaluationPlanForRecord({
+  recordId,
+  input,
+}: {
+  recordId: string;
+  input: JobAnalysisInput;
+}) {
+  const finalInput = normalizeEvaluationPlanJobId(input, recordId);
+  const { analysisOutput, scenarioBrief } = buildAiFirstJobAnalysisOutput(finalInput);
+  if (
+    supportsJobAnalysisField("approvedEvaluationPlanJson") &&
+    finalInput.approvedEvaluationPlan
+  ) {
+    await prisma.jobAnalysis.update({
+      where: { id: recordId },
+      data: {
+        analysisOutputJson: JSON.stringify(analysisOutput),
+        scenarioBriefJson: JSON.stringify(scenarioBrief),
+        approvedEvaluationPlanJson: JSON.stringify(
+          finalInput.approvedEvaluationPlan
+        ),
+        evaluationPlanInputHash: finalInput.approvedEvaluationPlan.planInputHash,
+        evaluationPlanApprovedAt: new Date(
+          finalInput.approvedEvaluationPlan.approvedAt
+        ),
+        draftInputJson: JSON.stringify(finalInput),
+      },
+    });
+  }
+  return { analysisOutput, scenarioBrief };
 }
 
 async function updateExistingDraft({
