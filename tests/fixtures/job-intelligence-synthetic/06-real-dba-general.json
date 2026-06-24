@@ -1,0 +1,15 @@
+{
+  "id": "synthetic-real-dba-general",
+  "title": "Real DBA general",
+  "language": "en",
+  "jobText": "Title: Database Administrator\n\nResponsibilities:\nAdminister PostgreSQL databases, own backup and recovery validation, monitor replication lag, tune database instances, plan capacity, handle failover procedures, and respond to database incidents.\n\nRequired:\nDatabase administration, PostgreSQL operations, replication, backup recovery, monitoring, and incident response.",
+  "expected": {
+    "roleFamilies": ["DevOps/Platform"],
+    "roleLabels": ["Database Administrator"],
+    "acceptableSeniorityBands": ["unknown", "mid", "senior"],
+    "mustIncludeCoreSkills": ["PostgreSQL", "backup", "replication"],
+    "mustIncludeFocus": ["backup"],
+    "mustAvoidPrimaryRoles": ["Frontend", "Full Stack"],
+    "mustAvoidFocus": ["frontend-heavy scenario"]
+  }
+}

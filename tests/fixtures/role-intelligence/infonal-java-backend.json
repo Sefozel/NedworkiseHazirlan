@@ -1,0 +1,19 @@
+{
+  "id": "infonal-java-backend",
+  "title": "Infonal Java Backend Developer",
+  "language": "tr",
+  "jobText": "Infonal, yazılım yaşam döngüsünün her aşamasında uzmanlık gerektiren roller için teknoloji hizmetleri sunan bir IT danışmanlık şirketidir.\n\nPozisyon Hakkında\nYazılım geliştirme ekibimize katılacak, modern teknolojilerle çözüm üretebilecek, öğrenmeye ve gelişime açık takım arkadaşları arıyoruz.\n\nAranan Nitelikler\nJava 11+ veya tercihen Java 17+ ile yazılım geliştirme konusunda deneyimli veya kendini geliştirmeye istekli. Spring Boot, Spring Data JPA, REST API teknolojilerinde bilgi sahibi. SQL (PostgreSQL, MySQL) veya NoSQL (MongoDB) veritabanlarıyla çalışmış. React, Angular veya Vue.js gibi modern frontend teknolojilerinden en az biriyle çalışmaya istekli. OOP, Clean Code, Design Patterns, Unit Testing hakkında farkındalığı olan. İngilizce teknik doküman okuma becerisine sahip.\n\nTercihen\nDocker, Git, CI/CD, Microservice mimarisi, AWS/Azure, JUnit ve Mockito konularında deneyim sahibi olmak avantajdır.",
+  "expected": {
+    "roleFamily": "Backend",
+    "specialization": "Java / Spring Backend",
+    "seniorityBands": ["junior_plus", "mid"],
+    "coreSkills": ["Java 11+ / Java 17+", "Spring Boot", "Spring Data JPA", "REST API", "Database experience"],
+    "supportingSkills": ["React / Angular / Vue.js", "Clean Code", "Design Patterns awareness", "Unit Testing awareness"],
+    "preferredSkills": ["Docker", "Git", "CI/CD", "Microservices", "AWS/Azure"],
+    "mustNotBeCore": ["React / Angular / Vue.js", "AWS/Azure"],
+    "mustNotMatchRoles": ["Database Administrator", "DevOps / SRE Engineer", "Frontend Developer"],
+    "expectedScenarioFocus": ["REST API", "validation", "JPA / veri erişimi", "Unit testing"],
+    "forbiddenScenarioFocus": ["DBA operations", "backup/recovery incident", "frontend-heavy scenario", "senior cloud architecture"],
+    "expectedClarificationTopics": ["seniority", "skills"]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "data-analyst-sql",
+  "title": "Data Analyst + SQL",
+  "language": "tr",
+  "jobText": "Pozisyon: Data Analyst. Sorumluluklar ürün metriklerini analiz etmek, dashboard sonuçlarını yorumlamak, SQL query ile raporlama yapmak, metric definition ve veri kalitesi sorunlarını ürün ekibiyle tartışmaktır. Required: SQL, reporting, dashboard analysis, data quality. Preferred: Python, stakeholder communication.",
+  "expected": {
+    "roleFamily": "Data/Analytics",
+    "coreSkills": ["SQL analysis", "Metric definition", "Data quality"],
+    "mustNotMatchRoles": ["Database Administrator"],
+    "forbiddenScenarioFocus": ["DBA operations", "database backup/recovery"]
+  }
+}

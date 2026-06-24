@@ -1,0 +1,80 @@
+{
+  "id": "fixture-strong-backend-junior",
+  "fullName": "Regression Strong Backend Junior",
+  "email": "strong_backend_junior@example.com",
+  "experienceLevel": "Junior",
+  "selectedSkills": ["API design", "Database consistency", "Idempotency", "Error handling", "Backend testing"],
+  "supportingSkills": ["Logging", "Monitoring"],
+  "candidateSkillProfile": {
+    "selectedCoreSkillOptionIds": ["api_design", "database_consistency", "idempotency", "backend_testing"],
+    "selectedSupportingSkillOptionIds": ["monitoring"]
+  },
+  "scenarioPackage": {
+    "id": "pkg-regression-backend-certificate-retry",
+    "scenarioMode": "STANDARD_SCENARIO",
+    "title": "Sertifika oluşturma endpointinde retry sonrası duplicate kayıt",
+    "scenarioType": "Junior backend API consistency senaryosu",
+    "rubricProfile": "junior-backend-idempotency-v1",
+    "companyContext": "Bir EdTech/SaaS platformunda öğrenciler eğitim bitince sertifika oluşturur.",
+    "problemContext": "Certificate generation endpoint'i timeout sonrası tekrar çağrıldığında aynı öğrenci için duplicate certificate record oluşabiliyor.",
+    "reportedProblems": [
+      "Timeout yaşayan kullanıcı tekrar denediğinde iki sertifika oluşuyor",
+      "Loglarda aynı user/course için yakın zamanlı iki request görünüyor",
+      "Admin listesinde duplicate certificate kayıtları var"
+    ],
+    "candidateTask": "Retry davranışını, API ve DB tutarlılığını, duplicate kayıt riskini ve test yaklaşımını açıkla.",
+    "measuredSkillAreas": ["API tasarımı", "Veri modeli / DB tutarlılığı", "Hata Yönetimi / Debugging", "Test ve Kalite", "Teknik iletişim"],
+    "testedSkills": ["API design", "Database consistency", "Idempotency", "Error handling", "Backend testing"],
+    "supportingSkills": ["Logging", "Monitoring", "Transactions"],
+    "expectedStrongSignals": [
+      "Aday, retry/idempotency problemini tanır.",
+      "Aday, user/course için deterministic unique key veya idempotency key önerir.",
+      "Aday, transaction veya unique constraint ile duplicate kaydı önler.",
+      "Aday, timeout response ve tekrar deneme davranışını güvenli ele alır.",
+      "Aday, repeated/concurrent request test önerir."
+    ],
+    "weakSignals": [
+      "Aday, sadece log/API kontrolüyle kalır.",
+      "Aday, idempotency veya retry-safe tasarım önermez.",
+      "Aday, transaction/unique constraint düşünmez.",
+      "Aday, duplicate kayıt için test kanıtı sunmaz."
+    ],
+    "followUpQuestions": [
+      "Timeout sonrası aynı request tekrar gelirse nasıl duplicate kayıt önlersin?",
+      "Bu endpoint için hangi testleri yazardın?"
+    ],
+    "jobAnalysis": {
+      "id": "job-regression-backend-junior",
+      "companyName": "CertifyLearn",
+      "jobTitle": "Junior Backend Developer",
+      "roleFamily": "Backend",
+      "seniority": "Junior",
+      "sector": "EdTech",
+      "productType": "Certificate service"
+    }
+  },
+  "dynamicScenarioAnswers": [
+    { "label": "Problem analizi", "value": "Bu duplicate certificate problemi büyük ihtimalle timeout sonrası retry edilen request'in idempotent olmamasından kaynaklanır. Aynı user_id/course_id için deterministic certificate key veya idempotency key yoksa ikinci request yeni kayıt açabilir." },
+    { "label": "Debugging / inceleme yaklaşımı", "value": "Loglarda aynı request payload, user/course ve zaman aralığını kontrol ederim. DB tarafında unique constraint var mı, create işlemi transaction içinde mi, concurrent iki çağrı aynı anda geçebiliyor mu incelerim." },
+    { "label": "Önerilen çözüm", "value": "Create öncesi existing certificate kontrolü yapar, user/course için unique constraint veya idempotency key eklerim. Timeout'ta client tekrar denese bile mevcut sertifika dönmeli. Repeated request ve concurrent call için backend test, duplicate attempt için log/monitoring eklerim." }
+  ],
+  "dynamicFollowUpAnswers": [
+    { "question": "Timeout sonrası aynı request tekrar gelirse nasıl duplicate kayıt önlersin?", "answer": "Idempotency key veya unique DB constraint ile ikinci request mevcut sonucu döner." }
+  ],
+  "technicalFollowUp": {
+    "criticalDecision": "Endpoint retry-safe ve idempotent olmalı.",
+    "tradeoffChoice": "",
+    "reproductionPlan": "",
+    "aiUsage": "Hayır, AI kullanmadım."
+  },
+  "githubProject": { "repoUrl": "https://github.com/example/certificate-service", "note": "Retry-safe certificate endpoint ve backend testleri içeren örnek çalışma." },
+  "motivation": "Backend tarafında güvenilir ve tekrar denenebilir API akışları tasarlamak istiyorum.",
+  "workStyleAnswers": {
+    "ws-ambiguity": 4,
+    "ws-debug": 4,
+    "ws-review": 3,
+    "ws-learning": 3,
+    "ws-deadline": 3,
+    "ws-alignment": 4
+  }
+}

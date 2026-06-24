@@ -1,0 +1,80 @@
+{
+  "id": "fixture-weak-fullstack-junior",
+  "fullName": "Regression Weak Full-stack Junior",
+  "email": "weak_fullstack_junior@example.com",
+  "experienceLevel": "Junior",
+  "selectedSkills": ["Frontend", "Backend"],
+  "supportingSkills": [],
+  "candidateSkillProfile": {
+    "selectedCoreSkillOptionIds": ["fullstack_product_development", "api_design"],
+    "selectedSupportingSkillOptionIds": []
+  },
+  "scenarioPackage": {
+    "id": "pkg-regression-fullstack-quiz-submit",
+    "scenarioMode": "STANDARD_SCENARIO",
+    "title": "Quiz submit sonrası UI success fakat backend kayıt eksikliği",
+    "scenarioType": "Junior full-stack UI/API persistence senaryosu",
+    "rubricProfile": "junior-fullstack-submit-consistency-v1",
+    "companyContext": "Bir online eğitim platformunda öğrenciler quiz cevaplarını web arayüzünden gönderir.",
+    "problemContext": "UI bazen submitted gösteriyor ancak backend kaydı oluşmadığı için dashboard'da quiz attempt eksik görünüyor.",
+    "reportedProblems": [
+      "Kullanıcı ekranda submitted mesajı görüyor",
+      "Bazı quiz attempt kayıtları DB'de yok",
+      "API hata verdiğinde UI success state'te kalabiliyor"
+    ],
+    "candidateTask": "UI state, API response, backend validation ve DB persistence zincirini nasıl kontrol edeceğini açıkla.",
+    "measuredSkillAreas": ["UI state", "API response handling", "DB persistence", "Error handling", "Integration testing"],
+    "testedSkills": ["UI state", "API response handling", "Backend validation", "DB persistence", "Integration testing"],
+    "supportingSkills": ["E2E testing", "Product communication", "Observability"],
+    "expectedStrongSignals": [
+      "Aday, UI state, API response ve DB persistence zincirini birlikte izler.",
+      "Aday, success mesajını confirmed save sonrası gösterir.",
+      "Aday, pending/loading/error state kararlarını netleştirir.",
+      "Aday, duplicate submit veya retry-safe davranışı düşünür.",
+      "Aday, integration veya e2e test önerir."
+    ],
+    "weakSignals": [
+      "Aday, sadece frontend ve backend genel kontrolü söyler.",
+      "Aday, DB persistence doğrulaması yapmaz.",
+      "Aday, success state için API/DB kanıtı aramaz.",
+      "Aday, integration/e2e test önermez."
+    ],
+    "followUpQuestions": [
+      "UI success state'i hangi backend kanıtından sonra göstermeli?",
+      "Bu akış için hangi integration test'i yazardın?"
+    ],
+    "jobAnalysis": {
+      "id": "job-regression-fullstack-junior",
+      "companyName": "QuizBridge",
+      "jobTitle": "Junior Full-stack Developer",
+      "roleFamily": "Full-stack",
+      "seniority": "Junior",
+      "sector": "EdTech",
+      "productType": "Quiz platform"
+    }
+  },
+  "dynamicScenarioAnswers": [
+    { "label": "Problem analizi", "value": "Frontend ve backend tarafına bakarım. UI submitted gösteriyor ama API'de hata olabilir." },
+    { "label": "Debugging / inceleme yaklaşımı", "value": "Console ve network'e bakarım, backend loglarını kontrol ederim. Kullanıcıya hata mesajı göstermek gerekir." },
+    { "label": "Önerilen çözüm", "value": "Frontend'de success mesajını düzeltirim ve backend hatasını çözerim. Gerekirse tekrar deneme butonu koyarım." }
+  ],
+  "dynamicFollowUpAnswers": [
+    { "question": "UI success state'i hangi backend kanıtından sonra göstermeli?", "answer": "API başarılı olunca success göstermek gerekir." }
+  ],
+  "technicalFollowUp": {
+    "criticalDecision": "Frontend ve backend birlikte kontrol edilmeli.",
+    "tradeoffChoice": "",
+    "reproductionPlan": "",
+    "aiUsage": "Hayır, AI kullanmadım."
+  },
+  "githubProject": { "repoUrl": "", "note": "" },
+  "motivation": "Full-stack geliştirmede hem arayüz hem API tarafında gelişmek istiyorum.",
+  "workStyleAnswers": {
+    "ws-ambiguity": 4,
+    "ws-debug": 4,
+    "ws-review": 3,
+    "ws-learning": 3,
+    "ws-deadline": 3,
+    "ws-alignment": 4
+  }
+}

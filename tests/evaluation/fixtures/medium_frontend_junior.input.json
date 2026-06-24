@@ -1,0 +1,80 @@
+{
+  "id": "fixture-medium-frontend-junior",
+  "fullName": "Regression Medium Frontend Junior",
+  "email": "medium_frontend_junior@example.com",
+  "experienceLevel": "Junior",
+  "selectedSkills": ["React", "Component state", "API response handling"],
+  "supportingSkills": [],
+  "candidateSkillProfile": {
+    "selectedCoreSkillOptionIds": ["react_component_state", "api_response_handling", "problem_solving"],
+    "selectedSupportingSkillOptionIds": []
+  },
+  "scenarioPackage": {
+    "id": "pkg-regression-frontend-progress-card",
+    "scenarioMode": "STANDARD_SCENARIO",
+    "title": "Ders ilerleme kartında erken aktifleşen CTA kontrolü",
+    "scenarioType": "Junior frontend state/loading senaryosu",
+    "rubricProfile": "junior-frontend-state-loading-v1",
+    "companyContext": "Bir öğrenme platformunda öğrenciler ders ilerlemesini kartlar üzerinden takip eder.",
+    "problemContext": "Release sonrası ilerleme kartındaki devam et butonu gerekli ders verisi yüklenmeden aktif görünebiliyor.",
+    "reportedProblems": [
+      "Bazı kullanıcılar veri gelmeden butona tıklayabiliyor",
+      "Ekranda başarı/ilerleme durumu tutarsız görünüyor",
+      "API yanıtı geciktiğinde eski state ekranda kalabiliyor"
+    ],
+    "candidateTask": "Butonun hangi state ve API yanıtına göre aktifleşmesi gerektiğini, loading/error durumlarını ve test yaklaşımını açıkla.",
+    "measuredSkillAreas": ["UI / Component", "State ve Etkileşim", "API ve Veri Akışı", "Hata Yönetimi / Debugging", "Test ve Kalite"],
+    "testedSkills": ["React", "Component state", "API response handling", "Loading/error state", "Frontend testing"],
+    "supportingSkills": ["Accessibility", "Design system", "User feedback"],
+    "expectedStrongSignals": [
+      "Aday, buton durumunu server response ve client state ayrımıyla açıklar.",
+      "Aday, loading ve error state kararını netleştirir.",
+      "Aday, gerekli veri gelmeden aksiyonu disabled tutar.",
+      "Aday, duplicate click veya erken submit riskini azaltır.",
+      "Aday, component/unit veya integration test önerir."
+    ],
+    "weakSignals": [
+      "Aday, sadece görsel buton değişikliği önerir.",
+      "Aday, API loading/error state kararını netleştirmez.",
+      "Aday, stale client state veya race condition riskini ayırmaz.",
+      "Aday, test/quality kanıtı sunmaz."
+    ],
+    "followUpQuestions": [
+      "API gecikirse buton state'ini nasıl yönetirsin?",
+      "Bu component için hangi testleri yazardın?"
+    ],
+    "jobAnalysis": {
+      "id": "job-regression-frontend-junior",
+      "companyName": "LearnUI",
+      "jobTitle": "Junior Frontend Developer",
+      "roleFamily": "Frontend",
+      "seniority": "Junior",
+      "sector": "EdTech",
+      "productType": "Learning platform"
+    }
+  },
+  "dynamicScenarioAnswers": [
+    { "label": "Problem analizi", "value": "Butonun hangi koşulda aktif olduğunu kontrol ederim. API'den progress bilgisi geç geliyorsa loading sırasında buton erken açık kalıyor olabilir." },
+    { "label": "Debugging / inceleme yaklaşımı", "value": "Network tab'da API cevabı geliyor mu bakarım. Cevap gelene kadar buton kapalı kalmalı; loading ve error state için kullanıcıya basit bir hata veya bekleme durumu gösteririm." },
+    { "label": "Önerilen çözüm", "value": "Basit olarak loading durumunda butonun kapalı olduğunu ve API başarılı olunca açıldığını component testinde kontrol ederim." }
+  ],
+  "dynamicFollowUpAnswers": [
+    { "question": "API gecikirse buton state'ini nasıl yönetirsin?", "answer": "Loading süresinde buton kapalı kalır; API başarılı olunca açılır." }
+  ],
+  "technicalFollowUp": {
+    "criticalDecision": "API cevabı netleşmeden butonu açmamak.",
+    "tradeoffChoice": "",
+    "reproductionPlan": "",
+    "aiUsage": "Hayır, AI kullanmadım."
+  },
+  "githubProject": { "repoUrl": "", "note": "" },
+  "motivation": "Frontend tarafında kullanıcıların güvenilir ve anlaşılır akışlar kullanmasını sağlamak istiyorum.",
+  "workStyleAnswers": {
+    "ws-ambiguity": 4,
+    "ws-debug": 4,
+    "ws-review": 3,
+    "ws-learning": 3,
+    "ws-deadline": 3,
+    "ws-alignment": 4
+  }
+}

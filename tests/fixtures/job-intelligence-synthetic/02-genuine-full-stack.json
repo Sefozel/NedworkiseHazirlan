@@ -1,0 +1,15 @@
+{
+  "id": "synthetic-genuine-full-stack",
+  "title": "Genuine full stack",
+  "language": "en",
+  "jobText": "Title: Full Stack Developer\n\nResponsibilities:\nOwn end-to-end feature delivery across React UI components, Node.js APIs, REST integrations, and relational data access. Collaborate with product and design to ship web application features.\n\nRequired:\nReact, Node.js, REST API development, SQL data access, Git, and experience building frontend and backend features.",
+  "expected": {
+    "roleFamilies": ["Full-stack"],
+    "roleLabels": ["Full Stack"],
+    "acceptableSeniorityBands": ["unknown", "junior_plus", "mid"],
+    "mustIncludeCoreSkills": ["React", "Node.js", "REST API"],
+    "mustIncludeFocus": ["full-stack"],
+    "mustAvoidPrimaryRoles": ["Database Administrator", "DevOps / SRE"],
+    "mustAvoidFocus": ["DBA operations", "backup/recovery"]
+  }
+}

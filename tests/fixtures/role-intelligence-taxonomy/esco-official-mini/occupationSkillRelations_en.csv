@@ -1,0 +1,4 @@
+occupationUri,skillUri,relationType
+esco:occupation:java-backend,esco:skill:rest-api,essential
+esco:occupation:java-backend,esco:skill:java,essential
+esco:occupation:java-backend,esco:knowledge:jpa,optional

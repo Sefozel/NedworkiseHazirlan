@@ -1,0 +1,12 @@
+{
+  "id": "product-manager-ai",
+  "title": "Product Manager + AI product",
+  "language": "tr",
+  "jobText": "Şirket AI ürünü geliştiriyor. Pozisyon: Product Manager. Sorumluluklar product discovery, roadmap, prioritization, stakeholder alignment, kullanıcı araştırması, ürün metrikleri ve go-to-market kararlarını yönetmektir. Required: ürün stratejisi, stakeholder yönetimi, roadmap, metrics, prioritization. AI domain bilgisi avantajdır ama rol ML Engineer değildir.",
+  "expected": {
+    "roleFamily": "Other",
+    "specialization": "AI Product Management",
+    "coreSkills": ["Product discovery", "Roadmap / prioritization", "Stakeholder management"],
+    "mustNotMatchRoles": ["AI Code Evaluation Engineer"]
+  }
+}

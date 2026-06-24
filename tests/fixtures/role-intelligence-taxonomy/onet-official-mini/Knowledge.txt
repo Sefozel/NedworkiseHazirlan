@@ -1,0 +1,2 @@
+O*NET-SOC Code	Element ID	Element Name	Scale ID	Data Value
+15-1252.00	2.C.3.a	Computers and Electronics	IM	4.6

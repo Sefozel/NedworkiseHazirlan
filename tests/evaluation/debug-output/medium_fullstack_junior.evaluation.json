@@ -1,0 +1,401 @@
+{
+  "fixtureId": "medium_fullstack_junior",
+  "freshEvaluationGenerated": true,
+  "evaluatorMode": "pure",
+  "persisted": false,
+  "externalAiSkipped": true,
+  "overallFit": 65,
+  "segment": "C",
+  "evidenceConfidence": "LOW",
+  "scoreBreakdown": {
+    "technicalScenario": {
+      "score": 68,
+      "breakdown": {
+        "scenarioUnderstanding": 18,
+        "investigationApproach": 20,
+        "solutionDesign": 15,
+        "scenarioSpecificSignalMatch": 7,
+        "technicalCommunication": 8
+      },
+      "maxBreakdown": {
+        "scenarioUnderstanding": 25,
+        "investigationApproach": 20,
+        "solutionDesign": 25,
+        "scenarioSpecificSignalMatch": 15,
+        "technicalCommunication": 15
+      },
+      "notes": [
+        "senaryo bağlamındaki ana belirtileri yakalıyor",
+        "iş/ürün etkisini teknik problemle ilişkilendiriyor",
+        "ilgili sistem/komponentleri ayırt ediyor",
+        "senaryo tipine uygun inceleme kanallarını öneriyor",
+        "kontrolleri sıralı bir süreç olarak anlatıyor",
+        "çözüme gitmeden önce kanıt toplamayı öneriyor",
+        "reproduce/doğrulama adımı var",
+        "role/senaryoya uygun çözüm alanlarını ele alıyor",
+        "güvenilirlik/tutarlılık risklerini ele alıyor",
+        "cevaplar okunabilir ve bölümlenmiş",
+        "cevap genel iddia seviyesinde kalmıyor",
+        "Aday, UI state, API response ve DB persistence zincirini birlikte izler.",
+        "semptom/kök neden ayrımı net değil",
+        "sürdürülebilirlik sinyali sınırlı",
+        "alternatif/trade-off farkındalığı sınırlı",
+        "neden-sonuç akıl yürütmesi sınırlı",
+        "teknik karar gerekçesi sınırlı",
+        "Aday, sadece frontend ve backend genel kontrolü söyler."
+      ]
+    },
+    "skillConsistency": {
+      "score": 100,
+      "hits": [
+        "Test edilen yetenekler senaryo paketinden alındı; paket hizalaması aday puanı olarak eklenmedi.",
+        "UI state için cevaplarda anlamlı kanıt var",
+        "API response handling için cevaplarda anlamlı kanıt var",
+        "Backend validation için cevaplarda anlamlı kanıt var",
+        "DB persistence için cevaplarda anlamlı kanıt var",
+        "Integration testing için cevaplarda anlamlı kanıt var",
+        "Destekleyici yetenekler profil bağlamıdır; skoru artırmak için kullanılmadı."
+      ],
+      "misses": [],
+      "breakdown": {
+        "packageSkillAlignment": 0,
+        "testedSkillEvidenceSupport": 45,
+        "roleCriticalEvidence": 15,
+        "noSupportingSkillBoost": 0
+      },
+      "maxBreakdown": {
+        "packageSkillAlignment": 0,
+        "testedSkillEvidenceSupport": 45,
+        "roleCriticalEvidence": 15,
+        "noSupportingSkillBoost": 0
+      },
+      "caps": [
+        "package_skill_alignment_metadata_not_scored",
+        "no_supporting_skill_boost_metadata_not_scored"
+      ]
+    },
+    "githubEvidence": {
+      "score": 21,
+      "hits": [],
+      "misses": [
+        "GitHub/proje kanıtı sunulmadı; görüşmede örnek çalışma veya somut çıktı istenmelidir.",
+        "Test/kalite kanıtı proje notunda sınırlı."
+      ],
+      "caps": [],
+      "breakdown": {
+        "validRepoLink": 0,
+        "roleRelevance": 7,
+        "candidateContributionClarity": 5,
+        "technicalDepth": 7,
+        "readmeOrProjectExplanation": 2,
+        "testQualitySignal": 0
+      },
+      "maxBreakdown": {
+        "validRepoLink": 15,
+        "roleRelevance": 25,
+        "candidateContributionClarity": 20,
+        "technicalDepth": 25,
+        "readmeOrProjectExplanation": 10,
+        "testQualitySignal": 5
+      }
+    },
+    "motivation": {
+      "score": 82,
+      "hits": [
+        "Motivasyon cevabı rol/senaryo bağlamıyla birlikte okundu."
+      ],
+      "misses": [],
+      "breakdown": {
+        "roleSpecificMotivation": 30,
+        "concreteExperience": 10,
+        "productOrServiceConnection": 24,
+        "professionalClarity": 18
+      },
+      "maxBreakdown": {
+        "roleSpecificMotivation": 30,
+        "concreteExperience": 25,
+        "productOrServiceConnection": 25,
+        "professionalClarity": 20
+      }
+    },
+    "workStyle": {
+      "score": 80,
+      "hits": [
+        "Çalışma tarzı senaryo ve teknik iletişim bağlamında yorumlandı.",
+        "Çalışma tarzı iki makul tercih arasındaki eğilim olarak okundu; 5 otomatik olarak daha iyi sayılmadı."
+      ],
+      "misses": [],
+      "breakdown": {
+        "answeredQuestions": 6,
+        "balancedPreferenceCount": 6,
+        "edgePreferenceCount": 0,
+        "scaledScore": 80
+      }
+    },
+    "ownership": {
+      "score": 50,
+      "status": "measured",
+      "confidence": "MEDIUM",
+      "signals": [
+        "Follow-up cevapları kısmi sahiplenme sinyali veriyor."
+      ],
+      "risks": []
+    }
+  },
+  "weightedCalculation": {
+    "technicalScenario": {
+      "score": 68,
+      "weight": 0.7,
+      "contribution": 47.6,
+      "note": "Primary signal for dynamic scenario fit."
+    },
+    "skillConsistency": {
+      "score": 100,
+      "weight": 0.05,
+      "contribution": 5,
+      "note": "Package alignment and no-supporting-skill-boost are guardrail metadata; skill consistency contribution is bounded."
+    },
+    "githubEvidence": {
+      "score": 21,
+      "weight": 0,
+      "contribution": 0,
+      "note": "GitHub automatic analysis is not active in v1; this score affects evidence confidence and verification notes, not overallFit."
+    },
+    "motivation": {
+      "score": 82,
+      "weight": 0.1,
+      "contribution": 8.2,
+      "note": "Motivation supports role interest but should not compensate for limited technical evidence."
+    },
+    "workStyle": {
+      "score": 80,
+      "weight": 0.05,
+      "contribution": 4,
+      "note": "Work style is a low-weight profile signal and does not dominate technical evidence."
+    },
+    "ownership": {
+      "score": 50,
+      "weight": 0,
+      "contribution": 0,
+      "note": "Ownership is a confidence/verification layer in v1; optional boost max +2 and only when measured, aligned, and technicalScenario >= 80."
+    },
+    "candidateSkillMatch": {
+      "score": null,
+      "weight": 0,
+      "contribution": 0,
+      "note": "Core skill match is a bounded profile-fit signal; max +2. It does not change technicalScenarioScore. Supporting skills are not scored."
+    },
+    "baseTotalBeforeBoost": 65,
+    "rawTotal": 65,
+    "total": 65
+  },
+  "detectedSignals": {
+    "strongSignals": [
+      "senaryo bağlamındaki ana belirtileri yakalıyor",
+      "iş/ürün etkisini teknik problemle ilişkilendiriyor",
+      "ilgili sistem/komponentleri ayırt ediyor",
+      "senaryo tipine uygun inceleme kanallarını öneriyor",
+      "kontrolleri sıralı bir süreç olarak anlatıyor",
+      "çözüme gitmeden önce kanıt toplamayı öneriyor",
+      "reproduce/doğrulama adımı var",
+      "role/senaryoya uygun çözüm alanlarını ele alıyor",
+      "güvenilirlik/tutarlılık risklerini ele alıyor",
+      "cevaplar okunabilir ve bölümlenmiş",
+      "cevap genel iddia seviyesinde kalmıyor",
+      "Aday, UI state, API response ve DB persistence zincirini birlikte izler."
+    ],
+    "weakSignals": [
+      "semptom/kök neden ayrımı net değil",
+      "sürdürülebilirlik sinyali sınırlı",
+      "alternatif/trade-off farkındalığı sınırlı",
+      "neden-sonuç akıl yürütmesi sınırlı",
+      "teknik karar gerekçesi sınırlı",
+      "Aday, sadece frontend ve backend genel kontrolü söyler."
+    ],
+    "missingSignals": [
+      "GitHub/proje kanıtı sunulmadı; görüşmede örnek çalışma veya somut çıktı istenmelidir.",
+      "Test/kalite kanıtı proje notunda sınırlı."
+    ]
+  },
+  "expectedStrongSignalsMatched": [
+    "Aday, UI state, API response ve DB persistence zincirini birlikte izler."
+  ],
+  "weakSignalsDetected": [
+    "Aday, sadece frontend ve backend genel kontrolü söyler."
+  ],
+  "suppressedWeakSignals": [
+    "Aday, success state için API/DB kanıtı aramaz."
+  ],
+  "miniVerification": {
+    "required": false,
+    "priority": "LOW",
+    "reason": "Bu aday için ek mini doğrulama önerisi üretilmedi.",
+    "questions": [
+      "UI success state'i hangi backend kanıtından sonra göstermeli?",
+      "Bu akış için hangi integration test'i yazardın?",
+      "Bu problemi frontend/backend veri akışı üzerinden nasıl ayrıştırırdın?"
+    ],
+    "status": "NOT_INVITED",
+    "result": "NOT_ASSESSED"
+  },
+  "dedupedVerificationQuestions": [
+    "UI success state'i hangi backend kanıtından sonra göstermeli?",
+    "Bu akış için hangi integration test'i yazardın?",
+    "Bu problemi frontend/backend veri akışı üzerinden nasıl ayrıştırırdın?"
+  ],
+  "answerQualityGate": {
+    "missing": false,
+    "invalid": false,
+    "length": 529,
+    "answerQuality": [
+      {
+        "label": "Problem analizi",
+        "length": 164,
+        "quality": "evaluable"
+      },
+      {
+        "label": "Debugging / inceleme yaklaşımı",
+        "length": 180,
+        "quality": "evaluable"
+      },
+      {
+        "label": "Önerilen çözüm",
+        "length": 183,
+        "quality": "evaluable"
+      }
+    ],
+    "evaluableAnswerCount": 3,
+    "insufficientAnswerCount": 0
+  },
+  "motivationQualityGate": {
+    "quality": "evaluable"
+  },
+  "skillContext": {
+    "testedSkills": [
+      "UI state",
+      "API response handling",
+      "Backend validation",
+      "DB persistence",
+      "Integration testing"
+    ],
+    "selectedSkillOptionIds": [],
+    "selectedCandidateSkillOptionIds": [],
+    "selectedCoreSkillOptionIds": [
+      "fullstack_product_development",
+      "api_design",
+      "database_consistency"
+    ],
+    "selectedSupportingSkillOptionIds": [],
+    "selectedMappedTestedSkills": [],
+    "selectedTestedSkills": [],
+    "coreSkillMatchRatio": null,
+    "coreSkillMatchScore": null,
+    "coreSkillScoreImpact": 0,
+    "testedSkillMatchRatio": null,
+    "requiredSkillMatchScore": null,
+    "scoreImpact": 0,
+    "selectedSupportingSkills": [],
+    "supportingSkills": [
+      "E2E testing",
+      "Product communication",
+      "Observability"
+    ],
+    "supportingSkillsScored": false,
+    "note": "Dynamic skill consistency uses tested skills from the scenario package. Candidate tested-skill self-declaration is bounded profile-fit metadata. Supporting skills are profile context only."
+  },
+  "candidateSkillProfile": {
+    "displayedCoreSkillOptions": [],
+    "displayedSupportingSkillOptions": [],
+    "selectedSkillOptionIds": [],
+    "selectedCandidateSkillOptionIds": [],
+    "selectedCoreSkillOptionIds": [
+      "fullstack_product_development",
+      "api_design",
+      "database_consistency"
+    ],
+    "selectedSupportingSkillOptionIds": [],
+    "testedSkills": [
+      "UI state",
+      "API response handling",
+      "Backend validation",
+      "DB persistence",
+      "Integration testing"
+    ],
+    "selectedMappedTestedSkills": [],
+    "selectedTestedSkills": [],
+    "coreSkillMatchRatio": null,
+    "coreSkillMatchScore": null,
+    "coreSkillScoreImpact": 0,
+    "testedSkillMatchRatio": null,
+    "requiredSkillMatchScore": null,
+    "scoreImpact": 0,
+    "selectedSupportingSkills": [],
+    "supportingSkills": [
+      "E2E testing",
+      "Product communication",
+      "Observability"
+    ],
+    "supportingSkillsScored": false,
+    "note": "Core skill match is a bounded profile-fit signal; max +2. It does not change technicalScenarioScore. Supporting skills are not scored."
+  },
+  "evaluation": {
+    "summary": "Regression Medium Full-stack Junior için Quiz submit sonrası UI success fakat backend kayıt eksikliği senaryosuna dayalı dinamik taslak değerlendirme 65/100 ve Segment C gösteriyor. Teknik senaryo skoru 68/100. Çözümü sahiplenme orta düzeyde; kısa doğrulama faydalı olur.",
+    "strengths": [
+      "Test edilen yetenekler cevaplarda kısmen veya güçlü biçimde destekleniyor."
+    ],
+    "risks": [
+      "Çözümü sahiplenme düzeyi kısa görüşmede netleştirilmeli.",
+      "GitHub/proje kanıtı sunulmadı; görüşmede örnek çalışma veya somut çıktı istenmelidir.",
+      "Destekleyici yetenekler aday beyanıdır; bu modülde doğrudan test edilmedi."
+    ],
+    "interviewQuestions": [
+      "UI success state'i hangi backend kanıtından sonra göstermeli?",
+      "Bu akış için hangi integration test'i yazardın?",
+      "Bu problemi frontend/backend veri akışı üzerinden nasıl ayrıştırırdın?"
+    ],
+    "nedaCandidateCommentShort": "Aday doğru teknik başlıklara temas ediyor; ancak çözümün üretim seviyesi ve sahiplenme tarafı görüşmede netleştirilmeli.",
+    "nedaCandidateCommentDetailed": "Yanıt, EdTech bağlamında uçtan uca teknik akıl yürütmeyi ölçen bir senaryodan üretildi.\n\nAday doğru teknik başlıklara temas ediyor; ancak bazı alanlarda kanıt toplama ve kalıcı çözüm derinliği sınırlı.\n\nFollow-up cevapları kısmi sahiplenme sinyali veriyor, ancak teknik görüşmede netleştirilmesi faydalı olur.\n\nTest edilen yetenekler UI state, API response handling, Backend validation, DB persistence, Integration testing üzerinden okundu; destekleyici yetenekler profil bağlamıdır ve doğrudan test edilmiş kabul edilmedi. GitHub/proje katkısı otomatik analiz edilmediği için ayrıca doğrulanmalıdır.\n\nGözden geçir: Bu aday için ek mini doğrulama önerisi üretilmedi. Değerlendirme güveni düşük seviyede tutuldu.",
+    "skillAreaScores": {
+      "ui_component": {
+        "score": 0,
+        "confidence": "LOW",
+        "evidenceNote": "Ölçülmedi: Bu backend/dinamik senaryo UI/component becerisini doğrudan ölçmez."
+      },
+      "state_interaction": {
+        "score": 63,
+        "confidence": "MEDIUM",
+        "evidenceNote": "State ve etkileşim sinyali senaryo bağlamına göre yorumlandı."
+      },
+      "api_data_flow": {
+        "score": 98,
+        "confidence": "MEDIUM",
+        "evidenceNote": "API/request-response ve veri akışı cevaptaki ana teknik kanıt olarak değerlendirildi."
+      },
+      "error_debugging": {
+        "score": 68,
+        "confidence": "MEDIUM",
+        "evidenceNote": "Debugging yaklaşımı ve kanıt toplama sırası teknik senaryo cevabından üretildi."
+      },
+      "typescript_safety": {
+        "score": 92,
+        "confidence": "HIGH",
+        "evidenceNote": "TypeScript/kod güvenliği yalnızca cevaplarda veri tipi, model, validasyon veya API kontratı kanıtı varsa yükseltilir."
+      },
+      "code_quality": {
+        "score": 74,
+        "confidence": "MEDIUM",
+        "evidenceNote": "Kod kalitesi, sürdürülebilir çözüm ve karar açıklama dili üzerinden yorumlandı."
+      },
+      "testing": {
+        "score": 64,
+        "confidence": "LOW",
+        "evidenceNote": "Test ve kalite farkındalığı reproduce, doğrulama, log/request kontrolü ve risk dili üzerinden değerlendirildi."
+      },
+      "communication": {
+        "score": 78,
+        "confidence": "HIGH",
+        "evidenceNote": "Teknik iletişim; problem, kanıt, karar ve trade-off açıklama netliğiyle puanlandı."
+      }
+    }
+  }
+}

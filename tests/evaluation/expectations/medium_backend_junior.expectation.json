@@ -1,0 +1,17 @@
+{
+  "id": "medium_backend_junior",
+  "technicalScenario": { "min": 62, "max": 78 },
+  "overallFit": { "min": 58, "max": 74 },
+  "allowedSegments": ["C"],
+  "forbiddenSegments": ["A"],
+  "evidenceConfidence": ["LOW", "MEDIUM"],
+  "requiredPhraseAtLeast": {
+    "min": 2,
+    "patterns": ["duplicate", "retry", "certificate already exists|mevcut sertifika", "unique constraint", "test"]
+  },
+  "forbiddenPhrases": [
+    { "pattern": "component state|CSS|funnel step|COUNT\\(DISTINCT|metric dictionary", "locations": ["evaluation.interviewQuestions", "evaluation.miniVerificationQuestions"] }
+  ],
+  "githubContributionWeight": 0,
+  "candidateSkillMatchMaxAbsImpact": 2
+}

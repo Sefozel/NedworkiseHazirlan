@@ -1,0 +1,6 @@
+{
+  "version": "esco-official-mini-v1",
+  "languageCodes": ["en"],
+  "licenseName": "ESCO dataset fixture",
+  "attributionText": "Fixture shaped like the official ESCO CSV package; not official ESCO production data."
+}

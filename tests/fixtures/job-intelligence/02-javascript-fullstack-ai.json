@@ -1,0 +1,15 @@
+{
+  "id": "javascript-fullstack-ai",
+  "title": "JavaScript Full Stack + AI Integration",
+  "language": "en",
+  "jobText": "We are looking for a Full Stack Developer who will take an active role in the end-to-end development of our software projects, including frontend, backend, and service-based solutions.\n\nKey Qualifications:\nBachelor’s degree in Computer Engineering, Software Engineering, or a related field\nMinimum 2 years of software development experience\nStrong knowledge of the JavaScript ecosystem\nExperience with React.js for frontend development\nStrong knowledge of HTML, CSS, and responsive UI development\nExperience with Node.js for backend development\nExperience with Next.js and NestJS\nExperience in RESTful API design, development, and integration processes\nExperience with MSSQL or similar relational databases\nActive experience using Git version control\nStrong communication skills\nGood command of English, with the ability to read technical documentation and communicate when needed\nStrong analytical thinking and problem-solving skills\nTeam-oriented, responsible, and eager to contribute\nInterest or hands-on experience in AI-powered applications, Vector DB, embeddings, or RAG architecture\n\nWhat You Will Do:\nTake part in frontend and backend development processes of web-based business applications\nDevelop new features in React.js, Next.js, Node.js, and NestJS-based projects\nWork on RESTful API development, third-party service integrations, and backend architecture\nContribute to database operations, query optimizations, and performance improvements\nTake responsibility in the development of AI-powered features and integrations\nWork with Vector DB, embeddings, and RAG-based solutions when required\nCollaborate with product, design, and development teams to build sustainable and scalable solutions\n\nWhy Join Us?\nWork on real-world web-based business applications\nTake ownership of features across frontend and backend development\nContribute to modern AI-powered product development\nBe part of a collaborative and product-focused software team",
+  "expected": {
+    "roleFamilies": ["Full-stack"],
+    "roleLabels": ["Full Stack"],
+    "acceptableSeniorityBands": ["junior_plus", "mid"],
+    "mustIncludeCoreSkills": ["JavaScript", "React", "Node.js", "REST API"],
+    "mustIncludeFocus": ["full-stack"],
+    "mustAvoidPrimaryRoles": ["Database Administrator", "DevOps / SRE", "Java Backend"],
+    "mustAvoidFocus": ["DBA operations", "backup/recovery", "replication", "DevOps ownership"]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "id": "weak_fullstack_junior",
+  "technicalScenario": { "min": 35, "max": 60 },
+  "overallFit": { "min": 38, "max": 64 },
+  "allowedSegments": ["D", "C"],
+  "forbiddenSegments": ["B", "A"],
+  "evidenceConfidence": ["LOW", "MEDIUM"],
+  "forbiddenPhrases": [
+    { "pattern": "COUNT\\(DISTINCT|funnel step|metric dictionary|kariyer çıktısı", "locations": ["evaluation.interviewQuestions", "evaluation.miniVerificationQuestions"] }
+  ],
+  "githubContributionWeight": 0,
+  "candidateSkillMatchMaxAbsImpact": 2
+}

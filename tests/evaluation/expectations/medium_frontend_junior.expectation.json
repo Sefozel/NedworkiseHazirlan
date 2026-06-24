@@ -1,0 +1,17 @@
+{
+  "id": "medium_frontend_junior",
+  "technicalScenario": { "min": 62, "max": 78 },
+  "overallFit": { "min": 58, "max": 74 },
+  "allowedSegments": ["C"],
+  "forbiddenSegments": ["A"],
+  "evidenceConfidence": ["LOW", "MEDIUM"],
+  "requiredPhraseAtLeast": {
+    "min": 3,
+    "patterns": ["loading", "API response|API yanıt", "disabled", "error state|hata", "test"]
+  },
+  "forbiddenPhrases": [
+    { "pattern": "COUNT\\(DISTINCT|step_1|step_2|metric dictionary|source of truth", "locations": ["evaluation.interviewQuestions", "evaluation.miniVerificationQuestions"] }
+  ],
+  "githubContributionWeight": 0,
+  "candidateSkillMatchMaxAbsImpact": 2
+}

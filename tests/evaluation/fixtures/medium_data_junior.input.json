@@ -1,0 +1,104 @@
+{
+  "id": "fixture-medium-data-junior",
+  "fullName": "Regression Medium Data Junior",
+  "email": "medium_data_junior@example.com",
+  "experienceLevel": "Junior",
+  "selectedSkills": ["SQL", "Metric definition"],
+  "supportingSkills": [],
+  "candidateSkillProfile": {
+    "selectedCoreSkillOptionIds": ["sql_data_model", "metric_definition"],
+    "selectedSupportingSkillOptionIds": []
+  },
+  "scenarioPackage": {
+    "id": "pkg-regression-data-funnel",
+    "scenarioMode": "STANDARD_SCENARIO",
+    "title": "Funnel Adımında Anlık Kullanıcı Düşüşünü Araştırma",
+    "scenarioType": "Junior data product analytics senaryosu",
+    "rubricProfile": "junior-data-analytics-funnel-v1",
+    "companyContext": "PulseMetric ürün ekiplerine dashboard, funnel ve event tracking metrikleri sunar.",
+    "problemContext": "Funnel'ın 2. adımında anlık kullanıcı düşüşü dashboard'da görünür; ham event kaynağıyla tutarlılık doğrulanmalıdır.",
+    "reportedProblems": [
+      "Dashboard'da step 2 düşüşü görünüyor",
+      "Ham event tablosu ile dashboard sayısı farklı olabilir",
+      "Segment filtresi sonucu değiştirebilir"
+    ],
+    "candidateTask": "Dashboard metriğini SQL, event adı, segment filtresi ve metrik tanımı üzerinden doğrula.",
+    "measuredSkillAreas": [
+      "SQL / Veri Sorgulama",
+      "Event Tracking",
+      "Metric Definition",
+      "Data Validation",
+      "Funnel / Retention Analysis",
+      "Dashboard Tutarlılığı",
+      "Segment / Cohort Analizi",
+      "Teknik İletişim"
+    ],
+    "testedSkills": ["SQL", "Event tracking", "Data validation", "Funnel analysis", "Metric definition"],
+    "supportingSkills": ["Product analytics tools", "Looker/Metabase", "Retention analysis"],
+    "expectedStrongSignals": [
+      "Aday, dashboard metriğini ham event tablosu ile karşılaştırır.",
+      "Aday, COUNT(DISTINCT user_id) ile kullanıcı bazlı funnel kontrolü yapar.",
+      "Aday, tracking hatası ile gerçek kullanıcı davranışını ayırır.",
+      "Aday, metrik tanımı, tarih aralığı ve filtre kararını netleştirir.",
+      "Aday, segment kırılımı ile düşüşün hangi grupta olduğunu inceler."
+    ],
+    "weakSignals": [
+      "Aday, sadece dashboard ekranındaki sayıya dayanır.",
+      "Aday, unique user yerine yalnızca event count kullanır.",
+      "Aday, metrik tanımı veya filtre farkını netleştirmez.",
+      "Aday, funnel düşüşünü kullanıcı davranışı ile tracking hatası arasında ayırmaz."
+    ],
+    "followUpQuestions": [
+      "Bu düşüşün gerçek davranış mı tracking problemi mi olduğunu nasıl ayırırsın?",
+      "Dashboard ve event tablosu farklı çıkarsa hangi kaynağı doğru kabul edersin?"
+    ],
+    "jobAnalysis": {
+      "id": "job-regression-data-junior",
+      "companyName": "PulseMetric",
+      "jobTitle": "Junior Product Data Analyst",
+      "roleFamily": "Data/Analytics",
+      "seniority": "Junior",
+      "sector": "SaaS",
+      "productType": "Product analytics"
+    }
+  },
+  "dynamicScenarioAnswers": [
+    {
+      "label": "Problem analizi",
+      "value": "Önce düşüşün hangi tarihten sonra başladığını kontrol ederim. Dashboard'daki sayı ile event tablosundaki sayı aynı mı diye SQL ile bakarım. Step 1 ve Step 2 eventleri aynı tarih aralığında karşılaştırılmalı."
+    },
+    {
+      "label": "Debugging / inceleme yaklaşımı",
+      "value": "SELECT event_name, COUNT(DISTINCT user_id) FROM events WHERE event_date >= '2026-06-01' AND event_name IN ('onboarding_step_1','onboarding_step_2') GROUP BY event_name. Event eksik mi, yoksa kullanıcılar gerçekten mi devam etmiyor ayırmaya çalışırım."
+    },
+    {
+      "label": "Önerilen çözüm",
+      "value": "Dashboard başka, event tablosu başka sonuç verirse metrik tanımı veya dashboard filtresi yanlış olabilir. Teknik olmayan ekibe önce ölçümün doğrulanması gerektiğini açıklarım."
+    }
+  ],
+  "dynamicFollowUpAnswers": [
+    {
+      "question": "Bu düşüşün gerçek davranış mı tracking problemi mi olduğunu nasıl ayırırsın?",
+      "answer": "Dashboard ile SQL sonucu aynı değilse metrik tanımı ve event tracking tarafını doğrularım."
+    }
+  ],
+  "technicalFollowUp": {
+    "criticalDecision": "SQL sonucu ve dashboard tanımı farklıysa önce metrik tanımını doğrularım.",
+    "tradeoffChoice": "",
+    "reproductionPlan": "",
+    "aiUsage": "Hayır, AI kullanmadım."
+  },
+  "githubProject": {
+    "repoUrl": "",
+    "note": ""
+  },
+  "motivation": "Bu rol ilgimi çekiyor çünkü teknik problemi veri ve ürün etkisiyle birlikte değerlendirmek istiyorum.",
+  "workStyleAnswers": {
+    "ws-ambiguity": 4,
+    "ws-debug": 4,
+    "ws-review": 3,
+    "ws-learning": 3,
+    "ws-deadline": 3,
+    "ws-alignment": 4
+  }
+}

@@ -1,0 +1,2 @@
+O*NET-SOC Code	Element ID	Element Name	Scale ID	Data Value
+15-1252.00	4.A.3.b.2	Interacting With Computers	IM	4.7

@@ -1,0 +1,15 @@
+{
+  "id": "sezzle-ai-engineer-i",
+  "title": "Sezzle AI Engineer I",
+  "language": "en",
+  "jobText": "Title: AI Engineer I. We are seeking an early-career engineer to help build AI-powered product features, intelligent automation, and internal developer tools with guidance from senior engineers.\n\nResponsibilities:\nBuild and evaluate LLM-assisted workflows, integrate AI services into production applications, write Python and TypeScript services, connect APIs, review model outputs, debug edge cases, and collaborate with product and data teams. Support lightweight frontend and backend implementation when needed.\n\nRequired:\n1-3 years of software engineering experience, Python or TypeScript, API integration, SQL basics, testable code, clear written technical communication, and curiosity about LLMs.\n\nPreferred:\nEmbeddings, vector databases, RAG, prompt evaluation, agentic workflows, React, Docker, cloud deployment, and data pipelines.",
+  "expected": {
+    "roleFamilies": ["AI Engineering"],
+    "roleLabels": ["AI Engineer"],
+    "acceptableSeniorityBands": ["junior", "junior_plus", "mid"],
+    "mustIncludeCoreSkills": ["AI", "API", "Python"],
+    "mustIncludeFocus": ["AI"],
+    "mustAvoidPrimaryRoles": ["Database Administrator", "DevOps / SRE"],
+    "mustAvoidFocus": ["DBA operations", "backup/recovery"]
+  }
+}

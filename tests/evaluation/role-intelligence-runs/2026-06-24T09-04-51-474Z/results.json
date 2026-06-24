@@ -1,0 +1,1425 @@
+{
+  "summary": {
+    "total": 10,
+    "passed": 10,
+    "failed": 0,
+    "roleFamilyTop1Accuracy": 1,
+    "benchmarkOnlyLeakageCount": 0,
+    "averageProcessingMs": 145.5
+  },
+  "results": [
+    {
+      "id": "ai-code-evaluation",
+      "title": "AI Training / Code Evaluation",
+      "passed": true,
+      "checks": {
+        "roleFamily": true,
+        "specialization": true,
+        "acceptableCandidate": true,
+        "seniority": true,
+        "coreSkills": true,
+        "supportingSkills": true,
+        "preferredSkills": true,
+        "mustNotBeCore": true,
+        "mustNotMatchRoles": true,
+        "expectedScenarioFocus": true,
+        "forbiddenScenarioFocus": true,
+        "clarificationTopics": true,
+        "benchmarkOnlyLeakage": true
+      },
+      "baseline": {
+        "roleFamily": null,
+        "seniority": null,
+        "technologies": []
+      },
+      "roleIntelligence": {
+        "selectedRole": {
+          "internalRoleFamily": "Other",
+          "internalSpecialization": "AI Code Evaluation",
+          "displayTitle": "AI Code Evaluation Engineer",
+          "confidence": 0.72,
+          "status": "matched",
+          "evidence": [
+            {
+              "origin": "job_responsibility",
+              "value": "ai-generated code",
+              "weight": 0.28,
+              "quote": "AI-generated code evaluation, code review, debugging, edge-case analysis, multi-language code comparison ve technical feedback writing. A"
+            }
+          ],
+          "escoOccupationIds": [],
+          "onetOccupationCodes": [],
+          "scoreBreakdown": {
+            "title": 0,
+            "responsibilities": 0.43,
+            "requiredSkills": 0.24,
+            "preferredSkills": 0,
+            "benchmarkAgreement": 0.05,
+            "negativeEvidence": 0
+          }
+        },
+        "seniority": {
+          "suggestedBand": "unknown",
+          "confidence": 0.35,
+          "alternatives": [
+            {
+              "band": "junior_plus",
+              "confidence": 0.22999999999999998
+            },
+            {
+              "band": "mid",
+              "confidence": 0.15
+            }
+          ],
+          "evidence": [],
+          "requiresCompanyApproval": true
+        },
+        "core": [
+          "Code review",
+          "Debugging",
+          "Edge-case analysis",
+          "Test reasoning",
+          "Technical feedback writing",
+          "Multi-language code comparison"
+        ],
+        "supporting": [],
+        "preferred": [],
+        "focusAreas": [
+          "AI-generated code review",
+          "edge-case analysis",
+          "technical feedback writing",
+          "Code review",
+          "Debugging",
+          "Test reasoning",
+          "Multi-language code comparison"
+        ],
+        "avoidAreas": [
+          "DBA operations",
+          "SaaS dashboard",
+          "backend report API",
+          "payment reconciliation"
+        ],
+        "clarificationQuestions": [
+          {
+            "id": "confirm_seniority",
+            "topic": "seniority",
+            "question": "Bu rol için beklenen kıdem seviyesi nedir?",
+            "options": [
+              "Junior+",
+              "Mid",
+              "Mid+",
+              "Senior"
+            ],
+            "required": true
+          }
+        ],
+        "warnings": [
+          {
+            "code": "benchmark_suggestions_require_approval",
+            "severity": "info",
+            "message": "Benchmark-only beceriler core yapılmadı; firma onayı olmadan senaryoyu sürmez."
+          },
+          {
+            "code": "seniority_requires_approval",
+            "severity": "warning",
+            "message": "Kıdem sinyali belirsiz veya orta güvenli; firma onayı gerekir."
+          }
+        ],
+        "processingMs": 139
+      }
+    },
+    {
+      "id": "data-analyst-sql",
+      "title": "Data Analyst + SQL",
+      "passed": true,
+      "checks": {
+        "roleFamily": true,
+        "specialization": true,
+        "acceptableCandidate": true,
+        "seniority": true,
+        "coreSkills": true,
+        "supportingSkills": true,
+        "preferredSkills": true,
+        "mustNotBeCore": true,
+        "mustNotMatchRoles": true,
+        "expectedScenarioFocus": true,
+        "forbiddenScenarioFocus": true,
+        "clarificationTopics": true,
+        "benchmarkOnlyLeakage": true
+      },
+      "baseline": {
+        "roleFamily": "Data/Analytics",
+        "seniority": null,
+        "technologies": []
+      },
+      "roleIntelligence": {
+        "selectedRole": {
+          "internalRoleFamily": "Data/Analytics",
+          "internalSpecialization": "Product / SQL Analytics",
+          "displayTitle": "Data Analyst",
+          "confidence": 0.76,
+          "status": "matched",
+          "evidence": [
+            {
+              "origin": "job_title",
+              "value": "data analyst",
+              "weight": 0.35,
+              "quote": "Data Analyst."
+            },
+            {
+              "origin": "job_required_skill",
+              "value": "sql",
+              "weight": 0.24,
+              "quote": "SQL veya NoSQL veri tabanı kullanımı Problem çözme"
+            }
+          ],
+          "escoOccupationIds": [],
+          "onetOccupationCodes": [],
+          "scoreBreakdown": {
+            "title": 0.35,
+            "responsibilities": 0.15,
+            "requiredSkills": 0.22,
+            "preferredSkills": 0,
+            "benchmarkAgreement": 0.04,
+            "negativeEvidence": 0
+          }
+        },
+        "seniority": {
+          "suggestedBand": "unknown",
+          "confidence": 0.35,
+          "alternatives": [
+            {
+              "band": "junior_plus",
+              "confidence": 0.22999999999999998
+            },
+            {
+              "band": "mid",
+              "confidence": 0.15
+            }
+          ],
+          "evidence": [],
+          "requiresCompanyApproval": true
+        },
+        "core": [
+          "Database experience",
+          "SQL analysis",
+          "Metric definition",
+          "Data quality"
+        ],
+        "supporting": [],
+        "preferred": [
+          "Stakeholder management"
+        ],
+        "focusAreas": [
+          "metric analysis",
+          "SQL query validation",
+          "dashboard/reporting investigation",
+          "Database experience",
+          "SQL analysis",
+          "Metric definition",
+          "Data quality"
+        ],
+        "avoidAreas": [
+          "DBA operations",
+          "backup/recovery incident"
+        ],
+        "clarificationQuestions": [
+          {
+            "id": "confirm_seniority",
+            "topic": "seniority",
+            "question": "Bu rol için beklenen kıdem seviyesi nedir?",
+            "options": [
+              "Junior+",
+              "Mid",
+              "Mid+",
+              "Senior"
+            ],
+            "required": true
+          }
+        ],
+        "warnings": [
+          {
+            "code": "benchmark_suggestions_require_approval",
+            "severity": "info",
+            "message": "Benchmark-only beceriler core yapılmadı; firma onayı olmadan senaryoyu sürmez."
+          },
+          {
+            "code": "seniority_requires_approval",
+            "severity": "warning",
+            "message": "Kıdem sinyali belirsiz veya orta güvenli; firma onayı gerekir."
+          }
+        ],
+        "processingMs": 352
+      }
+    },
+    {
+      "id": "devops-sre",
+      "title": "DevOps / SRE",
+      "passed": true,
+      "checks": {
+        "roleFamily": true,
+        "specialization": true,
+        "acceptableCandidate": true,
+        "seniority": true,
+        "coreSkills": true,
+        "supportingSkills": true,
+        "preferredSkills": true,
+        "mustNotBeCore": true,
+        "mustNotMatchRoles": true,
+        "expectedScenarioFocus": true,
+        "forbiddenScenarioFocus": true,
+        "clarificationTopics": true,
+        "benchmarkOnlyLeakage": true
+      },
+      "baseline": {
+        "roleFamily": "DevOps/Platform",
+        "seniority": null,
+        "technologies": [
+          "Prometheus",
+          "Grafana",
+          "Kubernetes",
+          "CI/CD"
+        ]
+      },
+      "roleIntelligence": {
+        "selectedRole": {
+          "internalRoleFamily": "DevOps/Platform",
+          "internalSpecialization": "Platform Reliability",
+          "displayTitle": "DevOps / SRE Engineer",
+          "confidence": 0.71,
+          "status": "matched",
+          "evidence": [
+            {
+              "origin": "job_title",
+              "value": "sre",
+              "weight": 0.35,
+              "quote": "DevOps / SRE Engineer."
+            },
+            {
+              "origin": "job_preferred_skill",
+              "value": "ci/cd",
+              "weight": 0.1,
+              "quote": "CI/CD Kubernetes Cloud Monitoring/observability"
+            }
+          ],
+          "escoOccupationIds": [
+            "http://data.europa.eu/esco/occupation/cc867bee-ab5c-427f-9244-f7a204d9574b"
+          ],
+          "onetOccupationCodes": [],
+          "scoreBreakdown": {
+            "title": 0.35,
+            "responsibilities": 0.16,
+            "requiredSkills": 0.2,
+            "preferredSkills": 0.1,
+            "benchmarkAgreement": 0.08,
+            "negativeEvidence": 0.18
+          }
+        },
+        "seniority": {
+          "suggestedBand": "unknown",
+          "confidence": 0.35,
+          "alternatives": [
+            {
+              "band": "junior_plus",
+              "confidence": 0.22999999999999998
+            },
+            {
+              "band": "mid",
+              "confidence": 0.15
+            }
+          ],
+          "evidence": [
+            {
+              "type": "ownership",
+              "value": "ownership",
+              "quote": "Position: DevOps / SRE Engineer. Responsibilities: own CI/CD pipelines, deployment reliability, Kubernetes operations, cloud infrastructure, observability, monitoring alerts, incident response and on-call readiness. Required: cloud, CI/CD,"
+            }
+          ],
+          "requiresCompanyApproval": true
+        },
+        "core": [
+          "CI/CD",
+          "Cloud",
+          "Observability",
+          "Deployment"
+        ],
+        "supporting": [],
+        "preferred": [
+          "Support triage"
+        ],
+        "focusAreas": [
+          "deployment reliability",
+          "incident response",
+          "observability",
+          "CI/CD",
+          "Cloud",
+          "Deployment"
+        ],
+        "avoidAreas": [
+          "Benchmark-only skills as scenario core",
+          "Unverified company operations"
+        ],
+        "clarificationQuestions": [
+          {
+            "id": "confirm_seniority",
+            "topic": "seniority",
+            "question": "Bu rol için beklenen kıdem seviyesi nedir?",
+            "options": [
+              "Junior+",
+              "Mid",
+              "Mid+",
+              "Senior"
+            ],
+            "required": true
+          }
+        ],
+        "warnings": [
+          {
+            "code": "benchmark_suggestions_require_approval",
+            "severity": "info",
+            "message": "Benchmark-only beceriler core yapılmadı; firma onayı olmadan senaryoyu sürmez."
+          },
+          {
+            "code": "seniority_requires_approval",
+            "severity": "warning",
+            "message": "Kıdem sinyali belirsiz veya orta güvenli; firma onayı gerekir."
+          }
+        ],
+        "processingMs": 42
+      }
+    },
+    {
+      "id": "frontend-node-supporting",
+      "title": "Frontend role + Node.js supporting",
+      "passed": true,
+      "checks": {
+        "roleFamily": true,
+        "specialization": true,
+        "acceptableCandidate": true,
+        "seniority": true,
+        "coreSkills": true,
+        "supportingSkills": true,
+        "preferredSkills": true,
+        "mustNotBeCore": true,
+        "mustNotMatchRoles": true,
+        "expectedScenarioFocus": true,
+        "forbiddenScenarioFocus": true,
+        "clarificationTopics": true,
+        "benchmarkOnlyLeakage": true
+      },
+      "baseline": {
+        "roleFamily": "Frontend",
+        "seniority": null,
+        "technologies": [
+          "React",
+          "TypeScript",
+          "Node.js"
+        ]
+      },
+      "roleIntelligence": {
+        "selectedRole": {
+          "internalRoleFamily": "Frontend",
+          "internalSpecialization": "React / UI State",
+          "displayTitle": "Frontend Developer",
+          "confidence": 0.7,
+          "status": "matched",
+          "evidence": [
+            {
+              "origin": "job_title",
+              "value": "frontend developer",
+              "weight": 0.35,
+              "quote": "Frontend Developer. Responsibilities include building React components, managing UI state, handling loading and error states, and debuggin"
+            },
+            {
+              "origin": "job_preferred_skill",
+              "value": "frontend",
+              "weight": 0.1,
+              "quote": "Frontend teknolojilerine temel aşinalık veya çalışma isteği"
+            }
+          ],
+          "escoOccupationIds": [],
+          "onetOccupationCodes": [],
+          "scoreBreakdown": {
+            "title": 0.35,
+            "responsibilities": 0.13,
+            "requiredSkills": 0.15,
+            "preferredSkills": 0.03,
+            "benchmarkAgreement": 0.05,
+            "negativeEvidence": 0
+          }
+        },
+        "seniority": {
+          "suggestedBand": "unknown",
+          "confidence": 0.35,
+          "alternatives": [
+            {
+              "band": "junior_plus",
+              "confidence": 0.22999999999999998
+            },
+            {
+              "band": "mid",
+              "confidence": 0.15
+            }
+          ],
+          "evidence": [
+            {
+              "type": "architecture",
+              "value": "architecture",
+              "quote": "andling loading and error states, and debugging browser behavior. Required qualifications: React, TypeScript, component architecture, API response handling. Preferred: Node.js familiarity for local tooling and BFF awareness, not backend ownership."
+            },
+            {
+              "type": "ownership",
+              "value": "ownership",
+              "quote": "nt architecture, API response handling. Preferred: Node.js familiarity for local tooling and BFF awareness, not backend ownership."
+            }
+          ],
+          "requiresCompanyApproval": true
+        },
+        "core": [
+          "React / Angular / Vue.js",
+          "React.js",
+          "UI state",
+          "Debugging"
+        ],
+        "supporting": [
+          "REST API",
+          "Node.js"
+        ],
+        "preferred": [],
+        "focusAreas": [
+          "component behavior",
+          "UI state",
+          "API response rendering",
+          "React / Angular / Vue.js",
+          "React.js",
+          "Debugging"
+        ],
+        "avoidAreas": [
+          "backend ownership",
+          "DBA operations"
+        ],
+        "clarificationQuestions": [
+          {
+            "id": "confirm_seniority",
+            "topic": "seniority",
+            "question": "Bu rol için beklenen kıdem seviyesi nedir?",
+            "options": [
+              "Junior+",
+              "Mid",
+              "Mid+",
+              "Senior"
+            ],
+            "required": true
+          }
+        ],
+        "warnings": [
+          {
+            "code": "benchmark_suggestions_require_approval",
+            "severity": "info",
+            "message": "Benchmark-only beceriler core yapılmadı; firma onayı olmadan senaryoyu sürmez."
+          },
+          {
+            "code": "seniority_requires_approval",
+            "severity": "warning",
+            "message": "Kıdem sinyali belirsiz veya orta güvenli; firma onayı gerekir."
+          }
+        ],
+        "processingMs": 132
+      }
+    },
+    {
+      "id": "fullstack-frontend-heavy",
+      "title": "Full-stack title frontend-heavy content",
+      "passed": true,
+      "checks": {
+        "roleFamily": true,
+        "specialization": true,
+        "acceptableCandidate": true,
+        "seniority": true,
+        "coreSkills": true,
+        "supportingSkills": true,
+        "preferredSkills": true,
+        "mustNotBeCore": true,
+        "mustNotMatchRoles": true,
+        "expectedScenarioFocus": true,
+        "forbiddenScenarioFocus": true,
+        "clarificationTopics": true,
+        "benchmarkOnlyLeakage": true
+      },
+      "baseline": {
+        "roleFamily": "Frontend",
+        "seniority": null,
+        "technologies": [
+          "React",
+          "TypeScript",
+          "Node.js"
+        ]
+      },
+      "roleIntelligence": {
+        "selectedRole": {
+          "internalRoleFamily": "Frontend",
+          "internalSpecialization": "React / UI State",
+          "displayTitle": "Frontend Developer",
+          "confidence": 0.41,
+          "status": "insufficient_evidence",
+          "evidence": [
+            {
+              "origin": "job_required_skill",
+              "value": "react",
+              "weight": 0.24,
+              "quote": "React.js Node.js Frontend ve backend feature development"
+            },
+            {
+              "origin": "job_preferred_skill",
+              "value": "frontend",
+              "weight": 0.1,
+              "quote": "Frontend teknolojilerine temel aşinalık veya çalışma isteği"
+            }
+          ],
+          "escoOccupationIds": [],
+          "onetOccupationCodes": [],
+          "scoreBreakdown": {
+            "title": 0,
+            "responsibilities": 0.13,
+            "requiredSkills": 0.24,
+            "preferredSkills": 0.03,
+            "benchmarkAgreement": 0.01,
+            "negativeEvidence": 0
+          }
+        },
+        "seniority": {
+          "suggestedBand": "unknown",
+          "confidence": 0.35,
+          "alternatives": [
+            {
+              "band": "junior_plus",
+              "confidence": 0.22999999999999998
+            },
+            {
+              "band": "mid",
+              "confidence": 0.15
+            }
+          ],
+          "evidence": [
+            {
+              "type": "architecture",
+              "value": "architecture",
+              "quote": "endering, form validation, loading and error states, and API response rendering. Required: React, TypeScript, component architecture, frontend debugging. Preferred: Node.js and basic API familiarity."
+            }
+          ],
+          "requiresCompanyApproval": true
+        },
+        "core": [
+          "React / Angular / Vue.js",
+          "React.js",
+          "UI state",
+          "Debugging"
+        ],
+        "supporting": [
+          "REST API",
+          "Node.js",
+          "Test reasoning"
+        ],
+        "preferred": [],
+        "focusAreas": [
+          "component behavior",
+          "UI state",
+          "API response rendering",
+          "React / Angular / Vue.js",
+          "React.js",
+          "Debugging"
+        ],
+        "avoidAreas": [
+          "backend ownership",
+          "DBA operations"
+        ],
+        "clarificationQuestions": [
+          {
+            "id": "confirm_role",
+            "topic": "role",
+            "question": "Bu ilanda ölçmek istediğiniz ana rol hangisi?",
+            "options": [
+              "Backend aktif görev",
+              "Frontend aktif görev",
+              "Generalist software",
+              "Firma karar verecek"
+            ],
+            "required": true
+          },
+          {
+            "id": "confirm_seniority",
+            "topic": "seniority",
+            "question": "Bu rol için beklenen kıdem seviyesi nedir?",
+            "options": [
+              "Junior+",
+              "Mid",
+              "Mid+",
+              "Senior"
+            ],
+            "required": true
+          }
+        ],
+        "warnings": [
+          {
+            "code": "benchmark_suggestions_require_approval",
+            "severity": "info",
+            "message": "Benchmark-only beceriler core yapılmadı; firma onayı olmadan senaryoyu sürmez."
+          },
+          {
+            "code": "seniority_requires_approval",
+            "severity": "warning",
+            "message": "Kıdem sinyali belirsiz veya orta güvenli; firma onayı gerekir."
+          }
+        ],
+        "processingMs": 38
+      }
+    },
+    {
+      "id": "infonal-java-backend",
+      "title": "Infonal Java Backend Developer",
+      "passed": true,
+      "checks": {
+        "roleFamily": true,
+        "specialization": true,
+        "acceptableCandidate": true,
+        "seniority": true,
+        "coreSkills": true,
+        "supportingSkills": true,
+        "preferredSkills": true,
+        "mustNotBeCore": true,
+        "mustNotMatchRoles": true,
+        "expectedScenarioFocus": true,
+        "forbiddenScenarioFocus": true,
+        "clarificationTopics": true,
+        "benchmarkOnlyLeakage": true
+      },
+      "baseline": {
+        "roleFamily": "Backend",
+        "seniority": "Junior",
+        "technologies": [
+          "Java 11+",
+          "Java 17+",
+          "Java",
+          "Spring Boot",
+          "Spring Data JPA",
+          "REST API",
+          "PostgreSQL",
+          "Git",
+          "MySQL",
+          "MongoDB",
+          "Docker",
+          "React",
+          "Angular",
+          "Vue.js",
+          "CI/CD",
+          "Microservices",
+          "AWS",
+          "Azure",
+          "JUnit",
+          "Mockito"
+        ]
+      },
+      "roleIntelligence": {
+        "selectedRole": {
+          "internalRoleFamily": "Backend",
+          "internalSpecialization": "Java / Spring Backend",
+          "displayTitle": "Java Backend Developer",
+          "confidence": 0.99,
+          "status": "matched",
+          "evidence": [
+            {
+              "origin": "job_title",
+              "value": "java backend developer",
+              "weight": 0.35,
+              "quote": "Java Backend Developer"
+            },
+            {
+              "origin": "job_responsibility",
+              "value": "java",
+              "weight": 0.28,
+              "quote": "Java ve Spring Boot ile backend servisleri geliştirir. REST API davranışı, validasyon ve hata yönetimi üzerinde çalışır. Spr"
+            },
+            {
+              "origin": "job_required_skill",
+              "value": "java",
+              "weight": 0.24,
+              "quote": "Java ile yazılım geliştirme Spring Boot Spring Data JPA REST API SQL veya NoSQL veri tabanı kullanımı OOP farkındalığı Clean"
+            }
+          ],
+          "escoOccupationIds": [],
+          "onetOccupationCodes": [],
+          "scoreBreakdown": {
+            "title": 0.35,
+            "responsibilities": 0.41,
+            "requiredSkills": 0.24,
+            "preferredSkills": 0,
+            "benchmarkAgreement": 0.05,
+            "negativeEvidence": 0
+          }
+        },
+        "seniority": {
+          "suggestedBand": "junior_plus",
+          "confidence": 0.7,
+          "alternatives": [
+            {
+              "band": "junior",
+              "confidence": 0.58
+            },
+            {
+              "band": "mid",
+              "confidence": 0.49999999999999994
+            }
+          ],
+          "evidence": [
+            {
+              "type": "title_marker",
+              "value": "Junior",
+              "quote": "Infonal, yazılım yaşam döngüsünün her aşamasında uzmanlık gerektiren roller için teknoloji hizmetleri sunan bir IT danışmanlık şirketidir.\n\nPozisyon Hakkında\nYazılım geliştirme ekibimize katılacak, modern teknolojilerle çözüm üretebilecek,"
+            },
+            {
+              "type": "architecture",
+              "value": "architecture",
+              "quote": "Infonal, yazılım yaşam döngüsünün her aşamasında uzmanlık gerektiren roller için teknoloji hizmetleri sunan bir IT danışmanlık şirketidir.\n\nPozisyon Hakkında\nYazılım geliştirme ekibimize katılacak, modern teknolojilerle çözüm üretebilecek,"
+            },
+            {
+              "type": "learning_language",
+              "value": "learning language",
+              "quote": "şmanlık şirketidir. Pozisyon Hakkında Yazılım geliştirme ekibimize katılacak, modern teknolojilerle çözüm üretebilecek, öğrenmeye ve gelişime açık takım arkadaşları arıyoruz. Aranan Nitelikler Java 11+ veya tercihen Java 17+ ile yazılım geliştirme"
+            }
+          ],
+          "requiresCompanyApproval": true
+        },
+        "core": [
+          "Java 11+ / Java 17+",
+          "Spring Boot",
+          "Spring Data JPA",
+          "REST API",
+          "Database experience"
+        ],
+        "supporting": [
+          "OOP / problem solving",
+          "Clean Code",
+          "Design Patterns awareness",
+          "Unit Testing awareness",
+          "React / Angular / Vue.js",
+          "React.js",
+          "SQL analysis",
+          "Test reasoning"
+        ],
+        "preferred": [
+          "Docker",
+          "Git",
+          "CI/CD",
+          "Microservices",
+          "AWS/Azure"
+        ],
+        "focusAreas": [
+          "REST API davranışı",
+          "validation",
+          "error handling",
+          "JPA / veri erişimi",
+          "Unit testing",
+          "Java 11+ / Java 17+",
+          "Spring Boot"
+        ],
+        "avoidAreas": [
+          "DBA operations",
+          "backup/recovery incident",
+          "frontend-heavy UI state",
+          "senior cloud architecture"
+        ],
+        "clarificationQuestions": [
+          {
+            "id": "confirm_seniority",
+            "topic": "seniority",
+            "question": "Bu rol için beklenen kıdem seviyesi nedir?",
+            "options": [
+              "Junior+",
+              "Mid",
+              "Mid+",
+              "Senior"
+            ],
+            "required": true
+          },
+          {
+            "id": "frontend_supporting_or_core",
+            "topic": "skills",
+            "question": "Frontend framework beklentisi aktif görev mi, yoksa destekleyici esneklik sinyali mi?",
+            "options": [
+              "Destekleyici",
+              "Core",
+              "Preferred"
+            ],
+            "required": false
+          },
+          {
+            "id": "cloud_microservice_required",
+            "topic": "skills",
+            "question": "Microservice/cloud beklentisi zorunlu mu, yoksa tercih edilen ayrıştırıcı sinyal mi?",
+            "options": [
+              "Preferred",
+              "Supporting",
+              "Core"
+            ],
+            "required": false
+          }
+        ],
+        "warnings": [
+          {
+            "code": "benchmark_suggestions_require_approval",
+            "severity": "info",
+            "message": "Benchmark-only beceriler core yapılmadı; firma onayı olmadan senaryoyu sürmez."
+          },
+          {
+            "code": "seniority_requires_approval",
+            "severity": "warning",
+            "message": "Kıdem sinyali belirsiz veya orta güvenli; firma onayı gerekir."
+          }
+        ],
+        "processingMs": 251
+      }
+    },
+    {
+      "id": "product-manager-ai",
+      "title": "Product Manager + AI product",
+      "passed": true,
+      "checks": {
+        "roleFamily": true,
+        "specialization": true,
+        "acceptableCandidate": true,
+        "seniority": true,
+        "coreSkills": true,
+        "supportingSkills": true,
+        "preferredSkills": true,
+        "mustNotBeCore": true,
+        "mustNotMatchRoles": true,
+        "expectedScenarioFocus": true,
+        "forbiddenScenarioFocus": true,
+        "clarificationTopics": true,
+        "benchmarkOnlyLeakage": true
+      },
+      "baseline": {
+        "roleFamily": "Frontend",
+        "seniority": null,
+        "technologies": []
+      },
+      "roleIntelligence": {
+        "selectedRole": {
+          "internalRoleFamily": "Other",
+          "internalSpecialization": "AI Product Management",
+          "displayTitle": "Product Manager",
+          "confidence": 0.54,
+          "status": "ambiguous",
+          "evidence": [
+            {
+              "origin": "job_title",
+              "value": "product manager",
+              "weight": 0.35,
+              "quote": "Product Manager."
+            }
+          ],
+          "escoOccupationIds": [],
+          "onetOccupationCodes": [],
+          "scoreBreakdown": {
+            "title": 0.35,
+            "responsibilities": 0.15,
+            "requiredSkills": 0,
+            "preferredSkills": 0,
+            "benchmarkAgreement": 0.04,
+            "negativeEvidence": 0
+          }
+        },
+        "seniority": {
+          "suggestedBand": "unknown",
+          "confidence": 0.35,
+          "alternatives": [
+            {
+              "band": "junior_plus",
+              "confidence": 0.22999999999999998
+            },
+            {
+              "band": "mid",
+              "confidence": 0.15
+            }
+          ],
+          "evidence": [],
+          "requiresCompanyApproval": true
+        },
+        "core": [
+          "Product discovery",
+          "Roadmap / prioritization",
+          "Stakeholder management"
+        ],
+        "supporting": [
+          "Metric definition"
+        ],
+        "preferred": [],
+        "focusAreas": [
+          "product discovery",
+          "roadmap prioritization",
+          "stakeholder alignment",
+          "Roadmap / prioritization",
+          "Stakeholder management"
+        ],
+        "avoidAreas": [
+          "Benchmark-only skills as scenario core",
+          "Unverified company operations"
+        ],
+        "clarificationQuestions": [
+          {
+            "id": "confirm_role",
+            "topic": "role",
+            "question": "Bu ilanda ölçmek istediğiniz ana rol hangisi?",
+            "options": [
+              "Backend aktif görev",
+              "Frontend aktif görev",
+              "Generalist software",
+              "Firma karar verecek"
+            ],
+            "required": true
+          },
+          {
+            "id": "confirm_seniority",
+            "topic": "seniority",
+            "question": "Bu rol için beklenen kıdem seviyesi nedir?",
+            "options": [
+              "Junior+",
+              "Mid",
+              "Mid+",
+              "Senior"
+            ],
+            "required": true
+          }
+        ],
+        "warnings": [
+          {
+            "code": "ambiguous_role_match",
+            "severity": "warning",
+            "message": "Rol eşleşmesi yakın alternatifler içeriyor; firma onayı önerilir."
+          },
+          {
+            "code": "benchmark_suggestions_require_approval",
+            "severity": "info",
+            "message": "Benchmark-only beceriler core yapılmadı; firma onayı olmadan senaryoyu sürmez."
+          },
+          {
+            "code": "seniority_requires_approval",
+            "severity": "warning",
+            "message": "Kıdem sinyali belirsiz veya orta güvenli; firma onayı gerekir."
+          }
+        ],
+        "processingMs": 212
+      }
+    },
+    {
+      "id": "qa-test-automation",
+      "title": "QA Test Automation",
+      "passed": true,
+      "checks": {
+        "roleFamily": true,
+        "specialization": true,
+        "acceptableCandidate": true,
+        "seniority": true,
+        "coreSkills": true,
+        "supportingSkills": true,
+        "preferredSkills": true,
+        "mustNotBeCore": true,
+        "mustNotMatchRoles": true,
+        "expectedScenarioFocus": true,
+        "forbiddenScenarioFocus": true,
+        "clarificationTopics": true,
+        "benchmarkOnlyLeakage": true
+      },
+      "baseline": {
+        "roleFamily": "Frontend",
+        "seniority": null,
+        "technologies": [
+          "CI/CD"
+        ]
+      },
+      "roleIntelligence": {
+        "selectedRole": {
+          "internalRoleFamily": "QA/Test Automation",
+          "internalSpecialization": "Test Automation",
+          "displayTitle": "QA / Test Automation Engineer",
+          "confidence": 0.52,
+          "status": "ambiguous",
+          "evidence": [
+            {
+              "origin": "job_title",
+              "value": "test automation engineer",
+              "weight": 0.35,
+              "quote": "QA / Test Automation Engineer."
+            }
+          ],
+          "escoOccupationIds": [],
+          "onetOccupationCodes": [],
+          "scoreBreakdown": {
+            "title": 0.35,
+            "responsibilities": 0.13,
+            "requiredSkills": 0,
+            "preferredSkills": 0,
+            "benchmarkAgreement": 0.04,
+            "negativeEvidence": 0
+          }
+        },
+        "seniority": {
+          "suggestedBand": "unknown",
+          "confidence": 0.35,
+          "alternatives": [
+            {
+              "band": "junior_plus",
+              "confidence": 0.22999999999999998
+            },
+            {
+              "band": "mid",
+              "confidence": 0.15
+            }
+          ],
+          "evidence": [],
+          "requiresCompanyApproval": true
+        },
+        "core": [
+          "Debugging",
+          "Test reasoning",
+          "Test automation"
+        ],
+        "supporting": [
+          "SQL analysis"
+        ],
+        "preferred": [
+          "REST API",
+          "CI/CD"
+        ],
+        "focusAreas": [
+          "test design",
+          "automation",
+          "regression validation",
+          "Debugging"
+        ],
+        "avoidAreas": [
+          "Benchmark-only skills as scenario core",
+          "Unverified company operations"
+        ],
+        "clarificationQuestions": [
+          {
+            "id": "confirm_role",
+            "topic": "role",
+            "question": "Bu ilanda ölçmek istediğiniz ana rol hangisi?",
+            "options": [
+              "Backend aktif görev",
+              "Frontend aktif görev",
+              "Generalist software",
+              "Firma karar verecek"
+            ],
+            "required": true
+          },
+          {
+            "id": "confirm_seniority",
+            "topic": "seniority",
+            "question": "Bu rol için beklenen kıdem seviyesi nedir?",
+            "options": [
+              "Junior+",
+              "Mid",
+              "Mid+",
+              "Senior"
+            ],
+            "required": true
+          }
+        ],
+        "warnings": [
+          {
+            "code": "ambiguous_role_match",
+            "severity": "warning",
+            "message": "Rol eşleşmesi yakın alternatifler içeriyor; firma onayı önerilir."
+          },
+          {
+            "code": "benchmark_suggestions_require_approval",
+            "severity": "info",
+            "message": "Benchmark-only beceriler core yapılmadı; firma onayı olmadan senaryoyu sürmez."
+          },
+          {
+            "code": "seniority_requires_approval",
+            "severity": "warning",
+            "message": "Kıdem sinyali belirsiz veya orta güvenli; firma onayı gerekir."
+          }
+        ],
+        "processingMs": 124
+      }
+    },
+    {
+      "id": "real-dba",
+      "title": "Real DBA",
+      "passed": true,
+      "checks": {
+        "roleFamily": true,
+        "specialization": true,
+        "acceptableCandidate": true,
+        "seniority": true,
+        "coreSkills": true,
+        "supportingSkills": true,
+        "preferredSkills": true,
+        "mustNotBeCore": true,
+        "mustNotMatchRoles": true,
+        "expectedScenarioFocus": true,
+        "forbiddenScenarioFocus": true,
+        "clarificationTopics": true,
+        "benchmarkOnlyLeakage": true
+      },
+      "baseline": {
+        "roleFamily": "DevOps/Platform",
+        "seniority": null,
+        "technologies": [
+          "PostgreSQL",
+          "Patroni",
+          "PgBouncer",
+          "Prometheus",
+          "Grafana",
+          "PostgreSQL Streaming Replication"
+        ]
+      },
+      "roleIntelligence": {
+        "selectedRole": {
+          "internalRoleFamily": "DevOps/Platform",
+          "internalSpecialization": "Database Operations",
+          "displayTitle": "Database Administrator",
+          "confidence": 0.99,
+          "status": "matched",
+          "evidence": [
+            {
+              "origin": "job_title",
+              "value": "database administrator",
+              "weight": 0.35,
+              "quote": "Database Administrator"
+            },
+            {
+              "origin": "job_responsibility",
+              "value": "dba",
+              "weight": 0.28,
+              "quote": "ek sağlar. Log analizi ve ilk kök neden incelemesine katkı verir. Patroni, PgBouncer ve HAProxy tabanlı HA süreçlerinde DBA ekibine destek olur."
+            },
+            {
+              "origin": "job_required_skill",
+              "value": "backup",
+              "weight": 0.24,
+              "quote": "SQL veya NoSQL veri tabanı kullanımı PostgreSQL administration PostgreSQL backup/recovery temelleri Database performance temelleri Patroni tabanlı PostgreSQL cluster desteği"
+            },
+            {
+              "origin": "job_preferred_skill",
+              "value": "replication",
+              "weight": 0.1,
+              "quote": "PostgreSQL Streaming Replication PgBouncer / HAProxy Monitoring/observability Performance troubleshooting"
+            }
+          ],
+          "escoOccupationIds": [],
+          "onetOccupationCodes": [],
+          "scoreBreakdown": {
+            "title": 0.35,
+            "responsibilities": 0.44,
+            "requiredSkills": 0.24,
+            "preferredSkills": 0.06,
+            "benchmarkAgreement": 0.06,
+            "negativeEvidence": 0
+          }
+        },
+        "seniority": {
+          "suggestedBand": "unknown",
+          "confidence": 0.35,
+          "alternatives": [
+            {
+              "band": "junior_plus",
+              "confidence": 0.22999999999999998
+            },
+            {
+              "band": "mid",
+              "confidence": 0.15
+            }
+          ],
+          "evidence": [],
+          "requiresCompanyApproval": true
+        },
+        "core": [
+          "Observability",
+          "Database administration"
+        ],
+        "supporting": [
+          "Database experience",
+          "SQL analysis",
+          "Test reasoning"
+        ],
+        "preferred": [],
+        "focusAreas": [
+          "backup/recovery",
+          "replication health",
+          "database monitoring",
+          "Observability",
+          "Database administration"
+        ],
+        "avoidAreas": [
+          "Benchmark-only skills as scenario core",
+          "Unverified company operations"
+        ],
+        "clarificationQuestions": [
+          {
+            "id": "confirm_seniority",
+            "topic": "seniority",
+            "question": "Bu rol için beklenen kıdem seviyesi nedir?",
+            "options": [
+              "Junior+",
+              "Mid",
+              "Mid+",
+              "Senior"
+            ],
+            "required": true
+          }
+        ],
+        "warnings": [
+          {
+            "code": "benchmark_suggestions_require_approval",
+            "severity": "info",
+            "message": "Benchmark-only beceriler core yapılmadı; firma onayı olmadan senaryoyu sürmez."
+          },
+          {
+            "code": "seniority_requires_approval",
+            "severity": "warning",
+            "message": "Kıdem sinyali belirsiz veya orta güvenli; firma onayı gerekir."
+          }
+        ],
+        "processingMs": 128
+      }
+    },
+    {
+      "id": "technical-support-implementation",
+      "title": "Technical Support / Implementation",
+      "passed": true,
+      "checks": {
+        "roleFamily": true,
+        "specialization": true,
+        "acceptableCandidate": true,
+        "seniority": true,
+        "coreSkills": true,
+        "supportingSkills": true,
+        "preferredSkills": true,
+        "mustNotBeCore": true,
+        "mustNotMatchRoles": true,
+        "expectedScenarioFocus": true,
+        "forbiddenScenarioFocus": true,
+        "clarificationTopics": true,
+        "benchmarkOnlyLeakage": true
+      },
+      "baseline": {
+        "roleFamily": "Other",
+        "seniority": null,
+        "technologies": []
+      },
+      "roleIntelligence": {
+        "selectedRole": {
+          "internalRoleFamily": "Other",
+          "internalSpecialization": "Technical Support",
+          "displayTitle": "Technical Support / Implementation Specialist",
+          "confidence": 0.6,
+          "status": "ambiguous",
+          "evidence": [
+            {
+              "origin": "job_title",
+              "value": "technical support",
+              "weight": 0.35,
+              "quote": "Technical Support / Implementation Specialist. Responsibilities: customer issue triage, ticket analysis, configuration validation, basic"
+            }
+          ],
+          "escoOccupationIds": [],
+          "onetOccupationCodes": [],
+          "scoreBreakdown": {
+            "title": 0.35,
+            "responsibilities": 0.15,
+            "requiredSkills": 0.05,
+            "preferredSkills": 0,
+            "benchmarkAgreement": 0.05,
+            "negativeEvidence": 0
+          }
+        },
+        "seniority": {
+          "suggestedBand": "unknown",
+          "confidence": 0.35,
+          "alternatives": [
+            {
+              "band": "junior_plus",
+              "confidence": 0.22999999999999998
+            },
+            {
+              "band": "mid",
+              "confidence": 0.15
+            }
+          ],
+          "evidence": [],
+          "requiresCompanyApproval": true
+        },
+        "core": [
+          "Test reasoning",
+          "Support triage"
+        ],
+        "supporting": [],
+        "preferred": [
+          "REST API",
+          "Database experience",
+          "SQL analysis"
+        ],
+        "focusAreas": [
+          "customer issue triage",
+          "configuration validation",
+          "escalation",
+          "Test reasoning",
+          "Support triage"
+        ],
+        "avoidAreas": [
+          "Benchmark-only skills as scenario core",
+          "Unverified company operations"
+        ],
+        "clarificationQuestions": [
+          {
+            "id": "confirm_role",
+            "topic": "role",
+            "question": "Bu ilanda ölçmek istediğiniz ana rol hangisi?",
+            "options": [
+              "Backend aktif görev",
+              "Frontend aktif görev",
+              "Generalist software",
+              "Firma karar verecek"
+            ],
+            "required": true
+          },
+          {
+            "id": "confirm_seniority",
+            "topic": "seniority",
+            "question": "Bu rol için beklenen kıdem seviyesi nedir?",
+            "options": [
+              "Junior+",
+              "Mid",
+              "Mid+",
+              "Senior"
+            ],
+            "required": true
+          }
+        ],
+        "warnings": [
+          {
+            "code": "ambiguous_role_match",
+            "severity": "warning",
+            "message": "Rol eşleşmesi yakın alternatifler içeriyor; firma onayı önerilir."
+          },
+          {
+            "code": "benchmark_suggestions_require_approval",
+            "severity": "info",
+            "message": "Benchmark-only beceriler core yapılmadı; firma onayı olmadan senaryoyu sürmez."
+          },
+          {
+            "code": "seniority_requires_approval",
+            "severity": "warning",
+            "message": "Kıdem sinyali belirsiz veya orta güvenli; firma onayı gerekir."
+          }
+        ],
+        "processingMs": 37
+      }
+    }
+  ]
+}

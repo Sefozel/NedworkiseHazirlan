@@ -1,0 +1,38 @@
+{
+  "metadata": {
+    "version": "esco-fixture-v1",
+    "sourceFileNames": ["esco-fixture.json"],
+    "languageCodes": ["en", "tr"],
+    "licenseName": "Synthetic fixture",
+    "attributionText": "Test fixture only; not official ESCO data."
+  },
+  "concepts": [
+    {
+      "externalId": "esco-occ-backend",
+      "conceptType": "occupation",
+      "preferredLabel": "Software Developer",
+      "description": "Develops software services.",
+      "locale": "en",
+      "labels": [
+        { "label": "Backend Developer", "labelType": "alternative", "locale": "en" }
+      ]
+    },
+    {
+      "externalId": "esco-skill-rest-api",
+      "conceptType": "skill",
+      "preferredLabel": "REST API",
+      "locale": "en",
+      "labels": [
+        { "label": "API development", "labelType": "alternative", "locale": "en" }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "sourceExternalId": "esco-occ-backend",
+      "targetExternalId": "esco-skill-rest-api",
+      "relationType": "occupation_requires_skill",
+      "importance": 0.8
+    }
+  ]
+}

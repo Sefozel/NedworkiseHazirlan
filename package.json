@@ -1,0 +1,60 @@
+{
+  "name": "neda-pilot",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "dev:full": "tsx scripts/dev-full.ts",
+    "scenario-worker:dev": "tsx scripts/scenario-worker-dev.ts",
+    "scenario-jobs:repair": "tsx scripts/repair-impossible-scenario-jobs.ts",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "test:neda": "tsx scripts/neda-evaluation-regression.test.ts",
+    "test:context-contamination": "tsx scripts/context-contamination-regression.test.ts",
+    "test:fullstack-ui-flow": "tsx scripts/fullstack-ui-job-analysis-flow.test.ts",
+    "test:job-intelligence": "tsx scripts/job-intelligence-shadow.test.ts",
+    "test:job-intelligence-validation": "tsx scripts/job-intelligence-validation.test.ts",
+    "test:job-intelligence-semantic": "tsx scripts/job-intelligence-semantic-calibration.test.ts",
+    "taxonomy:import:esco": "TAXONOMY_PROVIDER=esco tsx scripts/taxonomy-import.ts --provider esco",
+    "taxonomy:import:onet": "TAXONOMY_PROVIDER=onet tsx scripts/taxonomy-import.ts --provider onet",
+    "taxonomy:reindex": "tsx scripts/taxonomy-reindex.ts",
+    "taxonomy:status": "tsx scripts/taxonomy-status.ts",
+    "role-intelligence:evaluate": "tsx scripts/role-intelligence-evaluate.ts",
+    "job-intelligence:status": "tsx scripts/job-intelligence-status.ts",
+    "job-intelligence:inspect": "tsx scripts/job-intelligence-inspect.ts",
+    "job-intelligence:validate": "tsx scripts/job-intelligence-validate.ts",
+    "job-intelligence:evaluate": "tsx scripts/job-intelligence-evaluate.ts",
+    "prisma:sync": "prisma migrate dev && prisma generate",
+    "dev:safe": "npm run prisma:sync && next dev",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:seed": "prisma db seed"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.cjs"
+  },
+  "dependencies": {
+    "@prisma/client": "^4.16.2",
+    "class-variance-authority": "^0.7.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.441.0",
+    "next": "^14.2.35",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwind-merge": "^2.5.2",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47",
+    "prisma": "^4.16.2",
+    "tailwindcss": "^3.4.13",
+    "tsx": "^4.22.3",
+    "typescript": "^5.6.2"
+  }
+}

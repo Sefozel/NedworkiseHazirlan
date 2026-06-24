@@ -1,0 +1,22 @@
+{
+  "id": "sezzle-ai-engineering-intern",
+  "title": "Sezzle AI Engineering Intern",
+  "language": "en",
+  "jobText": "Company: Sezzle\nRole: AI Engineering Intern\nJob type: Full-time\nContract type: Independent Contractor\nCompensation: 1000 USD monthly gross\n\nResponsibilities:\n- Contribute to AI systems design and training data generation.\n- Write SQL queries and Python scripts for data validation workflows.\n- Use Claude or equivalent LLM tools to review and refine training data.\n- Work with engineering, data analyst, business, and cross-functional teams.\n\nRequired:\n- Python\n- SQL\n- Data analysis\n- Database structures\n- AI systems fundamentals\n- Cross-functional problem solving\n\nCompany-wide technology stack includes Golang, TypeScript, React, React Native, MySQL, Postgres, Elasticsearch, AWS, Kubernetes, Git, GitLab, and automated testing tools.",
+  "companyContext": {
+    "name": null,
+    "sector": null,
+    "productType": null,
+    "targetUsers": null,
+    "publicDescription": null
+  },
+  "expected": {
+    "roleFamilies": ["AI Engineering"],
+    "roleLabels": ["AI Engineering Intern"],
+    "acceptableSeniorityBands": ["intern"],
+    "mustIncludeCoreSkills": ["Python", "SQL", "Training data"],
+    "mustIncludeFocus": ["SQL", "training data"],
+    "mustAvoidPrimaryRoles": ["Full Stack Developer", "Database Administrator", "DevOps / SRE"],
+    "mustAvoidFocus": ["Next.js", "frontend-heavy", "backup/recovery", "Kubernetes ownership"]
+  }
+}

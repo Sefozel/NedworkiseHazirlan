@@ -1,0 +1,15 @@
+{
+  "id": "infonal-java-backend",
+  "title": "Infonal Java Backend Developer",
+  "language": "tr",
+  "jobText": "Infonal, yazılım yaşam döngüsünün her aşamasında uzmanlık gerektiren roller için teknoloji hizmetleri sunan bir IT danışmanlık şirketidir.\n\nPozisyon Hakkında\nYazılım geliştirme ekibimize katılacak, modern teknolojilerle çözüm üretebilecek, öğrenmeye ve gelişime açık takım arkadaşları arıyoruz.\n\nAranan Nitelikler\nJava 11+ veya tercihen Java 17+ ile yazılım geliştirme konusunda deneyimli veya kendini geliştirmeye istekli. Spring Boot, Spring Data JPA, REST API teknolojilerinde bilgi sahibi. SQL (PostgreSQL, MySQL) veya NoSQL (MongoDB) veritabanlarıyla çalışmış. React, Angular veya Vue.js gibi modern frontend teknolojilerinden en az biriyle çalışmaya istekli. OOP, Clean Code, Design Patterns, Unit Testing hakkında farkındalığı olan. İngilizce teknik doküman okuma becerisine sahip.\n\nTercihen\nDocker, Git, CI/CD, Microservice mimarisi, AWS/Azure, JUnit ve Mockito konularında deneyim sahibi olmak avantajdır.",
+  "expected": {
+    "roleFamilies": ["Backend"],
+    "roleLabels": ["Java Backend"],
+    "acceptableSeniorityBands": ["junior_plus", "mid"],
+    "mustIncludeCoreSkills": ["Java", "Spring Boot", "REST API"],
+    "mustIncludeFocus": ["REST API"],
+    "mustAvoidPrimaryRoles": ["Database Administrator", "DevOps / SRE"],
+    "mustAvoidFocus": ["DBA operations", "backup/recovery incident", "frontend-heavy scenario"]
+  }
+}

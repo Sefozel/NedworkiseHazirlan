@@ -1,0 +1,15 @@
+{
+  "id": "synthetic-backend-core-frontend-willingness",
+  "title": "Backend core with frontend willingness",
+  "language": "en",
+  "jobText": "Title: Backend Software Engineer\n\nResponsibilities:\nBuild Java services, design REST APIs, implement persistence with JPA, debug production defects, and write unit tests for backend workflows.\n\nRequired:\nJava, Spring Boot, REST API development, relational database access, and testable backend code.\n\nPreferred:\nWillingness to work with React or Vue when needed.",
+  "expected": {
+    "roleFamilies": ["Backend"],
+    "roleLabels": ["Java Backend"],
+    "acceptableSeniorityBands": ["unknown", "junior_plus", "mid"],
+    "mustIncludeCoreSkills": ["Java", "Spring Boot", "REST API"],
+    "mustIncludeFocus": ["REST API"],
+    "mustAvoidPrimaryRoles": ["Full Stack", "Database Administrator", "DevOps / SRE"],
+    "mustAvoidFocus": ["frontend-heavy scenario", "DBA operations"]
+  }
+}

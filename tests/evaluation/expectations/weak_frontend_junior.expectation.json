@@ -1,0 +1,13 @@
+{
+  "id": "weak_frontend_junior",
+  "technicalScenario": { "min": 35, "max": 58 },
+  "overallFit": { "min": 38, "max": 62 },
+  "allowedSegments": ["D", "C"],
+  "forbiddenSegments": ["B", "A"],
+  "evidenceConfidence": ["LOW", "MEDIUM"],
+  "forbiddenPhrases": [
+    { "pattern": "metric dictionary|source of truth|COUNT\\(DISTINCT|step_1|step_2|kariyer çıktısı", "locations": ["evaluation.interviewQuestions", "evaluation.miniVerificationQuestions"] }
+  ],
+  "githubContributionWeight": 0,
+  "candidateSkillMatchMaxAbsImpact": 2
+}

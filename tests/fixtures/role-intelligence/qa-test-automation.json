@@ -1,0 +1,11 @@
+{
+  "id": "qa-test-automation",
+  "title": "QA Test Automation",
+  "language": "en",
+  "jobText": "Position: QA / Test Automation Engineer. Responsibilities include test design, regression validation, automation with Playwright or Cypress, bug analysis and quality assurance reporting. Required: QA, test automation, test plan, regression testing, debugging. Preferred: API testing and CI/CD familiarity.",
+  "expected": {
+    "roleFamily": "QA/Test Automation",
+    "coreSkills": ["Test automation"],
+    "mustNotMatchRoles": ["Database Administrator"]
+  }
+}

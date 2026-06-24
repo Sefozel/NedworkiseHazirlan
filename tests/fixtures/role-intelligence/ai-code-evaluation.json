@@ -1,0 +1,13 @@
+{
+  "id": "ai-code-evaluation",
+  "title": "AI Training / Code Evaluation",
+  "language": "tr",
+  "jobText": "Firma, AI kod değerlendirme ve model eğitimi platformu geliştirir. Hedef kullanıcılar AI araştırma ekipleri, LLM ürün ekipleri ve kod üreten yapay zeka sistemlerini geliştiren teknik ekiplerdir.\n\nRol\nSoftware Engineer - AI Training / Code Evaluation.\n\nSorumluluklar\nAI-generated code evaluation, code review, debugging, edge-case analysis, multi-language code comparison ve technical feedback writing. Adaydan AI tarafından üretilen kodların doğruluk, okunabilirlik, performans, güvenlik, test edilebilirlik ve validation thinking açısından değerlendirilmesi beklenir. Kodun kabul/red kararını teknik kanıtla açıklamak gerekir.",
+  "expected": {
+    "roleFamily": "Other",
+    "specialization": "AI Code Evaluation",
+    "coreSkills": ["Code review", "Debugging", "Edge-case analysis", "Test reasoning", "Technical feedback writing"],
+    "mustNotMatchRoles": ["Database Administrator"],
+    "forbiddenScenarioFocus": ["DBA operations", "SaaS dashboard", "backend report API", "payment reconciliation"]
+  }
+}

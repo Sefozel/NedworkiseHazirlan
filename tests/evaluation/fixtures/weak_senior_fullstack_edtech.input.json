@@ -1,0 +1,117 @@
+{
+  "id": "fixture-weak-senior-fullstack-edtech",
+  "fullName": "Regression Weak Senior Full-stack",
+  "email": "weak_senior_fullstack_edtech@example.com",
+  "experienceLevel": "Senior",
+  "selectedSkills": ["API tasarımı", "Full-stack ürün geliştirme"],
+  "supportingSkills": ["Metric/reporting sistemleri", "Dashboard/report API deneyimi", "Dokümantasyon ve ekip standardı"],
+  "candidateSkillProfile": {
+    "selectedCoreSkillOptionIds": ["api_design", "fullstack_product_development"],
+    "selectedSupportingSkillOptionIds": ["metric_reporting_systems"]
+  },
+  "scenarioPackage": {
+    "id": "pkg-regression-senior-edtech-reporting",
+    "scenarioMode": "STANDARD_SCENARIO",
+    "title": "EdTech metrik raporlama tutarsızlığı mimari standardizasyonu",
+    "scenarioType": "Senior Full-stack metric/reporting architecture senaryosu",
+    "rubricProfile": "senior-fullstack-edtech-metric-reporting-v1",
+    "companyContext": "EdTech ürünü dashboard, backend report API, event tracking ve DB kayıtları üzerinden kariyer sonuç metrikleri raporlar.",
+    "problemContext": "Dashboard query'si ile backend report API işe yerleşme metriği için farklı sonuç üretir; ekipler farklı metrik tanımları kullanmaktadır.",
+    "reportedProblems": [
+      "Dashboard ve report API farklı sonuç veriyor",
+      "Metric definition ekipler arasında standart değil",
+      "Yeni event tracking eski raporlamayı etkileyebilir"
+    ],
+    "candidateTask": "Metric source of truth, report API/dashboard compute standardı, event/API/DB validation, migration ve ekip standardı öner.",
+    "measuredSkillAreas": [
+      "Mimari standardizasyon",
+      "Veri entegrasyonu ve validation mimarisi",
+      "API tasarımı",
+      "Full-stack ürün geliştirme",
+      "Ekip içi teknik iletişim ve liderlik"
+    ],
+    "testedSkills": [
+      "Metrik tanımı netliği geliştirme",
+      "Mimari standardizasyon",
+      "Veri entegrasyonu ve validation mimarisi",
+      "Ekip içi teknik iletişim ve liderlik",
+      "Full-stack ürün geliştirme",
+      "API tasarımı"
+    ],
+    "supportingSkills": [
+      "Metric/reporting sistemleri",
+      "Dashboard/report API deneyimi",
+      "Dokümantasyon ve ekip standardı"
+    ],
+    "expectedStrongSignals": [
+      "Aday, metric dictionary veya metric contract önerir.",
+      "Aday, dashboard query ile backend report API compute standardını karşılaştırır.",
+      "Aday, source of truth kararını metrik tanımıyla birlikte kurar.",
+      "Aday, event/API/DB validation ve reconciliation kontrolü önerir.",
+      "Aday, versioning veya migration planı önerir.",
+      "Aday, dokümantasyon, review checklist veya ekip standardı önerir."
+    ],
+    "weakSignals": [
+      "Aday, metric dictionary veya standardization önerisi sunmaz.",
+      "Aday, event/API validation kontrol adımı önermez.",
+      "Aday, migration/versioning planı kurmaz.",
+      "Aday, ekip standardı veya review pratiği önermez."
+    ],
+    "followUpQuestions": [
+      "Dashboard query'si ile backend report API farklı sonuç verdiğinde nasıl karar verirsin?",
+      "Metric dictionary ve versioning kararını nasıl tasarlarsın?"
+    ],
+    "jobAnalysis": {
+      "id": "job-regression-senior-edtech",
+      "companyName": "LearnBridge",
+      "jobTitle": "Senior Full-stack Product Engineer",
+      "roleFamily": "Full-stack",
+      "seniority": "Senior",
+      "sector": "EdTech",
+      "productType": "Learning analytics"
+    }
+  },
+  "dynamicScenarioAnswers": [
+    {
+      "label": "Metrik tanımı ve model farklarının tespiti",
+      "value": "Dashboard query'ye bakarım. Backend API'de hata olabilir. DB kayıtlarını da kontrol ederim."
+    },
+    {
+      "label": "Mimari risklerin kalıcı çözüm önerisi",
+      "value": "API hatalıysa düzeltirim ve dashboard tarafını da güncellerim."
+    },
+    {
+      "label": "Event tracking ve API entegrasyonunda validation/tutarlılık planı",
+      "value": "Eventleri ve logları kontrol ederim. Hata varsa test ederim."
+    },
+    {
+      "label": "Ekipler arası standart/iletişim önerisi",
+      "value": "Ekibe durumu anlatırım ve kod review yaparım."
+    }
+  ],
+  "dynamicFollowUpAnswers": [
+    {
+      "question": "Dashboard query'si ile backend report API farklı sonuç verdiğinde nasıl karar verirsin?",
+      "answer": "Geçici olarak kaynakları yan yana raporlar, kalıcı çözümde metric contract ve shared compute standardı kurarım."
+    }
+  ],
+  "technicalFollowUp": {
+    "criticalDecision": "Metric source of truth ve shared compute/reporting standardı kurmak.",
+    "tradeoffChoice": "",
+    "reproductionPlan": "",
+    "aiUsage": "Hayır, AI kullanmadım."
+  },
+  "githubProject": {
+    "repoUrl": "",
+    "note": ""
+  },
+  "motivation": "Senior full-stack ürün mühendisliğinde metrik güvenilirliği, API standardı ve ekip standardı kurmak istiyorum.",
+  "workStyleAnswers": {
+    "ws-ambiguity": 4,
+    "ws-debug": 4,
+    "ws-review": 4,
+    "ws-learning": 3,
+    "ws-deadline": 3,
+    "ws-alignment": 4
+  }
+}

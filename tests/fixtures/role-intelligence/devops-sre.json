@@ -1,0 +1,11 @@
+{
+  "id": "devops-sre",
+  "title": "DevOps / SRE",
+  "language": "en",
+  "jobText": "Position: DevOps / SRE Engineer. Responsibilities: own CI/CD pipelines, deployment reliability, Kubernetes operations, cloud infrastructure, observability, monitoring alerts, incident response and on-call readiness. Required: cloud, CI/CD, deployment, rollback, Grafana, Prometheus, incident triage. Preferred: Terraform and platform automation.",
+  "expected": {
+    "roleFamily": "DevOps/Platform",
+    "coreSkills": ["Cloud", "CI/CD", "Observability", "Deployment"],
+    "acceptableRoleCandidates": ["DevOps / SRE Engineer"]
+  }
+}

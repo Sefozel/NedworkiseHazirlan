@@ -1,0 +1,15 @@
+{
+  "id": "strong_data_junior",
+  "technicalScenario": { "min": 80, "max": 88 },
+  "overallFit": { "min": 74, "max": 82 },
+  "allowedSegments": ["B"],
+  "forbiddenPhrases": [
+    {
+      "pattern": "metric dictionary|backend report API",
+      "locations": ["evaluation.interviewQuestions", "evaluation.miniVerificationQuestions"]
+    }
+  ],
+  "requiredCaps": ["data_strong_junior_boundary_segment_b"],
+  "githubContributionWeight": 0,
+  "candidateSkillMatchMaxAbsImpact": 2
+}

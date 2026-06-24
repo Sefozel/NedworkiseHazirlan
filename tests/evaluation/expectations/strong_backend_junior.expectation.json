@@ -1,0 +1,17 @@
+{
+  "id": "strong_backend_junior",
+  "technicalScenario": { "min": 80, "max": 88 },
+  "overallFit": { "min": 72, "max": 82 },
+  "allowedSegments": ["B"],
+  "forbiddenSegments": ["A"],
+  "evidenceConfidence": ["LOW", "MEDIUM"],
+  "requiredPhraseAtLeast": {
+    "min": 3,
+    "patterns": ["idempotency|idempotent", "retry", "unique constraint", "transaction", "duplicate", "concurrent", "test", "monitoring"]
+  },
+  "forbiddenPhrases": [
+    { "pattern": "component layout|CSS|button visual|modal UI|COUNT\\(DISTINCT|metric dictionary", "locations": ["evaluation.interviewQuestions", "evaluation.miniVerificationQuestions"] }
+  ],
+  "githubContributionWeight": 0,
+  "candidateSkillMatchMaxAbsImpact": 2
+}

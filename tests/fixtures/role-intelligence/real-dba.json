@@ -1,0 +1,11 @@
+{
+  "id": "real-dba",
+  "title": "Real DBA",
+  "language": "en",
+  "jobText": "Title: PostgreSQL DBA / Database Administrator. Responsibilities: database operations, backup and recovery, replication health, WAL monitoring, Patroni failover, PgBouncer, slow query analysis and operational escalation. Required: PostgreSQL DBA operations, backup recovery validation, monitoring with Grafana and Prometheus.",
+  "expected": {
+    "roleFamily": "DevOps/Platform",
+    "acceptableRoleCandidates": ["Database Administrator"],
+    "coreSkills": ["Database administration", "Observability"]
+  }
+}

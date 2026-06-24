@@ -1,0 +1,106 @@
+{
+  "id": "fixture-english-strong-missing-technical",
+  "fullName": "Regression English Strong Missing Technical",
+  "email": "english_strong_missing_technical@example.com",
+  "experienceLevel": "Junior",
+  "selectedSkills": ["Frontend", "Backend"],
+  "supportingSkills": [],
+  "candidateSkillProfile": {
+    "selectedCoreSkillOptionIds": ["fullstack_product_development", "api_design"],
+    "selectedSupportingSkillOptionIds": []
+  },
+  "scenarioPackage": {
+    "id": "pkg-regression-english-strong-missing-technical",
+    "scenarioMode": "STANDARD_SCENARIO",
+    "title": "Ticket state tutarsızlığı ve panel doğrulama akışı",
+    "scenarioType": "Junior full-stack support implementation consistency scenario",
+    "rubricProfile": "junior-fullstack-support-consistency-v1",
+    "companyContext": "Bir B2B SaaS destek platformunda müşteri ve destek ekipleri aynı ticket kayıtlarını farklı panellerden takip eder.",
+    "problemContext": "Müşteri, ticket'ın destek panelinde çözüldü göründüğünü ancak kendi panelinde hâlâ açık kaldığını bildiriyor.",
+    "reportedProblems": [
+      "Destek ekibi ve müşteri paneli aynı ticket için farklı durum gösteriyor",
+      "Bazı güncellemeler API response'ta başarılı görünürken kayıt sonradan eski state'e dönebiliyor",
+      "Operasyon ekibi hangi kaydın doğru olduğunu manuel kontrol etmek zorunda kalıyor"
+    ],
+    "candidateTask": "UI state, API response, backend update flow ve DB kaydı arasında tutarlılığı nasıl doğrulayacağını açıkla.",
+    "measuredSkillAreas": ["UI/API integration", "DB persistence", "Debugging", "Technical communication"],
+    "testedSkills": ["UI state", "API response handling", "Backend update flow", "DB persistence", "Debugging"],
+    "supportingSkills": ["Customer communication", "Monitoring"],
+    "expectedStrongSignals": [
+      "Aday, UI state, API response ve DB kaydını birlikte izler.",
+      "Aday, hangi kaydın doğru kaynak kabul edileceğini açıklar.",
+      "Aday, update flow ve retry/cache kaynaklı tutarsızlığı kontrol eder.",
+      "Aday, kullanıcıya başarı mesajını doğrulanmış kayıttan sonra göstermeyi düşünür."
+    ],
+    "weakSignals": [
+      "Aday, sadece paneli kontrol ederim der.",
+      "Aday, DB persistence doğrulaması yapmaz.",
+      "Aday, API response ile kayıt tutarlılığını ayırmaz."
+    ],
+    "followUpQuestions": [
+      "Müşteri paneli ile destek paneli farklı state gösterirse ilk hangi kanıtı kontrol edersin?",
+      "Bu problemi tekrar yaşamamak için hangi doğrulama veya test kontrolünü eklersin?"
+    ],
+    "englishRoleFit": {
+      "enabled": true,
+      "useCases": [
+        "Kısa teknik açıklama yazabilsin",
+        "Global ekipte yazılı iletişim kurabilsin"
+      ],
+      "intensity": "STANDARD",
+      "scoreImpact": "OVERALL_5",
+      "voiceInterviewLanguageMode": "TURKISH_PLUS_ONE_ENGLISH"
+    },
+    "jobAnalysis": {
+      "id": "job-regression-english-missing-technical",
+      "companyName": "SupportFlow",
+      "jobTitle": "Junior Full-stack Support & Implementation Developer",
+      "roleFamily": "Full-stack",
+      "seniority": "Junior",
+      "sector": "SaaS",
+      "productType": "Support operations platform"
+    }
+  },
+  "dynamicScenarioAnswers": [],
+  "dynamicFollowUpAnswers": [],
+  "technicalFollowUp": {
+    "criticalDecision": "",
+    "tradeoffChoice": "",
+    "reproductionPlan": "",
+    "aiUsage": ""
+  },
+  "englishQuestionSet": [
+    {
+      "id": "english-issue-summary",
+      "purpose": "comprehension",
+      "prompt": "Briefly summarize the issue in your own words."
+    },
+    {
+      "id": "english-solution-step",
+      "purpose": "technical_clarity",
+      "prompt": "Based on your previous answer, explain one step you would take to investigate or solve it."
+    }
+  ],
+  "englishAnswers": [
+    {
+      "id": "english-issue-summary",
+      "prompt": "Briefly summarize the issue in your own words.",
+      "answer": "The customer sees the ticket as still open, while the support team sees the same ticket as resolved. This means the customer panel, support panel, API response, or saved database state may not be using the same source of truth. I would treat it as a consistency issue, not only a visual UI problem."
+    },
+    {
+      "id": "english-solution-step",
+      "prompt": "Based on your previous answer, explain one step you would take to investigate or solve it.",
+      "answer": "First I would compare one affected ticket across the frontend state, the API response, backend logs, and the database record. I would check whether the update request actually saved the resolved status, whether a later retry or background update changed it back, and whether both panels read from the same field. After that I would explain the verified source to the team and add a small regression test for the update flow."
+    }
+  ],
+  "githubProject": { "repoUrl": "", "note": "" },
+  "motivation": "asdasdasd",
+  "workStyleAnswers": {
+    "ws-ambiguity": 1,
+    "ws-debug": 5,
+    "ws-review": 1,
+    "ws-learning": 5,
+    "ws-deadline": 1,
+    "ws-alignment": 5
+  }
+}

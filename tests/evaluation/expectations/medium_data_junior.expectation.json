@@ -1,0 +1,14 @@
+{
+  "id": "medium_data_junior",
+  "technicalScenario": { "min": 70, "max": 80 },
+  "overallFit": { "min": 62, "max": 74 },
+  "allowedSegments": ["C"],
+  "forbiddenPhrases": [
+    {
+      "pattern": "metric dictionary|backend report API",
+      "locations": ["evaluation.interviewQuestions", "evaluation.miniVerificationQuestions"]
+    }
+  ],
+  "githubContributionWeight": 0,
+  "candidateSkillMatchMaxAbsImpact": 2
+}

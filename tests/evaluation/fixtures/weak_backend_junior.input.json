@@ -1,0 +1,80 @@
+{
+  "id": "fixture-weak-backend-junior",
+  "fullName": "Regression Weak Backend Junior",
+  "email": "weak_backend_junior@example.com",
+  "experienceLevel": "Junior",
+  "selectedSkills": ["API design", "Debugging"],
+  "supportingSkills": [],
+  "candidateSkillProfile": {
+    "selectedCoreSkillOptionIds": ["api_design", "debugging"],
+    "selectedSupportingSkillOptionIds": []
+  },
+  "scenarioPackage": {
+    "id": "pkg-regression-backend-certificate-retry",
+    "scenarioMode": "STANDARD_SCENARIO",
+    "title": "Sertifika oluşturma endpointinde retry sonrası duplicate kayıt",
+    "scenarioType": "Junior backend API consistency senaryosu",
+    "rubricProfile": "junior-backend-idempotency-v1",
+    "companyContext": "Bir EdTech/SaaS platformunda öğrenciler eğitim bitince sertifika oluşturur.",
+    "problemContext": "Certificate generation endpoint'i timeout sonrası tekrar çağrıldığında aynı öğrenci için duplicate certificate record oluşabiliyor.",
+    "reportedProblems": [
+      "Timeout yaşayan kullanıcı tekrar denediğinde iki sertifika oluşuyor",
+      "Loglarda aynı user/course için yakın zamanlı iki request görünüyor",
+      "Admin listesinde duplicate certificate kayıtları var"
+    ],
+    "candidateTask": "Retry davranışını, API ve DB tutarlılığını, duplicate kayıt riskini ve test yaklaşımını açıkla.",
+    "measuredSkillAreas": ["API tasarımı", "Veri modeli / DB tutarlılığı", "Hata Yönetimi / Debugging", "Test ve Kalite", "Teknik iletişim"],
+    "testedSkills": ["API design", "Database consistency", "Idempotency", "Error handling", "Backend testing"],
+    "supportingSkills": ["Logging", "Monitoring", "Transactions"],
+    "expectedStrongSignals": [
+      "Aday, retry/idempotency problemini tanır.",
+      "Aday, user/course için deterministic unique key veya idempotency key önerir.",
+      "Aday, transaction veya unique constraint ile duplicate kaydı önler.",
+      "Aday, timeout response ve tekrar deneme davranışını güvenli ele alır.",
+      "Aday, repeated/concurrent request test önerir."
+    ],
+    "weakSignals": [
+      "Aday, sadece log/API kontrolüyle kalır.",
+      "Aday, idempotency veya retry-safe tasarım önermez.",
+      "Aday, transaction/unique constraint düşünmez.",
+      "Aday, duplicate kayıt için test kanıtı sunmaz."
+    ],
+    "followUpQuestions": [
+      "Timeout sonrası aynı request tekrar gelirse nasıl duplicate kayıt önlersin?",
+      "Bu endpoint için hangi testleri yazardın?"
+    ],
+    "jobAnalysis": {
+      "id": "job-regression-backend-junior",
+      "companyName": "CertifyLearn",
+      "jobTitle": "Junior Backend Developer",
+      "roleFamily": "Backend",
+      "seniority": "Junior",
+      "sector": "EdTech",
+      "productType": "Certificate service"
+    }
+  },
+  "dynamicScenarioAnswers": [
+    { "label": "Problem analizi", "value": "Önce API'de hata var mı diye bakarım. Timeout olunca kullanıcı tekrar denemiş olabilir." },
+    { "label": "Debugging / inceleme yaklaşımı", "value": "Logları kontrol ederim, request payload'a ve response'a bakarım. Try/catch içinde hata yakalanıyor mu incelerim." },
+    { "label": "Önerilen çözüm", "value": "Hata varsa endpoint'i düzeltirim ve duplicate kayıtları temizlerim. Gerekirse kullanıcıya tekrar denemesi için mesaj gösteririm." }
+  ],
+  "dynamicFollowUpAnswers": [
+    { "question": "Timeout sonrası aynı request tekrar gelirse nasıl duplicate kayıt önlersin?", "answer": "Önce loglardan aynı request gelmiş mi bakarım." }
+  ],
+  "technicalFollowUp": {
+    "criticalDecision": "API hatasını bulmak gerekir.",
+    "tradeoffChoice": "",
+    "reproductionPlan": "",
+    "aiUsage": "Hayır, AI kullanmadım."
+  },
+  "githubProject": { "repoUrl": "", "note": "" },
+  "motivation": "Backend tarafında API problemlerini çözerek gelişmek istiyorum.",
+  "workStyleAnswers": {
+    "ws-ambiguity": 4,
+    "ws-debug": 4,
+    "ws-review": 3,
+    "ws-learning": 3,
+    "ws-deadline": 3,
+    "ws-alignment": 4
+  }
+}

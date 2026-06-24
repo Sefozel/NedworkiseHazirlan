@@ -1,0 +1,203 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 0 0% 100%;
+  --foreground: 222 47% 11%;
+  /* App canvas: a soft, slightly cool neutral that makes white cards pop.
+     Daha belirgin tutuldu ki ekran "beyaz deniz" gibi yormasın; kartlar
+     bu yumuşak zeminde ada gibi öne çıksın. */
+  --canvas: 220 24% 94%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --muted: 220 14% 96%;
+  --muted-foreground: 220 9% 46%;
+  --border: 220 13% 91%;
+  --input: 220 13% 91%;
+  --ring: 221 83% 53%;
+  --secondary: 220 14% 96%;
+  --secondary-foreground: 222 47% 11%;
+}
+
+.dark {
+  --background: 222 41% 13%;
+  --foreground: 210 22% 92%;
+  --canvas: 222 47% 8%;
+  --card: 222 41% 13%;
+  --card-foreground: 210 22% 92%;
+  --muted: 222 28% 19%;
+  --muted-foreground: 220 14% 66%;
+  --border: 222 22% 24%;
+  --input: 222 22% 24%;
+  --ring: 221 83% 62%;
+  --secondary: 222 28% 19%;
+  --secondary-foreground: 210 22% 92%;
+}
+
+* {
+  border-color: hsl(var(--border));
+}
+
+html,
+body {
+  background-color: hsl(var(--canvas));
+  color: hsl(var(--foreground));
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-feature-settings: "rlig" 1, "calt" 1, "ss01" 1;
+}
+
+/* Subtle ambient gradient on the app canvas for a more premium feel. */
+.app-canvas {
+  background-color: hsl(var(--canvas));
+  background-image:
+    radial-gradient(60rem 60rem at 110% -10%, hsl(221 83% 53% / 0.07), transparent 55%),
+    radial-gradient(50rem 50rem at -10% 0%, hsl(262 83% 58% / 0.05), transparent 50%);
+  background-attachment: fixed;
+}
+
+::selection {
+  background: hsl(221 83% 53% / 0.16);
+}
+
+/* Subtle scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(220 13% 85%);
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(220 13% 75%);
+}
+
+/* Native <details> chevron cleanup so custom disclosures look intentional. */
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  /* Dark mode aktifken yazdırırsak token değişkenleri açık (light) kalır;
+     aksi halde beyaz kâğıda açık metin = okunmaz ve kartlar koyu basılır.
+     Burada .dark dahil tüm scope'lar için light paleti zorluyoruz, böylece
+     bg-card / text-foreground / bg-muted / border-border otomatik düzelir. */
+  :root,
+  .dark {
+    --background: 0 0% 100%;
+    --foreground: 222 47% 11%;
+    --canvas: 0 0% 100%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 9% 46%;
+    --border: 220 13% 91%;
+    --input: 220 13% 91%;
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 222 47% 11%;
+  }
+
+  html,
+  body {
+    background: white !important;
+  }
+
+  body {
+    color: hsl(var(--foreground)) !important;
+    font-size: 11px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .app-canvas {
+    background: white !important;
+    background-image: none !important;
+  }
+
+  .no-print,
+  .print-hidden {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-container,
+  main.print-container,
+  .container.print-container {
+    width: 100% !important;
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .print-report {
+    width: 100% !important;
+    max-width: none !important;
+  }
+
+  .print-section {
+    gap: 14px !important;
+  }
+
+  .print-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    box-shadow: none !important;
+  }
+
+  .print-card + .print-card,
+  .print-section > .print-card {
+    margin-top: 12px;
+  }
+
+  details {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  details > summary {
+    cursor: default !important;
+  }
+
+  details > summary span:last-child {
+    display: none !important;
+  }
+
+  details:not([open]) > :not(summary),
+  details > :not(summary) {
+    display: block !important;
+  }
+
+  pre,
+  code {
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+  }
+
+  a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+
+  .sticky {
+    position: static !important;
+  }
+}

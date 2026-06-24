@@ -1,0 +1,58 @@
+node_modules
+.next
+out
+.DS_Store
+.env*.local
+*.tsbuildinfo
+next-env.d.ts
+
+.env
+.env.local
+.env.*.local
+prisma/dev.db
+prisma/dev.db-journal
+
+.env
+.env.local
+.env.*.local
+
+# Test regresyon çıktıları (büyük artifact'lar)
+tests/evaluation/runs/
+
+# Dependencies
+node_modules/
+
+# Next.js
+.next/
+out/
+
+# Env / secrets
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS
+.DS_Store
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+prisma/dev.db
+prisma/*.db
+
+# Large/generated local data
+data/taxonomy/
+tests/evaluation/job-intelligence-runs/
+
+# Build / coverage
+dist/
+build/
+coverage/

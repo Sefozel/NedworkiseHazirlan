@@ -1,0 +1,15 @@
+{
+  "id": "weak_senior_fullstack_edtech",
+  "technicalScenario": { "min": 35, "max": 68 },
+  "overallFit": { "min": 35, "max": 68 },
+  "allowedSegments": ["D", "C"],
+  "forbiddenSegments": ["B", "A"],
+  "forbiddenPhrases": [
+    {
+      "pattern": "funnel|onboarding_step",
+      "locations": ["evaluation.interviewQuestions", "evaluation.miniVerificationQuestions"]
+    }
+  ],
+  "githubContributionWeight": 0,
+  "candidateSkillMatchMaxAbsImpact": 2
+}

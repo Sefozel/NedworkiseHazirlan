@@ -1,0 +1,12 @@
+{
+  "id": "technical-support-implementation",
+  "title": "Technical Support / Implementation",
+  "language": "en",
+  "jobText": "Title: Technical Support / Implementation Specialist. Responsibilities: customer issue triage, ticket analysis, configuration validation, basic log review, escalation notes and clear customer communication. Required: technical support, implementation, configuration, triage, written communication. Preferred: SQL awareness and API familiarity.",
+  "expected": {
+    "roleFamily": "Other",
+    "specialization": "Technical Support",
+    "coreSkills": ["Support triage"],
+    "mustNotMatchRoles": ["Database Administrator"]
+  }
+}

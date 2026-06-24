@@ -1,0 +1,414 @@
+{
+  "fixtureId": "english_strong_but_missing_technical_evidence",
+  "freshEvaluationGenerated": true,
+  "evaluatorMode": "pure",
+  "persisted": false,
+  "externalAiSkipped": true,
+  "overallFit": 11,
+  "segment": "D",
+  "evidenceConfidence": "LOW",
+  "scoreBreakdown": {
+    "technicalScenario": {
+      "score": 6,
+      "breakdown": {
+        "scenarioUnderstanding": 0,
+        "investigationApproach": 0,
+        "solutionDesign": 0,
+        "scenarioSpecificSignalMatch": 0,
+        "technicalCommunication": 0
+      },
+      "maxBreakdown": {
+        "scenarioUnderstanding": 25,
+        "investigationApproach": 20,
+        "solutionDesign": 25,
+        "scenarioSpecificSignalMatch": 15,
+        "technicalCommunication": 15
+      },
+      "notes": [
+        "Dinamik teknik senaryo cevabı değerlendirilebilir kanıt içermiyor.",
+        "Yanıtlar boş, çok kısa veya anlamsız."
+      ]
+    },
+    "skillConsistency": {
+      "score": 0,
+      "hits": [],
+      "misses": [
+        "Teknik yaklaşım yazılı yanıtlardan doğrulanamadı.",
+        "Test edilen yetenekler için değerlendirilebilir cevap kanıtı yok."
+      ],
+      "caps": [
+        "technical_skill_consistency_skipped_insufficient_evidence"
+      ],
+      "breakdown": {
+        "packageSkillAlignment": 0,
+        "testedSkillEvidenceSupport": 0,
+        "roleCriticalEvidence": 0,
+        "noSupportingSkillBoost": 0
+      },
+      "maxBreakdown": {
+        "packageSkillAlignment": 0,
+        "testedSkillEvidenceSupport": 45,
+        "roleCriticalEvidence": 15,
+        "noSupportingSkillBoost": 0
+      }
+    },
+    "githubEvidence": {
+      "score": 0,
+      "hits": [],
+      "misses": [
+        "GitHub/proje kanıtı sunulmadığı için bu alan değerlendirmeye dahil edilmedi. Görüşmede adaydan örnek çalışma veya somut çıktı istenebilir."
+      ],
+      "caps": [
+        "github_or_project_evidence_not_provided"
+      ],
+      "breakdown": {
+        "validRepoLink": 0,
+        "roleRelevance": 0,
+        "candidateContributionClarity": 0,
+        "technicalDepth": 0,
+        "readmeOrProjectExplanation": 0,
+        "testQualitySignal": 0
+      },
+      "maxBreakdown": {
+        "validRepoLink": 15,
+        "roleRelevance": 25,
+        "candidateContributionClarity": 20,
+        "technicalDepth": 25,
+        "readmeOrProjectExplanation": 10,
+        "testQualitySignal": 5
+      }
+    },
+    "motivation": {
+      "score": 0,
+      "hits": [],
+      "misses": [
+        "Adayın motivasyon cevabı rol ilgisi veya profesyonel yönelim açısından değerlendirilebilir kanıt üretmiyor. Bu alan mevcut başvuruda karar destekleyici sinyal olarak kullanılmamalıdır."
+      ],
+      "caps": [
+        "motivation_insufficient_or_nonsense_evidence"
+      ],
+      "breakdown": {
+        "roleSpecificMotivation": 0,
+        "concreteExperience": 0,
+        "productOrServiceConnection": 0,
+        "professionalClarity": 0
+      },
+      "maxBreakdown": {
+        "roleSpecificMotivation": 30,
+        "concreteExperience": 25,
+        "productOrServiceConnection": 25,
+        "professionalClarity": 20
+      }
+    },
+    "workStyle": {
+      "score": 65,
+      "hits": [
+        "Çalışma tarzı senaryo ve teknik iletişim bağlamında yorumlandı.",
+        "Çalışma tarzı iki makul tercih arasındaki eğilim olarak okundu; 5 otomatik olarak daha iyi sayılmadı."
+      ],
+      "misses": [
+        "Çalışma tarzı tercihleri uçlarda yoğun; görüşmede ekip uyumu açılabilir."
+      ],
+      "breakdown": {
+        "answeredQuestions": 6,
+        "balancedPreferenceCount": 0,
+        "edgePreferenceCount": 6,
+        "scaledScore": 65
+      }
+    },
+    "ownership": {
+      "score": null,
+      "status": "not_measured",
+      "confidence": "LOW",
+      "signals": [],
+      "risks": [
+        "Follow-up cevapları henüz alınmadığı için çözümü sahiplenme ölçülmedi."
+      ]
+    },
+    "englishFit": {
+      "enabled": true,
+      "score": 89,
+      "evidenceConfidence": "HIGH",
+      "includedInOverall": true,
+      "scoreImpact": "OVERALL_5",
+      "weightedContribution": 4,
+      "intensity": "STANDARD",
+      "useCases": [
+        "Kısa teknik açıklama yazabilsin",
+        "Global ekipte yazılı iletişim kurabilsin"
+      ],
+      "dimensions": {
+        "comprehension": 90,
+        "technicalClarity": 98,
+        "writtenClarity": 95,
+        "roleVocabulary": 71,
+        "professionalTone": null
+      },
+      "summary": "Aday rol bağlamındaki teknik fikri İngilizce olarak anlaşılır biçimde ifade edebiliyor.",
+      "strengths": [
+        "Teknik problemi İngilizce olarak anlaşılır biçimde çerçeveliyor.",
+        "Çözüm veya inceleme adımını anlaşılır teknik ifadeyle anlatıyor.",
+        "Rol bağlamına uygun temel teknik kelime kullanıyor."
+      ],
+      "risks": [],
+      "verificationNote": "Sesli mülakatta aynı teknik kararı kısa İngilizce açıklaması yeterli doğrulama sağlar.",
+      "suggestedVoiceQuestion": "Can you briefly explain, in English, the main technical decision you made in your written answer?"
+    }
+  },
+  "weightedCalculation": {
+    "technicalScenario": {
+      "score": 6,
+      "weight": 0.7,
+      "contribution": 4.2,
+      "note": "Primary signal for dynamic scenario fit."
+    },
+    "skillConsistency": {
+      "score": 0,
+      "weight": 0.05,
+      "contribution": 0,
+      "note": "Package alignment and no-supporting-skill-boost are guardrail metadata; skill consistency contribution is bounded."
+    },
+    "githubEvidence": {
+      "score": 0,
+      "weight": 0,
+      "contribution": 0,
+      "note": "GitHub automatic analysis is not active in v1; this score affects evidence confidence and verification notes, not overallFit."
+    },
+    "motivation": {
+      "score": 0,
+      "weight": 0.1,
+      "contribution": 0,
+      "note": "Motivation supports role interest but should not compensate for limited technical evidence."
+    },
+    "workStyle": {
+      "score": 65,
+      "weight": 0.05,
+      "contribution": 3.25,
+      "note": "Work style is a low-weight profile signal and does not dominate technical evidence."
+    },
+    "ownership": {
+      "score": null,
+      "weight": 0,
+      "contribution": 0,
+      "note": "Ownership is a confidence/verification layer in v1; optional boost max +2 and only when measured, aligned, and technicalScenario >= 80."
+    },
+    "candidateSkillMatch": {
+      "score": null,
+      "weight": 0,
+      "contribution": 0,
+      "note": "Core skill match is a bounded profile-fit signal; max +2. It does not change technicalScenarioScore. Supporting skills are not scored."
+    },
+    "englishFit": {
+      "score": 89,
+      "weight": 0.05,
+      "contribution": 4,
+      "note": "English Role Fit is a separate bounded signal; it does not change technicalScenarioScore."
+    },
+    "baseTotalBeforeBoost": 7,
+    "rawTotal": 7,
+    "total": 11
+  },
+  "detectedSignals": {
+    "strongSignals": [],
+    "weakSignals": [
+      "Dinamik teknik senaryo cevabı değerlendirilebilir kanıt içermiyor.",
+      "Yanıtlar boş, çok kısa veya anlamsız."
+    ],
+    "missingSignals": [
+      "Teknik yaklaşım yazılı yanıtlardan doğrulanamadı.",
+      "Görüşmede adaydan senaryoyu kendi cümleleriyle yeniden açıklaması istenmeli.",
+      "GitHub/proje kanıtı sunulmadığı için bu alan değerlendirmeye dahil edilmedi. Görüşmede adaydan örnek çalışma veya somut çıktı istenebilir.",
+      "Adayın motivasyon cevabı rol ilgisi veya profesyonel yönelim açısından değerlendirilebilir kanıt üretmiyor. Bu alan mevcut başvuruda karar destekleyici sinyal olarak kullanılmamalıdır."
+    ]
+  },
+  "expectedStrongSignalsMatched": [],
+  "weakSignalsDetected": [
+    "Dinamik teknik senaryo cevabı değerlendirilebilir kanıt içermiyor.",
+    "Yanıtlar boş, çok kısa veya anlamsız."
+  ],
+  "suppressedWeakSignals": [],
+  "miniVerification": {
+    "required": true,
+    "priority": "HIGH",
+    "reason": "Adayın yazılı teknik yanıtları değerlendirilebilir kanıt içermiyor; görüşmede temel senaryo anlama ve ilk doğrulama adımları sorulmalı.",
+    "questions": [
+      "Bu senaryoda yaşanan problemi kendi cümlelerinle açıklar mısın?",
+      "Ticket state tutarsızlığı ve panel doğrulama akışı için ilk hangi temel teknik kanıtı kontrol ederdin?",
+      "Sistemde görünen sonuç ile kaynak veri farklı çıkarsa neyi kontrol ederdin?",
+      "Daha önce yaptığın benzer bir teknik çalışmadan somut bir örnek gösterebilir misin?",
+      "Bu başvuruda teknik cevabın kısa kaldı; görüşmede çözüm yaklaşımını adım adım anlatabilir misin?"
+    ],
+    "status": "NOT_INVITED",
+    "result": "NOT_ASSESSED"
+  },
+  "dedupedVerificationQuestions": [
+    "Bu senaryoda yaşanan problemi kendi cümlelerinle açıklar mısın?",
+    "Ticket state tutarsızlığı ve panel doğrulama akışı için ilk hangi temel teknik kanıtı kontrol ederdin?",
+    "Sistemde görünen sonuç ile kaynak veri farklı çıkarsa neyi kontrol ederdin?",
+    "Daha önce yaptığın benzer bir teknik çalışmadan somut bir örnek gösterebilir misin?",
+    "Bu başvuruda teknik cevabın kısa kaldı; görüşmede çözüm yaklaşımını adım adım anlatabilir misin?"
+  ],
+  "answerQualityGate": {
+    "missing": true,
+    "invalid": false,
+    "length": 0,
+    "answerQuality": [
+      {
+        "label": "Problem analizi",
+        "length": 0,
+        "quality": "empty",
+        "reason": "empty"
+      },
+      {
+        "label": "Debugging / inceleme yaklaşımı",
+        "length": 0,
+        "quality": "empty",
+        "reason": "empty"
+      },
+      {
+        "label": "Önerilen çözüm",
+        "length": 0,
+        "quality": "empty",
+        "reason": "empty"
+      },
+      {
+        "label": "Opsiyonel kod / pseudo-code",
+        "length": 0,
+        "quality": "empty",
+        "reason": "empty"
+      }
+    ],
+    "evaluableAnswerCount": 0,
+    "insufficientAnswerCount": 3,
+    "reasonCode": "missing_technical_evidence",
+    "reason": "Dinamik teknik senaryo cevabı boş veya çok kısa."
+  },
+  "motivationQualityGate": {
+    "quality": "nonsense",
+    "reason": "nonsense_pattern"
+  },
+  "skillContext": {
+    "testedSkills": [
+      "UI state",
+      "API response handling",
+      "Backend update flow",
+      "DB persistence",
+      "Debugging"
+    ],
+    "selectedSkillOptionIds": [],
+    "selectedCandidateSkillOptionIds": [],
+    "selectedCoreSkillOptionIds": [
+      "fullstack_product_development",
+      "api_design"
+    ],
+    "selectedSupportingSkillOptionIds": [],
+    "selectedMappedTestedSkills": [],
+    "selectedTestedSkills": [],
+    "coreSkillMatchRatio": null,
+    "coreSkillMatchScore": null,
+    "coreSkillScoreImpact": 0,
+    "testedSkillMatchRatio": null,
+    "requiredSkillMatchScore": null,
+    "scoreImpact": 0,
+    "selectedSupportingSkills": [],
+    "supportingSkills": [
+      "Customer communication",
+      "Monitoring"
+    ],
+    "supportingSkillsScored": false,
+    "note": "Dynamic skill consistency uses tested skills from the scenario package. Candidate tested-skill self-declaration is bounded profile-fit metadata. Supporting skills are profile context only."
+  },
+  "candidateSkillProfile": {
+    "displayedCoreSkillOptions": [],
+    "displayedSupportingSkillOptions": [],
+    "selectedSkillOptionIds": [],
+    "selectedCandidateSkillOptionIds": [],
+    "selectedCoreSkillOptionIds": [
+      "fullstack_product_development",
+      "api_design"
+    ],
+    "selectedSupportingSkillOptionIds": [],
+    "testedSkills": [
+      "UI state",
+      "API response handling",
+      "Backend update flow",
+      "DB persistence",
+      "Debugging"
+    ],
+    "selectedMappedTestedSkills": [],
+    "selectedTestedSkills": [],
+    "coreSkillMatchRatio": null,
+    "coreSkillMatchScore": null,
+    "coreSkillScoreImpact": 0,
+    "testedSkillMatchRatio": null,
+    "requiredSkillMatchScore": null,
+    "scoreImpact": 0,
+    "selectedSupportingSkills": [],
+    "supportingSkills": [
+      "Customer communication",
+      "Monitoring"
+    ],
+    "supportingSkillsScored": false,
+    "note": "Core skill match is a bounded profile-fit signal; max +2. It does not change technicalScenarioScore. Supporting skills are not scored."
+  },
+  "evaluation": {
+    "summary": "Regression English Strong Missing Technical için yazılı teknik yanıtlar değerlendirilebilir kanıt içermiyor. Teknik skor 6/100 ve Segment D. Bu başvuru mevcut haliyle teknik yeterlilik değerlendirmesi için uygun kanıt sağlamıyor.",
+    "strengths": [],
+    "risks": [
+      "Adayın yazılı teknik yanıtları değerlendirilebilir kanıt içermiyor.",
+      "Teknik yaklaşım yazılı yanıtlardan doğrulanamadı.",
+      "Görüşmede adaydan senaryoyu kendi cümleleriyle yeniden açıklaması istenmeli."
+    ],
+    "interviewQuestions": [
+      "Bu senaryoda yaşanan problemi kendi cümlelerinle açıklar mısın?",
+      "Ticket state tutarsızlığı ve panel doğrulama akışı için ilk hangi temel teknik kanıtı kontrol ederdin?",
+      "Sistemde görünen sonuç ile kaynak veri farklı çıkarsa neyi kontrol ederdin?",
+      "Daha önce yaptığın benzer bir teknik çalışmadan somut bir örnek gösterebilir misin?",
+      "Bu başvuruda teknik cevabın kısa kaldı; görüşmede çözüm yaklaşımını adım adım anlatabilir misin?"
+    ],
+    "nedaCandidateCommentShort": "Adayın yazılı teknik yanıtları değerlendirilebilir kanıt içermiyor; aday senaryoyu anlamış veya çözüm yaklaşımı kurmuş gibi yorumlanmamalıdır.",
+    "nedaCandidateCommentDetailed": "Adayın yazılı teknik yanıtları değerlendirilebilir kanıt içermiyor.\n\nBu başvuru mevcut haliyle teknik yeterlilik değerlendirmesi için uygun kanıt sağlamıyor.\n\nGörüşme yapılacaksa önce adaydan senaryoyu kendi cümleleriyle açıklaması ve temel doğrulama adımlarını anlatması istenmelidir.\n\nTemel doğrulama: Adayın yazılı teknik yanıtları değerlendirilebilir kanıt içermiyor; görüşmede temel senaryo anlama ve ilk doğrulama adımları sorulmalı. Değerlendirme güveni düşük seviyede tutuldu.",
+    "skillAreaScores": {
+      "ui_component": {
+        "score": 0,
+        "confidence": "LOW",
+        "evidenceNote": "Ölçülmedi: Bu backend/dinamik senaryo UI/component becerisini doğrudan ölçmez."
+      },
+      "state_interaction": {
+        "score": 1,
+        "confidence": "MEDIUM",
+        "evidenceNote": "State ve etkileşim sinyali senaryo bağlamına göre yorumlandı."
+      },
+      "api_data_flow": {
+        "score": 4,
+        "confidence": "LOW",
+        "evidenceNote": "API/request-response ve veri akışı cevaptaki ana teknik kanıt olarak değerlendirildi."
+      },
+      "error_debugging": {
+        "score": 10,
+        "confidence": "LOW",
+        "evidenceNote": "Debugging yaklaşımı ve kanıt toplama sırası teknik senaryo cevabından üretildi."
+      },
+      "typescript_safety": {
+        "score": 0,
+        "confidence": "LOW",
+        "evidenceNote": "TypeScript/kod güvenliği yalnızca cevaplarda veri tipi, model, validasyon veya API kontratı kanıtı varsa yükseltilir."
+      },
+      "code_quality": {
+        "score": 36,
+        "confidence": "LOW",
+        "evidenceNote": "Kod kalitesi, sürdürülebilir çözüm ve karar açıklama dili üzerinden yorumlandı."
+      },
+      "testing": {
+        "score": 0,
+        "confidence": "LOW",
+        "evidenceNote": "Test ve kalite farkındalığı reproduce, doğrulama, log/request kontrolü ve risk dili üzerinden değerlendirildi."
+      },
+      "communication": {
+        "score": 63,
+        "confidence": "MEDIUM",
+        "evidenceNote": "Teknik iletişim; problem, kanıt, karar ve trade-off açıklama netliğiyle puanlandı."
+      }
+    }
+  }
+}

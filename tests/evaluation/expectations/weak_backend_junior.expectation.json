@@ -1,0 +1,14 @@
+{
+  "id": "weak_backend_junior",
+  "technicalScenario": { "min": 35, "max": 58 },
+  "overallFit": { "min": 38, "max": 62 },
+  "allowedSegments": ["D", "C"],
+  "forbiddenSegments": ["B", "A"],
+  "evidenceConfidence": ["LOW", "MEDIUM"],
+  "forbiddenPhrases": [
+    { "pattern": "component state|CSS|styling|button visual|modal UI|COUNT\\(DISTINCT|metric dictionary", "locations": ["evaluation.interviewQuestions", "evaluation.miniVerificationQuestions"] },
+    { "pattern": "idempotency key tasarlar|transaction önerir|unique constraint önerir|retry-safe endpoint", "locations": ["debug.expectedStrongSignalsMatched", "debug.detectedSignals"] }
+  ],
+  "githubContributionWeight": 0,
+  "candidateSkillMatchMaxAbsImpact": 2
+}

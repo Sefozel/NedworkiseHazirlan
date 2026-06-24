@@ -1,0 +1,17 @@
+{
+  "id": "strong_fullstack_junior",
+  "technicalScenario": { "min": 80, "max": 88 },
+  "overallFit": { "min": 72, "max": 82 },
+  "allowedSegments": ["B"],
+  "forbiddenSegments": ["A"],
+  "evidenceConfidence": ["LOW", "MEDIUM"],
+  "requiredPhraseAtLeast": {
+    "min": 4,
+    "patterns": ["UI state", "API response", "DB", "pending|loading", "error state", "duplicate submit", "transaction", "integration test|e2e"]
+  },
+  "forbiddenPhrases": [
+    { "pattern": "COUNT\\(DISTINCT|funnel step|metric dictionary|kariyer çıktısı", "locations": ["evaluation.interviewQuestions", "evaluation.miniVerificationQuestions"] }
+  ],
+  "githubContributionWeight": 0,
+  "candidateSkillMatchMaxAbsImpact": 2
+}

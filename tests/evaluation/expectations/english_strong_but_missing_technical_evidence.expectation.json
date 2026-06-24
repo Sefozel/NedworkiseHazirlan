@@ -1,0 +1,35 @@
+{
+  "id": "english_strong_but_missing_technical_evidence",
+  "technicalScenario": { "min": 0, "max": 10 },
+  "overallFit": { "min": 0, "max": 25 },
+  "allowedSegments": ["D"],
+  "evidenceConfidence": ["LOW"],
+  "answerQualityGateMissing": true,
+  "strongSignalsEmpty": true,
+  "expectedStrongSignalsMatchedEmpty": true,
+  "requiredPhrases": [
+    "yazılı teknik yanıtları değerlendirilebilir kanıt içermiyor|temel senaryo anlama",
+    "problemi kendi cümlelerinle|temel teknik kanıt"
+  ],
+  "requiredCaps": [
+    "motivation_insufficient_or_nonsense_evidence",
+    "github_or_project_evidence_not_provided",
+    "english_role_fit_bounded_overall_adjustment"
+  ],
+  "githubContributionWeight": 0,
+  "githubScore": { "min": 0, "max": 0 },
+  "githubContribution": 0,
+  "motivationScore": { "min": 0, "max": 0 },
+  "motivationContribution": 0,
+  "englishFitScore": { "min": 80, "max": 100 },
+  "englishFitEvidenceConfidence": ["HIGH"],
+  "englishFitContribution": { "min": 1, "max": 5 },
+  "miniVerificationRequired": true,
+  "candidateSkillMatchMaxAbsImpact": 2,
+  "forbiddenPhrases": [
+    {
+      "pattern": "teknik kanıt güçlü|Segment B|Segment C",
+      "locations": ["evaluation.summary", "evaluation.interviewQuestions", "evaluation.miniVerificationQuestions"]
+    }
+  ]
+}

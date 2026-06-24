@@ -1,0 +1,4 @@
+conceptUri,preferredLabel,altLabels,description,skillType
+esco:skill:rest-api,REST API,RESTful API|HTTP API,Design and validate REST APIs.,skill
+esco:skill:java,Java,Java programming,Develop software in Java.,skill
+esco:knowledge:jpa,JPA,Java Persistence API,Knowledge of Java persistence.,knowledge

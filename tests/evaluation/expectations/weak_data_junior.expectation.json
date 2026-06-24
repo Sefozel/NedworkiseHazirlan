@@ -1,0 +1,15 @@
+{
+  "id": "weak_data_junior",
+  "technicalScenario": { "min": 45, "max": 58 },
+  "overallFit": { "min": 45, "max": 60 },
+  "allowedSegments": ["D", "C"],
+  "forbiddenSegments": ["B", "A"],
+  "forbiddenPhrases": [
+    {
+      "pattern": "metric dictionary|report API",
+      "locations": ["evaluation.interviewQuestions", "evaluation.miniVerificationQuestions"]
+    }
+  ],
+  "githubContributionWeight": 0,
+  "candidateSkillMatchMaxAbsImpact": 2
+}

@@ -1,0 +1,11 @@
+id,title,passed,selectedRole,roleFamily,processingMs
+ai-code-evaluation,"AI Training / Code Evaluation",true,"AI Code Evaluation Engineer","Other",109
+data-analyst-sql,"Data Analyst + SQL",true,"Data Analyst","Data/Analytics",237
+devops-sre,"DevOps / SRE",true,"DevOps / SRE Engineer","DevOps/Platform",44
+frontend-node-supporting,"Frontend role + Node.js supporting",true,"Frontend Developer","Frontend",136
+fullstack-frontend-heavy,"Full-stack title frontend-heavy content",true,"Frontend Developer","Frontend",40
+infonal-java-backend,"Infonal Java Backend Developer",true,"Java Backend Developer","Backend",234
+product-manager-ai,"Product Manager + AI product",true,"Product Manager","Other",223
+qa-test-automation,"QA Test Automation",true,"QA / Test Automation Engineer","QA/Test Automation",127
+real-dba,"Real DBA",true,"Database Administrator","DevOps/Platform",129
+technical-support-implementation,"Technical Support / Implementation",true,"Technical Support / Implementation Specialist","Other",37

@@ -1,0 +1,12 @@
+{
+  "id": "fullstack-frontend-heavy",
+  "title": "Full-stack title frontend-heavy content",
+  "language": "en",
+  "jobText": "Title: Full Stack Developer. Responsibilities are 90 percent React component development, UI state, browser rendering, form validation, loading and error states, and API response rendering. Required: React, TypeScript, component architecture, frontend debugging. Preferred: Node.js and basic API familiarity.",
+  "expected": {
+    "roleFamily": "Frontend",
+    "acceptableRoleCandidates": ["Frontend Developer"],
+    "coreSkills": ["React", "UI state"],
+    "mustNotMatchRoles": ["Java Backend Developer"]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "frontend-node-supporting",
+  "title": "Frontend role + Node.js supporting",
+  "language": "en",
+  "jobText": "Title: Frontend Developer. Responsibilities include building React components, managing UI state, handling loading and error states, and debugging browser behavior. Required qualifications: React, TypeScript, component architecture, API response handling. Preferred: Node.js familiarity for local tooling and BFF awareness, not backend ownership.",
+  "expected": {
+    "roleFamily": "Frontend",
+    "coreSkills": ["React", "UI state"],
+    "supportingSkills": ["Node.js"],
+    "mustNotMatchRoles": ["Java Backend Developer"]
+  }
+}

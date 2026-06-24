@@ -1,0 +1,15 @@
+{
+  "id": "synthetic-ai-code-evaluation-general",
+  "title": "AI code evaluation general",
+  "language": "en",
+  "jobText": "Title: Software Engineer - AI Code Evaluation\n\nResponsibilities:\nEvaluate AI-generated code, review correctness and readability, debug edge cases, reason about tests, compare implementations across languages, and write technical feedback explaining accept or reject decisions.\n\nRequired:\nCode review, debugging, edge-case analysis, test reasoning, and clear technical feedback.",
+  "expected": {
+    "roleFamilies": ["Other"],
+    "roleLabels": ["AI Code Evaluation"],
+    "acceptableSeniorityBands": ["unknown", "junior_plus", "mid"],
+    "mustIncludeCoreSkills": ["Code review", "Debugging", "Technical feedback"],
+    "mustIncludeFocus": ["code review"],
+    "mustAvoidPrimaryRoles": ["Database Administrator", "DevOps / SRE"],
+    "mustAvoidFocus": ["DBA operations", "SaaS dashboard", "backend report API"]
+  }
+}

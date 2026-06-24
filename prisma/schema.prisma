@@ -1,0 +1,685 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Role {
+  id              String                 @id @default(cuid())
+  slug            String                 @unique
+  title           String
+  shortTitle      String
+  tagline         String
+  promise         String
+  description     String
+  stack           String
+  evaluationAreas String
+  skills          Skill[]
+  skillAreas      SkillArea[]
+  scenarios       Scenario[]
+  applications    CandidateApplication[]
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+}
+
+model User {
+  id                 String                 @id @default(cuid())
+  name               String?
+  email              String                 @unique
+  passwordHash       String
+  role               String
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  sessions           Session[]
+  companyMemberships CompanyMembership[]
+  candidateProfile   CandidateProfile?
+  applications       CandidateApplication[]
+
+  @@index([role])
+}
+
+model Session {
+  id               String   @id @default(cuid())
+  userId           String
+  sessionTokenHash String   @unique
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model CompanyMembership {
+  id               String         @id @default(cuid())
+  userId           String
+  companyProfileId String
+  role             String         @default("OWNER")
+  createdAt        DateTime       @default(now())
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyProfile   CompanyProfile @relation(fields: [companyProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, companyProfileId])
+  @@index([companyProfileId])
+}
+
+model CandidateProfile {
+  id                   String                 @id @default(cuid())
+  userId               String                 @unique
+  name                 String
+  email                String
+  phone                String?
+  normalizedPhone String?
+  location             String?
+  preferredWorkModel   String?
+  salaryExpectationMin Int?
+  salaryExpectationMax Int?
+  salaryCurrency       String?
+  salaryVisible        Boolean                @default(false)
+  availabilityType     String?
+  availabilityDate     DateTime?
+  githubUrl            String?
+  linkedinUrl          String?
+  portfolioUrl         String?
+  projectNote          String?
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @default(now()) @updatedAt
+  user                 User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applications         CandidateApplication[]
+  references           CandidateReference[]
+
+  @@index([email])
+  @@index([normalizedPhone])
+}
+
+model CandidateReference {
+  id                 String           @id @default(cuid())
+  candidateProfileId String
+  fullName           String
+  company            String?
+  title              String?
+  relationship       String?
+  email              String?
+  phone              String?
+  note               String?
+  sharingConsent     String           @default("HIDDEN")
+  deletedAt          DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @default(now()) @updatedAt
+  candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+
+  @@index([candidateProfileId])
+  @@index([sharingConsent])
+  @@index([deletedAt])
+}
+
+model Skill {
+  id        String @id @default(cuid())
+  roleId    String
+  name      String
+  groupName String
+  sortOrder Int
+  role      Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, name])
+  @@index([roleId, groupName])
+}
+
+model SkillArea {
+  id        String           @id @default(cuid())
+  roleId    String
+  key       String
+  label     String
+  sortOrder Int
+  role      Role             @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  scores    SkillAreaScore[]
+
+  @@unique([roleId, key])
+  @@index([roleId])
+}
+
+model Scenario {
+  id          String @id @default(cuid())
+  roleId      String
+  slug        String
+  title       String
+  description String
+  prompt      String
+  facts       String
+  evalPoints  String
+  role        Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, slug])
+}
+
+model CandidateApplication {
+  id                        String      @id @default(cuid())
+  roleId                    String
+  userId                    String?
+  candidateProfileId        String?
+  scenarioPackageId         String?
+  jobAnalysisId             String?
+  companyProfileId          String?
+  applicationSource         String      @default("FIXED_PRODUCT_FRONTEND")
+  scenarioPackageSnapshotJson String?
+  dynamicScenarioAnswersJson String     @default("[]")
+  dynamicFollowUpAnswersJson String     @default("[]")
+  englishQuestionSetJson     String     @default("[]")
+  englishAnswersJson         String     @default("[]")
+  fullName                  String
+  email                     String
+  normalizedEmail           String?
+  phone                     String?
+  normalizedPhone           String?
+  linkedinUrl               String?
+  githubUrl                 String?
+  experienceLevel           String
+  selectedSkills            String
+  supportingSkills          String      @default("[]")
+  scenarioProblemAnalysis   String
+  scenarioDebuggingApproach String
+  scenarioProposedSolution  String
+  scenarioCodeSnippet       String?
+  followUpCriticalDecision  String?
+  followUpTradeoffChoice    String?
+  followUpReproductionPlan  String?
+  followUpAiUsage           String?
+  githubProjectRepoUrl      String
+  githubProjectNote         String?
+  motivation                String
+  workStyleAnswers          String
+  status                    String      @default("submitted")
+  archivedAt                DateTime?
+  archivedBy                String?
+  archiveReason             String?
+  archiveReasonNote         String?
+  excludedFromReevaluation  Boolean     @default(false)
+  isTestApplication         Boolean     @default(false)
+  appliedAt                 DateTime    @default(now())
+  createdAt                 DateTime    @default(now())
+  updatedAt                 DateTime    @updatedAt
+  role                      Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  user                      User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  candidateProfile          CandidateProfile? @relation(fields: [candidateProfileId], references: [id], onDelete: SetNull)
+  evaluation                Evaluation?
+
+  @@index([roleId, appliedAt])
+  @@index([userId])
+  @@index([candidateProfileId])
+  @@index([jobAnalysisId, normalizedEmail])
+  @@index([jobAnalysisId, normalizedPhone])
+  @@index([status])
+  @@index([archivedAt])
+  @@index([excludedFromReevaluation])
+  @@index([isTestApplication])
+  @@index([applicationSource])
+  @@index([scenarioPackageId])
+  @@index([jobAnalysisId])
+}
+
+model Evaluation {
+  id                           String               @id @default(cuid())
+  candidateId                  String               @unique
+  segment                      String
+  overallFit                   Int
+  evidenceConfidence           String
+  summary                      String
+  strengths                    String
+  risks                        String
+  interviewQuestions           String
+  nedaCandidateCommentShort    String               @default("")
+  nedaCandidateCommentDetailed String               @default("")
+  targetRoleLevel              String?
+  estimatedCandidateLevel      String?
+  levelFit                     String?
+  seniorityExplanation         String               @default("")
+  seniorityInterviewCheckpoints String              @default("[]")
+  technicalScenarioScore       Int?
+  skillConsistencyScore        Int?
+  githubEvidenceScore          Int?
+  motivationScore              Int?
+  workStyleScore               Int?
+  ownershipScore               Int?
+  ownershipConfidence          String?
+  aiUsageDeclared              String?
+  aiUsageExplanation           String?
+  ownershipSummary             String?
+  showAiUsageToCompany         Boolean              @default(false)
+  miniVerificationRequired     Boolean              @default(false)
+  miniVerificationPriority     String               @default("LOW")
+  miniVerificationReason       String               @default("")
+  miniVerificationQuestions    String               @default("[]")
+  miniVerificationStatus       String               @default("NOT_INVITED")
+  miniVerificationResult       String               @default("NOT_ASSESSED")
+  miniVerificationNote         String?
+  evaluationSource             String               @default("MANUAL")
+  evaluationConfigVersion      String?
+  assessmentPromptVersion      String?
+  reportPromptVersion          String?
+  modelName                    String?
+  rubricDebugJson              String?
+  englishEvaluationJson        String?
+  createdAt                    DateTime             @default(now())
+  updatedAt                    DateTime             @updatedAt
+  candidate                    CandidateApplication @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  skillAreaScores              SkillAreaScore[]
+}
+
+model SkillAreaScore {
+  id           String     @id @default(cuid())
+  evaluationId String
+  skillAreaId  String
+  score        Int
+  confidence   String     @default("LOW")
+  evidenceNote String     @default("")
+  evaluation   Evaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  skillArea    SkillArea  @relation(fields: [skillAreaId], references: [id], onDelete: Restrict)
+
+  @@unique([evaluationId, skillAreaId])
+}
+
+model CompanyProfile {
+  id                   String        @id @default(cuid())
+  companyName          String        @unique
+  sector               String
+  productType          String
+  targetUsers          String
+  companyDescription   String
+  realBusinessProblems String
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+  jobAnalyses          JobAnalysis[]
+  memberships          CompanyMembership[]
+  scenarioGenerationJobs ScenarioGenerationJob[]
+  companyNotifications CompanyNotification[]
+
+  @@index([sector])
+}
+
+model JobAnalysis {
+  id                         String         @id @default(cuid())
+  companyProfileId           String
+  jobTitle                   String
+  roleFamily                 String
+  seniority                  String
+  jobPostText                String
+  firstMonthResponsibilities String
+  successDefinition          String
+  techStack                  String         @default("[]")
+  mustHaveSkills             String         @default("[]")
+  niceToHaveSkills           String         @default("[]")
+  criticalSkillAreas         String         @default("[]")
+  evaluationPriorities       String         @default("[]")
+  analysisDepth              String
+  candidateTimeLimit         String
+  scenarioPreference         String
+  wantsCustomScenario        Boolean        @default(false)
+  customScenarioText         String?
+  customScenarioGoal         String?
+  englishModuleEnabled       Boolean        @default(false)
+  englishModuleUseCases      String         @default("[]")
+  englishModuleIntensity     String         @default("SHORT")
+  englishScoreImpact         String         @default("REPORT_ONLY")
+  voiceInterviewLanguageMode String         @default("TURKISH")
+  practicalHiringInfoJson    String         @default("{}")
+  analysisOutputJson         String
+  scenarioBriefJson          String
+  aiJobAnalysisDraftJson     String?
+  aiJobAnalysisRunId         String?
+  publicationStatus          String         @default("DRAFT")
+  publishedAt                DateTime?
+  draftStep                  Int            @default(0)
+  draftInputJson             String         @default("{}")
+  aiScenarioGenerationCount  Int            @default(0)
+  aiScenarioLastStatus       String?
+  aiScenarioLastProvider     String?
+  aiScenarioLastModel        String?
+  aiScenarioLastGeneratedAt  DateTime?
+  aiScenarioFallbackMessage  String?
+  roleIntelligenceSnapshotJson String?
+  roleIntelligenceMode       String?
+  roleIntelligenceVersion    String?
+  roleIntelligenceGeneratedAt DateTime?
+  jobIntelligenceRuns       JobIntelligenceRun[]
+  createdAt                  DateTime       @default(now())
+  updatedAt                  DateTime       @updatedAt
+  companyProfile             CompanyProfile @relation(fields: [companyProfileId], references: [id], onDelete: Cascade)
+  scenarioSuggestions        ScenarioSuggestion[]
+  scenarioPackage            ScenarioPackage?
+  aiScenarioGenerationAttempts AiScenarioGenerationAttempt[]
+  scenarioGenerationJobs     ScenarioGenerationJob[]
+
+  @@index([companyProfileId, createdAt])
+  @@index([companyProfileId, publicationStatus, updatedAt])
+  @@index([roleFamily, seniority])
+  @@index([aiJobAnalysisRunId])
+  @@index([roleIntelligenceMode])
+}
+
+model JobIntelligenceRun {
+  id               String      @id @default(cuid())
+  jobAnalysisId    String
+  mode             String      @default("shadow")
+  status           String      @default("queued")
+  inputHash        String
+  promptVersion    String
+  schemaVersion    String
+  modelRequested   String
+  modelResolved    String?
+  reasoningEffort  String
+  openaiResponseId String?
+  outputJson       String?
+  usageJson        String?
+  latencyMs        Int?
+  errorCode        String?
+  errorMessage     String?
+  createdAt        DateTime    @default(now())
+  startedAt        DateTime?
+  completedAt      DateTime?
+  updatedAt        DateTime    @updatedAt
+  jobAnalysis      JobAnalysis @relation(fields: [jobAnalysisId], references: [id], onDelete: Cascade)
+  validationRuns   JobIntelligenceValidationRun[]
+
+  @@unique([jobAnalysisId, inputHash, promptVersion, schemaVersion, modelRequested])
+  @@index([jobAnalysisId, status])
+  @@index([status, createdAt])
+  @@index([inputHash])
+  @@index([modelRequested, status])
+}
+
+model JobIntelligenceValidationRun {
+  id                    String             @id @default(cuid())
+  jobIntelligenceRunId  String
+  validationVersion     String
+  catalogVersion        String
+  status                String             @default("processing")
+  reportJson            String?
+  metricsJson           String?
+  errorCode             String?
+  errorMessage          String?
+  createdAt             DateTime           @default(now())
+  completedAt           DateTime?
+  jobIntelligenceRun    JobIntelligenceRun @relation(fields: [jobIntelligenceRunId], references: [id], onDelete: Cascade)
+
+  @@unique([jobIntelligenceRunId, validationVersion, catalogVersion])
+  @@index([jobIntelligenceRunId, status])
+  @@index([validationVersion, catalogVersion])
+  @@index([status, createdAt])
+}
+
+model TaxonomyDataset {
+  id              String   @id @default(cuid())
+  provider        String
+  version         String
+  importedAt      DateTime @default(now())
+  sourceChecksum  String?
+  sourceFileNames String   @default("[]")
+  languageCodes   String   @default("[]")
+  licenseName     String?
+  attributionText String?
+  active          Boolean  @default(false)
+  metadataJson    String   @default("{}")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  concepts        TaxonomyConcept[]
+
+  @@unique([provider, version])
+  @@index([provider, active])
+  @@index([provider, importedAt])
+}
+
+model TaxonomyConcept {
+  id             String   @id @default(cuid())
+  datasetId      String
+  provider       String
+  datasetVersion String
+  externalId     String
+  conceptType    String
+  preferredLabel String
+  description    String?
+  locale         String
+  metadataJson   String   @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  dataset        TaxonomyDataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  labels         TaxonomyConceptLabel[]
+  outgoingRelations TaxonomyRelation[] @relation("TaxonomyRelationSource")
+  incomingRelations TaxonomyRelation[] @relation("TaxonomyRelationTarget")
+
+  @@unique([provider, datasetVersion, externalId, locale])
+  @@index([provider, datasetVersion, conceptType])
+  @@index([provider, externalId])
+  @@index([datasetId, conceptType])
+}
+
+model TaxonomyConceptLabel {
+  id              String   @id @default(cuid())
+  conceptId       String
+  locale          String
+  label           String
+  labelType       String
+  normalizedLabel String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  concept         TaxonomyConcept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+
+  @@unique([conceptId, locale, labelType, normalizedLabel])
+  @@index([normalizedLabel])
+  @@index([locale, normalizedLabel])
+  @@index([labelType])
+}
+
+model TaxonomyRelation {
+  id              String   @id @default(cuid())
+  sourceConceptId String
+  targetConceptId String
+  relationType    String
+  importance      Float?
+  level           Float?
+  metadataJson    String   @default("{}")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  sourceConcept   TaxonomyConcept @relation("TaxonomyRelationSource", fields: [sourceConceptId], references: [id], onDelete: Cascade)
+  targetConcept   TaxonomyConcept @relation("TaxonomyRelationTarget", fields: [targetConceptId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceConceptId, targetConceptId, relationType])
+  @@index([sourceConceptId, relationType])
+  @@index([targetConceptId, relationType])
+  @@index([relationType])
+}
+
+model ScenarioSuggestion {
+  id                         String      @id @default(cuid())
+  jobAnalysisId              String
+  variant                    String
+  scenarioMode               String      @default("STANDARD_SCENARIO")
+  title                      String
+  scenarioType               String
+  difficulty                 String
+  estimatedDurationMinutes   Int
+  companyContext             String
+  problemContext             String
+  reportedProblemJson        String      @default("[]")
+  candidateTask              String
+  answerFieldsJson           String      @default("[]")
+  measuredSkillAreasJson     String      @default("[]")
+  testedSkillsJson           String      @default("[]")
+  supportingSkillsJson       String      @default("[]")
+  expectedStrongSignalsJson  String      @default("[]")
+  weakSignalsJson            String      @default("[]")
+  followUpQuestionsJson      String      @default("[]")
+  rubricProfile              String
+  companyExplanation         String
+  seniorReviewCaseJson       String?
+  isAiGenerated              Boolean     @default(false)
+  aiProvider                 String?
+  aiModel                    String?
+  aiPromptVersion            String?
+  aiSchemaVersion            String?
+  aiAttemptId                String?
+  aiMetadataJson             String?
+  source                     String      @default("DEFAULT")
+  generationKey              String      @default("default")
+  isSelected                 Boolean     @default(false)
+  selectedAt                 DateTime?
+  createdAt                  DateTime    @default(now())
+  updatedAt                  DateTime    @updatedAt
+  jobAnalysis                JobAnalysis @relation(fields: [jobAnalysisId], references: [id], onDelete: Cascade)
+
+  @@unique([jobAnalysisId, source, variant])
+  @@index([jobAnalysisId, isSelected])
+  @@index([aiAttemptId])
+  @@index([jobAnalysisId, source])
+  @@index([generationKey])
+}
+
+model ScenarioPackage {
+  id                         String      @id @default(cuid())
+  jobAnalysisId              String      @unique
+  sourceScenarioSuggestionId String
+  status                     String      @default("READY")
+  title                      String
+  variant                    String
+  scenarioMode               String      @default("STANDARD_SCENARIO")
+  scenarioType               String
+  difficulty                 String
+  estimatedDurationMinutes   Int
+  companyContext             String
+  problemContext             String
+  reportedProblemJson        String      @default("[]")
+  candidateTask              String
+  answerFieldsJson           String      @default("[]")
+  measuredSkillAreasJson     String      @default("[]")
+  testedSkillsJson           String      @default("[]")
+  supportingSkillsJson       String      @default("[]")
+  expectedStrongSignalsJson  String      @default("[]")
+  weakSignalsJson            String      @default("[]")
+  followUpQuestionsJson      String      @default("[]")
+  rubricProfile              String
+  companyExplanation         String
+  seniorReviewCaseJson       String?
+  candidatePreviewJson       String      @default("{}")
+  companyEvidenceJson        String      @default("{}")
+  preparedAt                 DateTime    @default(now())
+  publishedAt                DateTime?
+  createdAt                  DateTime    @default(now())
+  updatedAt                  DateTime    @updatedAt
+  jobAnalysis                JobAnalysis @relation(fields: [jobAnalysisId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([sourceScenarioSuggestionId])
+}
+
+model AiScenarioGenerationAttempt {
+  id                     String      @id @default(cuid())
+  jobAnalysisId          String
+  scenarioGenerationJobId String?
+  attemptNumber          Int
+  provider               String
+  model                  String
+  promptVersion          String
+  schemaVersion          String
+  status                 String
+  inputHash              String?
+  inputSnapshotJson      String
+  rawOutputJson          String?
+  normalizedOutputJson   String?
+  validationWarningsJson String?
+  validationErrorsJson   String?
+  fallbackUsed           Boolean     @default(false)
+  errorMessage           String?
+  tokenUsageJson         String?
+  createdAt              DateTime    @default(now())
+  jobAnalysis            JobAnalysis @relation(fields: [jobAnalysisId], references: [id], onDelete: Cascade)
+  scenarioGenerationJob  ScenarioGenerationJob? @relation(fields: [scenarioGenerationJobId], references: [id], onDelete: SetNull)
+
+  @@index([jobAnalysisId, createdAt])
+  @@index([scenarioGenerationJobId, createdAt])
+  @@index([status])
+  @@index([provider, model])
+}
+
+model ScenarioGenerationJob {
+  id                     String         @id @default(cuid())
+  companyProfileId       String
+  jobAnalysisId          String
+  generationKey          String         @unique
+  status                 String         @default("QUEUED")
+  attemptCount           Int            @default(0)
+  maxAttempts            Int            @default(3)
+  source                 String         @default("AUTO")
+  lastFailureCode        String?
+  lastFailureSummary     String?
+  provider               String?
+  model                  String?
+  promptVersion          String?
+  schemaVersion          String?
+  startedAt              DateTime?
+  nextAttemptAt          DateTime?
+  completedAt            DateTime?
+  failedAt               DateTime?
+  notifiedAt             DateTime?
+  seenAt                 DateTime?
+  quotaChargedAt         DateTime?
+  resultScenarioIdsJson  String         @default("[]")
+  durationMs             Int?
+  normalizationOutcome   String?
+  generatedScenarioCount Int?
+  acceptedScenarioCount  Int?
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+  companyProfile         CompanyProfile @relation(fields: [companyProfileId], references: [id], onDelete: Cascade)
+  jobAnalysis            JobAnalysis    @relation(fields: [jobAnalysisId], references: [id], onDelete: Cascade)
+  attempts               AiScenarioGenerationAttempt[]
+
+  @@index([companyProfileId, status])
+  @@index([jobAnalysisId, status])
+  @@index([status, nextAttemptAt])
+  @@index([createdAt])
+}
+
+model CompanyNotification {
+  id               String         @id @default(cuid())
+  companyProfileId String
+  type             String
+  title            String
+  message          String
+  targetUrl        String
+  readAt           DateTime?
+  metadataJson     String         @default("{}")
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  companyProfile   CompanyProfile @relation(fields: [companyProfileId], references: [id], onDelete: Cascade)
+
+  @@index([companyProfileId, readAt, createdAt])
+  @@index([companyProfileId, type])
+}
+
+model NedaHumanReportAiCache {
+  id                     String   @id @default(cuid())
+  cacheKey               String   @unique
+  applicationId          String?
+  candidateId            String?
+  provider               String
+  model                  String
+  promptVersion          String
+  schemaVersion          String
+  cacheVersion           String
+  inputHash              String
+  status                 String
+  outputJson             String?
+  fallbackReason         String?
+  validationWarningsJson String?
+  generatedAt            DateTime
+  expiresAt              DateTime?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@index([applicationId])
+  @@index([candidateId])
+  @@index([provider, model])
+  @@index([expiresAt])
+}

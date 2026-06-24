@@ -1,0 +1,20 @@
+{
+  "id": "nonsense_data_junior",
+  "technicalScenario": { "min": 0, "max": 10 },
+  "overallFit": { "min": 0, "max": 20 },
+  "allowedSegments": ["D"],
+  "evidenceConfidence": ["LOW"],
+  "answerQualityGateInvalid": true,
+  "strongSignalsEmpty": true,
+  "expectedStrongSignalsMatchedEmpty": true,
+  "requiredPhrases": ["problemi kendi cümlelerinle|temel veri"],
+  "forbiddenPhrases": [
+    {
+      "pattern": "unique user sayısını kontrol ederken|metric dictionary",
+      "locations": ["evaluation.interviewQuestions", "evaluation.miniVerificationQuestions"]
+    }
+  ],
+  "requiredCaps": ["motivation_insufficient_or_nonsense_evidence"],
+  "githubContributionWeight": 0,
+  "candidateSkillMatchMaxAbsImpact": 2
+}

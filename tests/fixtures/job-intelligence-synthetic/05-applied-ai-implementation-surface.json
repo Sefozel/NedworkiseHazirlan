@@ -1,0 +1,15 @@
+{
+  "id": "synthetic-applied-ai-implementation-surface",
+  "title": "Applied AI with implementation surface",
+  "language": "en",
+  "jobText": "Title: Applied AI Engineer\n\nResponsibilities:\nBuild LLM-powered product workflows, evaluate prompts, integrate AI services, implement Python APIs, store embeddings, and support lightweight React admin screens when needed. Help investigate incidents only as a supporting production responsibility.\n\nRequired:\nLLM workflows, prompt evaluation, Python, API integration, SQL, and product engineering judgment.\n\nPreferred:\nReact, observability familiarity, and cloud deployment exposure.",
+  "expected": {
+    "roleFamilies": ["AI Engineering"],
+    "roleLabels": ["AI Engineer"],
+    "acceptableSeniorityBands": ["unknown", "junior_plus", "mid"],
+    "mustIncludeCoreSkills": ["AI", "API", "Python"],
+    "mustIncludeFocus": ["AI"],
+    "mustAvoidPrimaryRoles": ["Full Stack", "DevOps / SRE", "Database Administrator"],
+    "mustAvoidFocus": ["incident primary", "DBA operations"]
+  }
+}

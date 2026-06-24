@@ -1,0 +1,15 @@
+{
+  "id": "synthetic-full-stack-title-frontend-heavy",
+  "title": "Full Stack title but frontend-heavy content",
+  "language": "en",
+  "jobText": "Title: Full Stack Developer\n\nResponsibilities:\nBuild React components, improve UI state management, implement responsive interfaces, and collaborate with design on frontend behavior. Backend work is limited to consuming existing APIs and small request-shape adjustments.\n\nRequired:\nReact, TypeScript, CSS, component architecture, UI state, accessibility, and browser debugging.",
+  "expected": {
+    "roleFamilies": ["Frontend"],
+    "roleLabels": ["Frontend"],
+    "acceptableSeniorityBands": ["unknown", "junior_plus", "mid"],
+    "mustIncludeCoreSkills": ["React", "TypeScript", "CSS"],
+    "mustIncludeFocus": ["frontend"],
+    "mustAvoidPrimaryRoles": ["Database Administrator", "DevOps / SRE"],
+    "mustAvoidFocus": ["DBA operations", "DevOps ownership"]
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "id": "fixture-strong-fullstack-junior",
+  "fullName": "Regression Strong Full-stack Junior",
+  "email": "strong_fullstack_junior@example.com",
+  "experienceLevel": "Junior",
+  "selectedSkills": ["UI state", "API response handling", "Backend validation", "DB persistence", "Integration testing"],
+  "supportingSkills": ["E2E testing"],
+  "candidateSkillProfile": {
+    "selectedCoreSkillOptionIds": ["fullstack_product_development", "api_design", "database_consistency", "integration_testing"],
+    "selectedSupportingSkillOptionIds": ["e2e_testing"]
+  },
+  "scenarioPackage": {
+    "id": "pkg-regression-fullstack-quiz-submit",
+    "scenarioMode": "STANDARD_SCENARIO",
+    "title": "Quiz submit sonrası UI success fakat backend kayıt eksikliği",
+    "scenarioType": "Junior full-stack UI/API persistence senaryosu",
+    "rubricProfile": "junior-fullstack-submit-consistency-v1",
+    "companyContext": "Bir online eğitim platformunda öğrenciler quiz cevaplarını web arayüzünden gönderir.",
+    "problemContext": "UI bazen submitted gösteriyor ancak backend kaydı oluşmadığı için dashboard'da quiz attempt eksik görünüyor.",
+    "reportedProblems": [
+      "Kullanıcı ekranda submitted mesajı görüyor",
+      "Bazı quiz attempt kayıtları DB'de yok",
+      "API hata verdiğinde UI success state'te kalabiliyor"
+    ],
+    "candidateTask": "UI state, API response, backend validation ve DB persistence zincirini nasıl kontrol edeceğini açıkla.",
+    "measuredSkillAreas": ["UI state", "API response handling", "DB persistence", "Error handling", "Integration testing"],
+    "testedSkills": ["UI state", "API response handling", "Backend validation", "DB persistence", "Integration testing"],
+    "supportingSkills": ["E2E testing", "Product communication", "Observability"],
+    "expectedStrongSignals": [
+      "Aday, UI state, API response ve DB persistence zincirini birlikte izler.",
+      "Aday, success mesajını confirmed save sonrası gösterir.",
+      "Aday, pending/loading/error state kararlarını netleştirir.",
+      "Aday, duplicate submit veya retry-safe davranışı düşünür.",
+      "Aday, integration veya e2e test önerir."
+    ],
+    "weakSignals": [
+      "Aday, sadece frontend ve backend genel kontrolü söyler.",
+      "Aday, DB persistence doğrulaması yapmaz.",
+      "Aday, success state için API/DB kanıtı aramaz.",
+      "Aday, integration/e2e test önermez."
+    ],
+    "followUpQuestions": [
+      "UI success state'i hangi backend kanıtından sonra göstermeli?",
+      "Bu akış için hangi integration test'i yazardın?"
+    ],
+    "jobAnalysis": {
+      "id": "job-regression-fullstack-junior",
+      "companyName": "QuizBridge",
+      "jobTitle": "Junior Full-stack Developer",
+      "roleFamily": "Full-stack",
+      "seniority": "Junior",
+      "sector": "EdTech",
+      "productType": "Quiz platform"
+    }
+  },
+  "dynamicScenarioAnswers": [
+    { "label": "Problem analizi", "value": "Bu akışı UI state -> API response -> backend validation -> DB persistence zinciri olarak izlerim. UI submitted mesajını API success ve DB kaydı doğrulanmadan göstermemeli; aksi halde kullanıcı tamamlandı sanır ama attempt kaybolur." },
+    { "label": "Debugging / inceleme yaklaşımı", "value": "Frontend submit sırasında pending/loading state, duplicate submit prevention ve API response body kontrol edilir. Backend'de validation sonucu, transaction/persistence path ve quiz_attempt DB record gerçekten oluşmuş mu incelenir." },
+    { "label": "Önerilen çözüm", "value": "UI success yalnızca confirmed save sonrası gösterilir; pending ve error state net ayrılır. Duplicate submit için buton kilitlenir, retry-safe/idempotency-lite davranış düşünülür. API, DB persistence ve UI feedback için integration/e2e test eklerim." }
+  ],
+  "dynamicFollowUpAnswers": [
+    { "question": "UI success state'i hangi backend kanıtından sonra göstermeli?", "answer": "API başarılı dönmeli ve DB'de quiz attempt record oluştuğu doğrulanmalı." }
+  ],
+  "technicalFollowUp": {
+    "criticalDecision": "UI success için backend save ve DB persistence kanıtı gerekir.",
+    "tradeoffChoice": "",
+    "reproductionPlan": "",
+    "aiUsage": "Hayır, AI kullanmadım."
+  },
+  "githubProject": { "repoUrl": "https://github.com/example/quiz-submit-flow", "note": "UI/API/DB submit flow ve integration test içeren örnek full-stack çalışma." },
+  "motivation": "Full-stack ürünlerde kullanıcıya görünen durumun backend gerçekliğiyle tutarlı olmasını sağlamak istiyorum.",
+  "workStyleAnswers": {
+    "ws-ambiguity": 4,
+    "ws-debug": 4,
+    "ws-review": 3,
+    "ws-learning": 3,
+    "ws-deadline": 3,
+    "ws-alignment": 4
+  }
+}

@@ -1,0 +1,2 @@
+O*NET-SOC Code	Element ID	Element Name	Scale ID	Data Value
+15-1252.00	2.B.3.k	Programming	IM	4.5

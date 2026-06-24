@@ -1,0 +1,23 @@
+{
+  "id": "medium_fullstack_junior",
+  "technicalScenario": { "min": 62, "max": 78 },
+  "overallFit": { "min": 58, "max": 74 },
+  "allowedSegments": ["C"],
+  "forbiddenSegments": ["A"],
+  "evidenceConfidence": ["LOW", "MEDIUM"],
+  "requiredPhraseAtLeast": {
+    "min": 3,
+    "patterns": [
+      "API response|API yanıt|API cevabı",
+      "DB record|DB kaydı|DB persistence|veritabanı kaydı|kayıt oluştu|backend kanıt",
+      "submit state|success state|success mesaj|başarılı göster|UI success",
+      "error handling|hata yönetimi|hata durumu|error state",
+      "integration test|e2e test|entegrasyon testi|integration"
+    ]
+  },
+  "forbiddenPhrases": [
+    { "pattern": "COUNT\\(DISTINCT|funnel step|metric dictionary|kariyer çıktısı", "locations": ["evaluation.interviewQuestions", "evaluation.miniVerificationQuestions"] }
+  ],
+  "githubContributionWeight": 0,
+  "candidateSkillMatchMaxAbsImpact": 2
+}

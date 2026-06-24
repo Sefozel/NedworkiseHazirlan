@@ -1,0 +1,2695 @@
+"use client";
+
+import * as React from "react";
+import {
+  Check,
+  CheckCircle2,
+  Clock3,
+  Code2,
+  Eye,
+  Info,
+  Loader2,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  MAX_CORE_SKILL_SELECTIONS,
+  MAX_SUPPORTING_SKILL_SELECTIONS,
+  type PublicCandidateSkillOption,
+} from "@/data/mock/candidate-skill-options";
+import { WORK_STYLE_QUESTIONS } from "@/data/mock/work-style";
+import type { CandidateApplyInitialProfile } from "@/lib/candidate-apply-session";
+import {
+  buildEnglishRoleFitQuestions,
+  normalizeEnglishRoleFitConfig,
+  type EnglishRoleFitAnswer,
+  type EnglishRoleFitQuestion,
+} from "@/lib/english-role-fit";
+import type { ReadyScenarioPackage } from "@/lib/scenario-packages-db";
+import { cn } from "@/lib/utils";
+
+type PackageWithJob = ReadyScenarioPackage & {
+  jobAnalysis: {
+    id: string;
+    jobTitle: string;
+    roleFamily: string;
+    seniority: string;
+    companyProfileId: string;
+    companyName: string;
+    sector: string;
+    productType: string;
+    englishModuleEnabled?: boolean;
+    englishModuleUseCases?: string[];
+    englishModuleIntensity?: "SHORT" | "STANDARD" | "STRONG";
+    englishScoreImpact?: "REPORT_ONLY" | "OVERALL_5" | "OVERALL_10";
+    voiceInterviewLanguageMode?:
+      | "TURKISH"
+      | "TURKISH_PLUS_ONE_ENGLISH"
+      | "FULL_ENGLISH";
+  };
+  candidateCoreSkillOptionsJson: PublicCandidateSkillOption[];
+  candidateSupportingSkillOptionsJson: PublicCandidateSkillOption[];
+};
+
+type FormState = {
+  profile: {
+    fullName: string;
+    email: string;
+    phone: string;
+    linkedinUrl: string;
+    githubUrl: string;
+    experienceLevel: "" | "Junior" | "Mid" | "Senior";
+  };
+  selectedCoreSkillOptionIds: string[];
+  selectedSupportingSkillOptionIds: string[];
+  scenarioAnswers: Record<string, string>;
+  englishAnswers: Record<string, string>;
+  followUpAnswers: Record<string, string>;
+  aiUsage: string;
+  githubProject: {
+    repositoryUrl: string;
+    projectNote: string;
+  };
+  motivation: string;
+  workStyleAnswers: Record<string, number>;
+};
+
+const FALLBACK_ANSWER_FIELDS = [
+  "Problem analizi",
+  "Debugging / inceleme yaklaşımı",
+  "Önerilen çözüm",
+  "Opsiyonel kod / pseudo-code",
+];
+
+const FALLBACK_FOLLOW_UPS = [
+  "Bu çözümde en kritik teknik kararın neydi?",
+  "Bu problemi gerçek projede nasıl test ederdin?",
+  "Bu çözüm production ortamında hangi durumda zayıf kalabilir?",
+];
+
+const SENIOR_FALLBACK_ANSWER_FIELDS = [
+  "Çözümde doğru bulduğun noktalar",
+  "Eksik veya riskli gördüğün noktalar",
+  "Production’a almadan önce ne isterdin?",
+  "Junior/Mid geliştiriciye nasıl feedback verirdin?",
+  "Kalıcı çözüm veya ekip standardı önerin nedir?",
+];
+
+const SENIOR_FALLBACK_FOLLOW_UPS = [
+  "Bu feedback’i canlı code review’da nasıl ifade ederdin?",
+  "Junior/Mid geliştiricinin öğrenmesi için hangi örneği veya kanıtı kullanırdın?",
+  "Deadline baskısı varsa hızlı fix ile kalıcı çözüm arasında nasıl karar verirdin?",
+  "Bu problemi tekrar yaşamamak için ekip standardı olarak ne değiştirirdin?",
+];
+
+const SENIOR_LEADERSHIP_STYLE_QUESTIONS = [
+  {
+    id: "senior-production-risk",
+    question: "Kritik bir çözüm production riski taşıyorsa nasıl müdahale edersin?",
+    leftLabel: "Küçük bir kanıt/deneme ile riski hızlıca görünür hale getiririm.",
+    rightLabel: "Önce risk kriterlerini ve rollback beklentisini ekipçe netleştiririm.",
+  },
+  {
+    id: "senior-deadline-tradeoff",
+    question: "Deadline baskısında hızlı fix ile kalıcı çözümü nasıl dengelersin?",
+    leftLabel: "Dar kapsamlı çalışan çözümü teslim eder, borcu açık planla takip ederim.",
+    rightLabel: "Kapsamı pazarlık ederek daha temiz çözümü korumaya çalışırım.",
+  },
+  {
+    id: "senior-code-review-priority",
+    question: "Code review’da asıl önceliğin nedir?",
+    leftLabel: "Çözümün çalışması, kullanıcı etkisi ve regresyon riskini netleştirmek.",
+    rightLabel: "Okunabilirlik, sürdürülebilirlik ve ekip standardını güçlendirmek.",
+  },
+  {
+    id: "senior-architecture-ambiguity",
+    question: "Mimari belirsizlikte nasıl karar verirsin?",
+    leftLabel: "Küçük PoC ile seçenekleri somutlaştırıp karar veririm.",
+    rightLabel: "Önce ortak kriterleri, trade-off’ları ve rollback planını netleştiririm.",
+  },
+  {
+    id: "senior-repeated-bug",
+    question: "Tekrarlayan bir hata sonrası nasıl ilerlersin?",
+    leftLabel: "Dar kapsamlı düzeltmeyi hızlı çıkarır, öğrenme maddesini takip ederim.",
+    rightLabel: "Guardrail, izleme ve ekip standardını aynı karara bağlarım.",
+  },
+  {
+    id: "senior-junior-incomplete-solution",
+    question: "Bir junior/mid geliştirici eksik çözüm getirdiğinde nasıl yaklaşırsın?",
+    leftLabel: "Küçük kanıtlarla eksikleri gösterip çözümü birlikte somutlaştırırım.",
+    rightLabel: "Önce ortak kriterleri netleştirip feedback’i ekip standardına bağlarım.",
+  },
+] as const;
+
+const initialState: FormState = {
+  profile: {
+    fullName: "",
+    email: "",
+    phone: "",
+    linkedinUrl: "",
+    githubUrl: "",
+    experienceLevel: "",
+  },
+  selectedCoreSkillOptionIds: [],
+  selectedSupportingSkillOptionIds: [],
+  scenarioAnswers: {},
+  englishAnswers: {},
+  followUpAnswers: {},
+  aiUsage: "",
+  githubProject: {
+    repositoryUrl: "",
+    projectNote: "",
+  },
+  motivation: "",
+  workStyleAnswers: {},
+};
+
+export function DynamicScenarioApplication({
+  scenarioPackage,
+  initialProfile,
+}: {
+  scenarioPackage: PackageWithJob;
+  initialProfile?: CandidateApplyInitialProfile;
+}) {
+  const [step, setStep] = React.useState(0);
+  const [state, setState] = React.useState<FormState>(() =>
+    mergeInitialProfile(initialState, initialProfile)
+  );
+  const [submission, setSubmission] = React.useState<{
+    state: "idle" | "submitting" | "submitted" | "error";
+    id?: string;
+    error?: string;
+    duplicateApplication?: boolean;
+    duplicateMessage?: string;
+    candidateAccountCreated?: boolean;
+    candidateLoginEmail?: string;
+    temporaryPassword?: string;
+    candidateSessionStarted?: boolean;
+  }>({ state: "idle" });
+
+  const isSeniorReview =
+    scenarioPackage.scenarioMode === "SENIOR_REVIEW_SIMULATION";
+  const answerFields = scenarioPackage.answerFieldsJson.length
+    ? scenarioPackage.answerFieldsJson
+    : isSeniorReview
+      ? SENIOR_FALLBACK_ANSWER_FIELDS
+    : FALLBACK_ANSWER_FIELDS;
+  const followUps = scenarioPackage.followUpQuestionsJson.length
+    ? scenarioPackage.followUpQuestionsJson
+    : isSeniorReview
+      ? SENIOR_FALLBACK_FOLLOW_UPS
+    : FALLBACK_FOLLOW_UPS;
+  const visibleFollowUps = isSeniorReview
+    ? followUps.filter((question) => !/ai|yapay zek/i.test(question))
+    : followUps;
+  const workStyleQuestions = isSeniorReview
+    ? SENIOR_LEADERSHIP_STYLE_QUESTIONS
+    : WORK_STYLE_QUESTIONS;
+  const englishConfig = normalizeEnglishRoleFitConfig({
+    enabled: scenarioPackage.jobAnalysis.englishModuleEnabled,
+    useCases: scenarioPackage.jobAnalysis.englishModuleUseCases,
+    intensity: scenarioPackage.jobAnalysis.englishModuleIntensity,
+    scoreImpact: scenarioPackage.jobAnalysis.englishScoreImpact,
+    voiceInterviewLanguageMode:
+      scenarioPackage.jobAnalysis.voiceInterviewLanguageMode,
+  });
+  const englishQuestions = React.useMemo(
+    () =>
+      buildEnglishRoleFitQuestions({
+        config: englishConfig,
+        roleFamily: scenarioPackage.jobAnalysis.roleFamily,
+        seniority: scenarioPackage.jobAnalysis.seniority,
+        scenarioType: scenarioPackage.scenarioType,
+        reportedProblems: scenarioPackage.reportedProblemJson,
+        candidateTask: scenarioPackage.candidateTask,
+      }),
+    [
+      englishConfig.enabled,
+      englishConfig.intensity,
+      englishConfig.scoreImpact,
+      englishConfig.voiceInterviewLanguageMode,
+      englishConfig.useCases,
+      scenarioPackage.candidateTask,
+      scenarioPackage.jobAnalysis.roleFamily,
+      scenarioPackage.jobAnalysis.seniority,
+      scenarioPackage.reportedProblemJson,
+      scenarioPackage.scenarioType,
+    ]
+  );
+  const englishEnabled = englishQuestions.length > 0;
+  const stepKeys = buildApplicationStepKeys(englishEnabled);
+  const maxStep = stepKeys.length - 1;
+  const activeStep = stepKeys[Math.min(step, maxStep)];
+  const progress = Math.round((Math.min(step, maxStep) / maxStep) * 100);
+
+  const setProfile = (value: Partial<FormState["profile"]>) =>
+    setState((current) => ({
+      ...current,
+      profile: { ...current.profile, ...value },
+    }));
+  const setGithub = (value: Partial<FormState["githubProject"]>) =>
+    setState((current) => ({
+      ...current,
+      githubProject: { ...current.githubProject, ...value },
+    }));
+  const setScenarioAnswer = (label: string, value: string) =>
+    setState((current) => ({
+      ...current,
+      scenarioAnswers: { ...current.scenarioAnswers, [label]: value },
+    }));
+  const setEnglishAnswer = (id: string, value: string) =>
+    setState((current) => ({
+      ...current,
+      englishAnswers: { ...current.englishAnswers, [id]: value },
+    }));
+  const setFollowUpAnswer = (question: string, answer: string) =>
+    setState((current) => ({
+      ...current,
+      followUpAnswers: { ...current.followUpAnswers, [question]: answer },
+    }));
+  const setWorkStyleAnswer = (id: string, value: number) =>
+    setState((current) => ({
+      ...current,
+      workStyleAnswers: { ...current.workStyleAnswers, [id]: value },
+    }));
+  const toggleCoreSkillOption = (optionId: string) => {
+    setState((current) => {
+      const selected = current.selectedCoreSkillOptionIds.includes(optionId);
+      return {
+        ...current,
+        selectedCoreSkillOptionIds: selected
+          ? current.selectedCoreSkillOptionIds.filter((item) => item !== optionId)
+          : current.selectedCoreSkillOptionIds.length >= MAX_CORE_SKILL_SELECTIONS
+            ? current.selectedCoreSkillOptionIds
+            : [...current.selectedCoreSkillOptionIds, optionId],
+      };
+    });
+  };
+  const toggleSupportingSkillOption = (optionId: string) => {
+    setState((current) => {
+      const selected = current.selectedSupportingSkillOptionIds.includes(optionId);
+      return {
+        ...current,
+        selectedSupportingSkillOptionIds: selected
+          ? current.selectedSupportingSkillOptionIds.filter((item) => item !== optionId)
+          : current.selectedSupportingSkillOptionIds.length >=
+              MAX_SUPPORTING_SKILL_SELECTIONS
+            ? current.selectedSupportingSkillOptionIds
+            : [...current.selectedSupportingSkillOptionIds, optionId],
+      };
+    });
+  };
+
+  const canContinue = canContinueStep(
+    activeStep,
+    state,
+    answerFields,
+    isSeniorReview,
+    workStyleQuestions.length,
+    englishQuestions
+  );
+
+  const submit = async () => {
+    setSubmission({ state: "submitting" });
+    const payload = {
+      scenarioPackageId: scenarioPackage.id,
+      profile: {
+        ...state.profile,
+        linkedinUrl: normalizeOptionalUrl(state.profile.linkedinUrl),
+        githubUrl: normalizeOptionalUrl(state.profile.githubUrl),
+      },
+      selectedCoreSkillOptionIds: state.selectedCoreSkillOptionIds,
+      selectedSupportingSkillOptionIds: state.selectedSupportingSkillOptionIds,
+      dynamicScenarioAnswers: answerFields.map((label) => ({
+        label,
+        value: state.scenarioAnswers[label] ?? "",
+      })),
+      dynamicFollowUpAnswers: visibleFollowUps.map((question) => ({
+        question,
+        answer: state.followUpAnswers[question] ?? "",
+      })),
+      englishQuestionSet: englishQuestions,
+      englishAnswers: englishQuestions.map((question) => ({
+        id: question.id,
+        prompt: question.prompt,
+        answer: state.englishAnswers[question.id] ?? "",
+      })),
+      aiUsage: state.aiUsage.trim() || undefined,
+      githubProject: {
+        repositoryUrl: normalizeOptionalUrl(state.githubProject.repositoryUrl),
+        projectNote: state.githubProject.projectNote.trim() || undefined,
+      },
+      motivation: state.motivation,
+      workStyleAnswers: state.workStyleAnswers,
+    };
+
+    try {
+      const response = await fetch("/api/scenario-package-applications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        id?: string;
+        error?: string;
+        duplicateApplication?: boolean;
+        duplicateMessage?: string;
+        candidateAccountCreated?: boolean;
+        candidateLoginEmail?: string;
+        temporaryPassword?: string;
+        candidateSessionStarted?: boolean;
+      } | null;
+
+      if (!response.ok) {
+        setSubmission({
+          state: "error",
+          error: friendlySubmissionError(response.status, result?.error),
+        });
+        return;
+      }
+
+      setSubmission({
+        state: "submitted",
+        id: result?.id,
+        duplicateApplication: result?.duplicateApplication,
+        duplicateMessage: result?.duplicateMessage,
+        candidateAccountCreated: result?.candidateAccountCreated,
+        candidateLoginEmail: result?.candidateLoginEmail,
+        temporaryPassword: result?.temporaryPassword,
+        candidateSessionStarted: result?.candidateSessionStarted,
+      });
+    } catch (error) {
+      console.error("[Neda] Dynamic application submit failed", error);
+      setSubmission({
+        state: "error",
+        error: DEFAULT_SUBMISSION_ERROR,
+      });
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-5">
+      <Card className="border-border/70 bg-card shadow-sm">
+        <CardHeader className="p-4 sm:p-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0 space-y-2">
+              <Badge variant="outline" className="w-fit gap-1.5">
+                <Sparkles className="h-3.5 w-3.5" />
+                {isSeniorReview
+                  ? "Senior Review Simulation"
+                  : "Teknik başvuru"}
+              </Badge>
+              <div>
+                <CardTitle className="text-xl leading-tight sm:text-2xl">
+                  {scenarioPackage.jobAnalysis.jobTitle}
+                </CardTitle>
+                <CardDescription className="mt-1 text-sm">
+                  {step === 2
+                    ? "Bildirilen problem, raporlanan belirtiler ve aday görevi üzerinden cevap ver."
+                    : scenarioPackage.jobAnalysis.companyName}
+                </CardDescription>
+              </div>
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                {isSeniorReview
+                  ? "Bu görevde sizden kod yazmanız değil, teknik lider gözüyle bir çözümü değerlendirmeniz beklenir. Amacımız syntax bilginizi değil; problemi nasıl çerçevelediğinizi, riski nasıl gördüğünüzü ve ekibe nasıl geri bildirim verdiğinizi anlamaktır."
+                  : "Bu bir ezber testi değildir. Senaryoyu nasıl analiz ettiğiniz ve kararlarınızı nasıl açıkladığınız değerlendirilir."}
+              </p>
+            </div>
+            <div className="grid min-w-[220px] grid-cols-3 gap-2 lg:text-right">
+              <CompactFact
+                label="Süre"
+                value={`${scenarioPackage.estimatedDurationMinutes} dk`}
+                icon={<Clock3 className="h-3.5 w-3.5" />}
+              />
+              <CompactFact label="Zorluk" value={scenarioPackage.difficulty} />
+              <CompactFact label="İlerleme" value={`%${progress}`} />
+            </div>
+          </div>
+        </CardHeader>
+      </Card>
+
+      <StepTabs
+        step={Math.min(step, maxStep)}
+        setStep={setStep}
+        isSeniorReview={isSeniorReview}
+        englishEnabled={englishEnabled}
+      />
+
+      {activeStep === "profile" && <ProfileStep state={state} setProfile={setProfile} />}
+      {activeStep === "skills" && (
+        <SkillsStep
+          measuredSkillAreas={scenarioPackage.measuredSkillAreasJson}
+          coreOptions={scenarioPackage.candidateCoreSkillOptionsJson}
+          supportingOptions={scenarioPackage.candidateSupportingSkillOptionsJson}
+          selectedCoreSkillOptionIds={state.selectedCoreSkillOptionIds}
+          selectedSupportingSkillOptionIds={
+            state.selectedSupportingSkillOptionIds
+          }
+          scenarioPackage={scenarioPackage}
+          onToggleCoreSkillOption={toggleCoreSkillOption}
+          onToggleSupportingSkillOption={toggleSupportingSkillOption}
+          isSeniorReview={isSeniorReview}
+        />
+      )}
+      {activeStep === "scenario" && (
+        <ScenarioStep
+          scenarioPackage={scenarioPackage}
+          answerFields={answerFields}
+          answers={state.scenarioAnswers}
+          onAnswer={setScenarioAnswer}
+          isSeniorReview={isSeniorReview}
+        />
+      )}
+      {activeStep === "english" && (
+        <EnglishRoleFitStep
+          scenarioPackage={scenarioPackage}
+          questions={englishQuestions}
+          answers={state.englishAnswers}
+          onAnswer={setEnglishAnswer}
+        />
+      )}
+      {activeStep === "ownership" && (
+        <OwnershipStep
+          questions={visibleFollowUps}
+          answers={state.followUpAnswers}
+          aiUsage={state.aiUsage}
+          onAnswer={setFollowUpAnswer}
+          onAiUsage={(aiUsage) =>
+            setState((current) => ({ ...current, aiUsage }))
+          }
+          isSeniorReview={isSeniorReview}
+        />
+      )}
+      {activeStep === "github" && (
+        <GithubStep
+          state={state}
+          setGithub={setGithub}
+          isSeniorReview={isSeniorReview}
+        />
+      )}
+      {activeStep === "motivation" && (
+        <MotivationStep
+          value={state.motivation}
+          onChange={(motivation) =>
+            setState((current) => ({ ...current, motivation }))
+          }
+        />
+      )}
+      {activeStep === "workstyle" && (
+        <WorkStyleStep
+          answers={state.workStyleAnswers}
+          onAnswer={setWorkStyleAnswer}
+          questions={workStyleQuestions}
+          isSeniorReview={isSeniorReview}
+        />
+      )}
+      {activeStep === "complete" && (
+        <CompleteStep
+          scenarioPackage={scenarioPackage}
+          state={state}
+          answerFields={answerFields}
+          followUps={visibleFollowUps}
+          submission={submission}
+          isSeniorReview={isSeniorReview}
+          workStyleQuestionCount={workStyleQuestions.length}
+          englishQuestions={englishQuestions}
+        />
+      )}
+
+      <div className="flex items-center justify-between gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setStep((current) => Math.max(0, current - 1))}
+          disabled={step === 0 || submission.state === "submitting"}
+        >
+          Geri
+        </Button>
+        {activeStep !== "complete" ? (
+          <Button
+            type="button"
+            onClick={() => setStep((current) => Math.min(maxStep, current + 1))}
+            disabled={!canContinue}
+          >
+            Devam
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            onClick={submit}
+            disabled={submission.state === "submitting" || submission.state === "submitted"}
+            className="gap-1.5"
+          >
+            {submission.state === "submitting" ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4" />
+            )}
+            Başvuruyu gönder
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function mergeInitialProfile(
+  base: FormState,
+  initialProfile?: CandidateApplyInitialProfile
+): FormState {
+  if (!initialProfile) return base;
+  return {
+    ...base,
+    profile: {
+      ...base.profile,
+      ...compactProfile(initialProfile),
+    },
+  };
+}
+
+function compactProfile(profile: CandidateApplyInitialProfile) {
+  return Object.fromEntries(
+    Object.entries(profile).filter(([, value]) => typeof value === "string" && value.trim())
+  ) as CandidateApplyInitialProfile;
+}
+
+function StepTabs({
+  step,
+  setStep,
+  isSeniorReview = false,
+  englishEnabled = false,
+}: {
+  step: number;
+  setStep: (step: number) => void;
+  isSeniorReview?: boolean;
+  englishEnabled?: boolean;
+}) {
+  const labels = buildApplicationStepLabels(isSeniorReview, englishEnabled);
+  const progress = Math.round((step / (labels.length - 1)) * 100);
+  return (
+    <div className="rounded-lg border border-border bg-card p-3 shadow-sm">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Adım {step + 1} / {labels.length}
+          </p>
+          <p className="text-sm font-semibold text-foreground">{labels[step]}</p>
+        </div>
+        <span className="text-xs font-medium text-muted-foreground">
+          %{progress} tamam
+        </span>
+      </div>
+      <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-muted">
+        <div
+          className="h-full rounded-full bg-foreground transition-all"
+          style={{ width: `${progress}%` }}
+        />
+      </div>
+      <div
+        className={cn(
+          "grid gap-1.5 sm:grid-cols-4",
+          englishEnabled ? "lg:grid-cols-9" : "lg:grid-cols-8"
+        )}
+      >
+        {labels.map((label, index) => {
+          const isDone = index < step;
+          const isActive = index === step;
+          return (
+            <button
+              key={label}
+              type="button"
+              onClick={() => setStep(index)}
+              className={cn(
+                "flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[11px] font-medium transition-colors",
+                isActive
+                  ? "bg-foreground text-background"
+                  : isDone
+                    ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:bg-emerald-900/30"
+                    : "bg-muted/35 text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <span
+                className={cn(
+                  "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px]",
+                  isActive || isDone
+                    ? "border-current"
+                    : "border-border"
+                )}
+              >
+                {isDone ? <Check className="h-2.5 w-2.5" /> : index + 1}
+              </span>
+              <span className="truncate">{label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ProfileStep({
+  state,
+  setProfile,
+}: {
+  state: FormState;
+  setProfile: (value: Partial<FormState["profile"]>) => void;
+}) {
+  const p = state.profile;
+  const emailError =
+    p.email.trim() && !isValidEmail(p.email)
+      ? "Lütfen geçerli bir e-posta adresi girin."
+      : "";
+  const nameError =
+    p.fullName.trim() && p.fullName.trim().length <= 1
+      ? "Lütfen ad soyad alanını doldurun."
+      : "";
+  const phoneError =
+    p.phone.trim() && !isValidPhone(p.phone)
+      ? "Lütfen geçerli bir telefon numarası girin."
+      : "";
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Profil</CardTitle>
+        <CardDescription>Değerlendirme ekibinin sizi tanıması için.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <Field label="Ad Soyad">
+          <Input value={p.fullName} onChange={(e) => setProfile({ fullName: e.target.value })} />
+          {nameError && <p className="text-xs font-medium text-rose-700 dark:text-rose-300">{nameError}</p>}
+        </Field>
+        <Field label="E-posta">
+          <Input type="email" value={p.email} onChange={(e) => setProfile({ email: e.target.value })} />
+          {emailError && <p className="text-xs font-medium text-rose-700 dark:text-rose-300">{emailError}</p>}
+        </Field>
+        <Field label="Telefon numarası">
+          <Input
+            type="tel"
+            value={p.phone}
+            onChange={(e) => setProfile({ phone: e.target.value })}
+            placeholder="Örn. 0555 111 22 33"
+          />
+          {phoneError && <p className="text-xs font-medium text-rose-700 dark:text-rose-300">{phoneError}</p>}
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="LinkedIn (opsiyonel)">
+            <Input value={p.linkedinUrl} onChange={(e) => setProfile({ linkedinUrl: e.target.value })} />
+          </Field>
+          <Field label="GitHub profil (opsiyonel)">
+            <Input value={p.githubUrl} onChange={(e) => setProfile({ githubUrl: e.target.value })} />
+          </Field>
+        </div>
+        <Field label="Deneyim seviyesi">
+          <Select
+            value={p.experienceLevel}
+            onChange={(e) =>
+              setProfile({
+                experienceLevel: e.target.value as FormState["profile"]["experienceLevel"],
+              })
+            }
+          >
+            <option value="">Seçiniz...</option>
+            <option value="Junior">Junior</option>
+            <option value="Mid">Mid</option>
+            <option value="Senior">Senior</option>
+          </Select>
+        </Field>
+      </CardContent>
+    </Card>
+  );
+}
+
+function SkillsStep({
+  coreOptions,
+  supportingOptions,
+  selectedCoreSkillOptionIds,
+  selectedSupportingSkillOptionIds,
+  scenarioPackage,
+  onToggleCoreSkillOption,
+  onToggleSupportingSkillOption,
+  isSeniorReview = false,
+}: {
+  measuredSkillAreas: string[];
+  coreOptions: PublicCandidateSkillOption[];
+  supportingOptions: PublicCandidateSkillOption[];
+  selectedCoreSkillOptionIds: string[];
+  selectedSupportingSkillOptionIds: string[];
+  scenarioPackage: PackageWithJob;
+  onToggleCoreSkillOption: (optionId: string) => void;
+  onToggleSupportingSkillOption: (optionId: string) => void;
+  isSeniorReview?: boolean;
+}) {
+  const selectedCoreCount = selectedCoreSkillOptionIds.length;
+  const selectedSupportingCount = selectedSupportingSkillOptionIds.length;
+  const canAddCore = selectedCoreCount < MAX_CORE_SKILL_SELECTIONS;
+  const canAddSupporting =
+    selectedSupportingCount < MAX_SUPPORTING_SKILL_SELECTIONS;
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <Card>
+        <CardHeader>
+          <CardTitle>Yetenek profiliniz</CardTitle>
+          <CardDescription>
+            Bu role yakın olduğunuz teknik alanları seçin. NEDA teknik
+            cevabınızı ayrıca değerlendirir; bu seçimler profil uyumu ve bağlam
+            sinyali olarak okunur.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="flex gap-2 rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50/70 dark:bg-sky-950/40 p-3 text-sm text-sky-950">
+            <Info className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>
+              Ana yetenekler rol uyumu sinyali olarak okunur. Destekleyici
+              yetenekler profil bağlamı sağlar ve doğrudan puanlamaya dahil
+              edilmez.
+            </p>
+          </div>
+
+          <SkillOptionSection
+            title="Ana yetenekler"
+            description="Rol için en yakın olduğunuz ana teknik alanları seçin."
+            note={`En fazla ${MAX_CORE_SKILL_SELECTIONS} alan seçin. Her şeyi seçmeniz gerekmez.`}
+            counter={`${selectedCoreCount}/${MAX_CORE_SKILL_SELECTIONS} seçildi`}
+            options={coreOptions}
+            selectedIds={selectedCoreSkillOptionIds}
+            canAddMore={canAddCore}
+            onToggle={onToggleCoreSkillOption}
+          />
+
+          <SkillOptionSection
+            title="Destekleyici yetenekler"
+            description="Bu alanlar profil bağlamı sağlar; doğrudan puanlamaya dahil edilmez."
+            note="Size uygun ek alanları seçebilirsiniz."
+            counter={`${selectedSupportingCount} seçildi`}
+            options={supportingOptions}
+            selectedIds={selectedSupportingSkillOptionIds}
+            canAddMore={canAddSupporting}
+            onToggle={onToggleSupportingSkillOption}
+          />
+        </CardContent>
+      </Card>
+
+      <aside className="space-y-5 lg:sticky lg:top-5 lg:self-start">
+        <Card className="border-border/70">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Bu adım nasıl okunur?</CardTitle>
+            <CardDescription>
+              Seçimleriniz tek başına karar verdirmez; teknik cevabınızla
+              birlikte profil bağlamı üretir.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm leading-relaxed text-muted-foreground">
+            <p>
+              Seçimleriniz tek başına karar verdirmez; teknik cevabınızla
+              birlikte profil bağlamı üretir.
+            </p>
+            <p>
+              Ana yetenekler rol uyumu sinyali olarak okunur. Destekleyici
+              yetenekler doğrudan puanlamaya dahil edilmez.
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/40">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Senaryo ile bağlantı</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm leading-relaxed text-emerald-950">
+              {scenarioRelevanceText(scenarioPackage, isSeniorReview)}
+            </p>
+          </CardContent>
+        </Card>
+      </aside>
+    </div>
+  );
+}
+
+function SkillOptionSection({
+  title,
+  description,
+  note,
+  counter,
+  options,
+  selectedIds,
+  canAddMore,
+  onToggle,
+}: {
+  title: string;
+  description: string;
+  note: string;
+  counter: string;
+  options: PublicCandidateSkillOption[];
+  selectedIds: string[];
+  canAddMore: boolean;
+  onToggle: (optionId: string) => void;
+}) {
+  return (
+    <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {description}
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {note}
+          </p>
+        </div>
+        <Badge variant="outline" className="w-fit bg-muted/40">
+          {counter}
+        </Badge>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {options.map((option) => (
+          <CandidateSkillOptionCard
+            key={option.id}
+            option={option}
+            selected={selectedIds.includes(option.id)}
+            disabled={!selectedIds.includes(option.id) && !canAddMore}
+            onToggle={() => onToggle(option.id)}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function CandidateSkillOptionCard({
+  option,
+  selected,
+  disabled,
+  onToggle,
+}: {
+  option: PublicCandidateSkillOption;
+  selected: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      disabled={disabled}
+      aria-pressed={selected}
+      className={cn(
+        "flex h-full min-h-0 flex-col rounded-lg border p-4 text-left transition-colors",
+        selected
+          ? "border-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-950 shadow-sm"
+          : "border-border bg-card text-foreground hover:border-foreground/30 hover:bg-muted/30",
+        disabled && "cursor-not-allowed opacity-45 hover:border-border hover:bg-card"
+      )}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold">{option.label}</p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {option.description}
+          </p>
+        </div>
+        <span
+          className={cn(
+            "shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-semibold",
+            selected
+              ? "border-emerald-200 dark:border-emerald-900/50 bg-card text-emerald-800 dark:text-emerald-300"
+              : "border-border bg-muted/40 text-muted-foreground"
+          )}
+        >
+          {selected ? (
+            <span className="inline-flex items-center gap-1">
+              <Check className="h-3 w-3" />
+              Seçildi
+            </span>
+          ) : (
+            "Seç"
+          )}
+        </span>
+      </div>
+    </button>
+  );
+}
+
+function scenarioRelevanceText(
+  scenarioPackage: PackageWithJob,
+  isSeniorReview: boolean
+) {
+  const context = [
+    scenarioPackage.jobAnalysis.roleFamily,
+    scenarioPackage.scenarioType,
+    scenarioPackage.rubricProfile,
+    scenarioPackage.jobAnalysis.sector,
+    scenarioPackage.jobAnalysis.productType,
+  ]
+    .join(" ")
+    .toLocaleLowerCase("tr-TR");
+  if (isSeniorReview) {
+    return "Bu adım, teknik liderlik bakışınızı ve hangi alanlarda güçlü hissettiğinizi anlamak için kullanılır.";
+  }
+  if (context.includes("backend") && /e-commerce|marketplace|retail/.test(context)) {
+    return "Bu backend/e-commerce senaryosunda ana yetenekler veri akışı, kayıt tutarlılığı ve debugging yaklaşımınızla birlikte okunur. Destekleyici yetenekler ödeme, stok ve event akışı bağlamını zenginleştirir.";
+  }
+  if (context.includes("backend")) {
+    return "Bu backend senaryosunda profil seçiminiz; servisler arası veri akışı, veri modeli ve debugging yaklaşımınızla birlikte okunur.";
+  }
+  if (context.includes("frontend")) {
+    return "Bu frontend senaryosunda profil seçiminiz; UI state, async response ve kullanıcı etkisiyle birlikte okunur.";
+  }
+  return "Bu seçimler, senaryodaki teknik problemi nasıl analiz ettiğiniz ve kararlarınızı nasıl gerekçelendirdiğinizle birlikte okunur.";
+}
+
+function ScenarioStep({
+  scenarioPackage,
+  answerFields,
+  answers,
+  onAnswer,
+  isSeniorReview = false,
+}: {
+  scenarioPackage: PackageWithJob;
+  answerFields: string[];
+  answers: Record<string, string>;
+  onAnswer: (label: string, value: string) => void;
+  isSeniorReview?: boolean;
+}) {
+  const codeField = answerFields.find(isCodeField);
+  const textFields = answerFields.filter((field) => !isCodeField(field));
+  const [activeField, setActiveField] = React.useState(textFields[0] ?? "");
+  const [modalField, setModalField] = React.useState<string | null>(null);
+  const [touchedFields, setTouchedFields] = React.useState<Record<string, boolean>>({});
+  const [isPreviewOpen, setIsPreviewOpen] = React.useState(false);
+  const [isCodeOpen, setIsCodeOpen] = React.useState(false);
+  const [codeDraft, setCodeDraft] = React.useState("");
+  const codeValue = codeField ? answers[codeField] ?? "" : "";
+  const activeIndex = Math.max(0, textFields.indexOf(activeField));
+  const modalIndex = modalField ? textFields.indexOf(modalField) : -1;
+  const scenarioBrief = buildCandidateScenarioBrief(scenarioPackage);
+  const completedTextFields = textFields.filter((field) =>
+    answers[field]?.trim()
+  ).length;
+
+  React.useEffect(() => {
+    if (!textFields.length) return;
+    if (!textFields.includes(activeField)) {
+      setActiveField(textFields[0]);
+    }
+  }, [activeField, textFields]);
+
+  const openCodeEditor = () => {
+    setCodeDraft(codeValue);
+    setIsCodeOpen(true);
+  };
+
+  const openQuestion = (label: string) => {
+    setActiveField(label);
+    setModalField(label);
+  };
+
+  const closeQuestion = () => {
+    if (modalField) {
+      setTouchedFields((current) => ({ ...current, [modalField]: true }));
+    }
+    setModalField(null);
+  };
+
+  const goToNextQuestion = () => {
+    if (!modalField) return;
+    setTouchedFields((current) => ({ ...current, [modalField]: true }));
+    const nextField = textFields[modalIndex + 1];
+    if (!nextField) {
+      setModalField(null);
+      return;
+    }
+    setActiveField(nextField);
+    setModalField(nextField);
+  };
+
+  return (
+    <>
+      <div
+        className={cn(
+          "grid gap-5",
+          isSeniorReview
+            ? "lg:grid-cols-[minmax(0,1fr)_380px]"
+            : "lg:grid-cols-[minmax(0,1fr)_310px]"
+        )}
+      >
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              {isSeniorReview
+                ? "Senior review cevap bölümleri"
+                : "Teknik senaryo cevabı"}
+            </CardTitle>
+            <CardDescription>
+              {isSeniorReview
+                ? "Her bölümü ayrı açıp verilen problemi teknik lider bakışıyla değerlendir."
+                : "Bu senaryoyu birkaç bölümde cevaplayacaksın. Her bölüm aynı problemi farklı açıdan değerlendirmeni ister."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {isSeniorReview && (
+              <div className="flex gap-2 rounded-md border border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/60 dark:bg-emerald-950/40 p-3 text-sm text-emerald-950">
+                <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                <p>
+                  Uzun metin beklemiyoruz. Her cevapta 2–4 net cümle yeterli
+                  olabilir. Önemli olan kararınızı hangi kanıta, riske ve ekip
+                  standardına dayandırdığınızı açıkça belirtmenizdir.
+                </p>
+              </div>
+            )}
+            {textFields.map((label, index) => {
+              const value = answers[label] ?? "";
+              const isOpen = false;
+              const warning = touchedFields[label]
+                ? answerQualityWarning(value, "scenario")
+                : "";
+              const status = answerStatus(value);
+              return (
+                <div
+                  key={label}
+                  className="rounded-md border border-border bg-card"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openQuestion(label);
+                    }}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground">
+                        {index + 1}. {label}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {helperForAnswerField(label)}
+                      </p>
+                      {warning && (
+                        <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+                          {warning}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {status === "Tamamlandı" ? (
+                        <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">
+                          Tamamlandı
+                        </Badge>
+                      ) : status === "Taslak var" ? (
+                        <Badge className="bg-amber-50 dark:bg-amber-950/400 text-white hover:bg-amber-50 dark:bg-amber-950/400">
+                          Taslak var
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline">Cevaplanmadı</Badge>
+                      )}
+                      <span className="text-xs text-muted-foreground">
+                        Aç · {value.trim().length} karakter
+                      </span>
+                    </div>
+                  </button>
+                  {isOpen && (
+                    <div className="border-t border-border p-4">
+                      <Textarea
+                        className="min-h-[170px]"
+                        value={value}
+                        placeholder="Kendi düşünme sıranla yaz. Önce neyi kontrol edersin, hangi kanıtı ararsın, kararı nasıl verirsin?"
+                        onFocus={() => setActiveField(label)}
+                        onBlur={() =>
+                          setTouchedFields((current) => ({
+                            ...current,
+                            [label]: true,
+                          }))
+                        }
+                        onChange={(e) => onAnswer(label, e.target.value)}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {modalField && modalIndex >= 0 && (
+              <FocusedQuestionModal
+                fieldCount={textFields.length}
+                index={modalIndex}
+                label={modalField}
+                value={answers[modalField] ?? ""}
+                warning={
+                  touchedFields[modalField]
+                    ? answerQualityWarning(answers[modalField] ?? "", "scenario")
+                    : ""
+                }
+                scenarioBrief={scenarioBrief}
+                onChange={(value) => onAnswer(modalField, value)}
+                onTouched={() =>
+                  setTouchedFields((current) => ({
+                    ...current,
+                    [modalField]: true,
+                  }))
+                }
+                onClose={closeQuestion}
+                onNext={goToNextQuestion}
+                hasNext={modalIndex < textFields.length - 1}
+              />
+            )}
+
+            {textFields.length === 0 && (
+              <div className="rounded-md border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-900 dark:text-amber-300">
+                Bu senaryo için cevap bölümü bulunamadı.
+              </div>
+            )}
+
+            {codeField && (
+              <div className="rounded-md border border-dashed border-border bg-muted/20 p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <p className="flex items-center gap-2 text-sm font-semibold">
+                      <Code2 className="h-4 w-4" />
+                      Kod / pseudo-code ekle
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                      Zorunlu değildir. Çözümünü akış, pseudo-code veya kısa
+                      kod taslağıyla destekleyebilirsin.
+                    </p>
+                    {codeValue.trim() && (
+                      <Badge className="mt-2 bg-emerald-600 text-white hover:bg-emerald-600">
+                        Kod / pseudo-code eklendi
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" onClick={openCodeEditor}>
+                      {codeValue.trim() ? "Düzenle" : "Kod alanını aç"}
+                    </Button>
+                    {codeValue.trim() && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => onAnswer(codeField, "")}
+                        className="gap-1.5 text-rose-700 dark:text-rose-300 hover:text-rose-800 dark:text-rose-300"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        Kaldır
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setIsPreviewOpen((current) => !current)}
+              className="flex w-full items-center justify-between rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50/60 dark:bg-sky-950/40 px-4 py-3 text-left text-sm font-medium text-sky-900 dark:text-sky-300 hover:bg-sky-50 dark:bg-sky-950/40"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Eye className="h-4 w-4" />
+                Yanıt önizlemesi
+              </span>
+              <span className="text-xs font-normal">
+                {isPreviewOpen ? "Kapat" : "Aç"}
+              </span>
+            </button>
+            {isPreviewOpen && (
+              <AnswerPreview answerFields={answerFields} answers={answers} />
+            )}
+          </CardContent>
+        </Card>
+
+        <aside className="hidden space-y-3 lg:sticky lg:top-5 lg:block lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
+          <ScenarioProgressPanel
+            completedTextFields={completedTextFields}
+            textFieldsLength={textFields.length}
+            codeValue={codeValue}
+            activeIndex={activeIndex}
+          />
+        </aside>
+      </div>
+
+      {codeField && isCodeOpen && (
+        <CodeModal
+          value={codeDraft}
+          onChange={setCodeDraft}
+          onCancel={() => {
+            setCodeDraft(codeValue);
+            setIsCodeOpen(false);
+          }}
+          onClear={() => {
+            onAnswer(codeField, "");
+            setCodeDraft("");
+            setIsCodeOpen(false);
+          }}
+          onSave={() => {
+            onAnswer(codeField, codeDraft);
+            setIsCodeOpen(false);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+type CandidateScenarioBrief = {
+  problem: string;
+  symptoms: string[];
+  task: string;
+};
+
+function ScenarioProgressPanel({
+  completedTextFields,
+  textFieldsLength,
+  codeValue,
+  activeIndex,
+}: {
+  completedTextFields: number;
+  textFieldsLength: number;
+  codeValue: string;
+  activeIndex: number;
+}) {
+  return (
+    <Card className="border-sky-100 dark:border-sky-900/50 bg-sky-50/50 dark:bg-sky-950/40">
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">Cevap ilerlemesi</CardTitle>
+        <CardDescription>
+          {completedTextFields} / {textFieldsLength} bölüm tamamlandı
+          {codeValue.trim() ? " · kod/pseudo-code eklendi" : ""}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        <div className="rounded-md border border-white bg-card/75 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Aktif bölüm
+          </p>
+          <p className="mt-1 font-semibold text-foreground">
+            Soru {activeIndex + 1} / {Math.max(textFieldsLength, 1)}
+          </p>
+        </div>
+        <div className="rounded-md border border-border bg-card p-3">
+          <p className="font-semibold">İpucu</p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            Her bölümde kararını hangi kanıta göre verdiğini açıkla.
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function FocusedQuestionModal({
+  fieldCount,
+  index,
+  label,
+  value,
+  warning,
+  scenarioBrief,
+  onChange,
+  onTouched,
+  onClose,
+  onNext,
+  hasNext,
+}: {
+  fieldCount: number;
+  index: number;
+  label: string;
+  value: string;
+  warning: string;
+  scenarioBrief: CandidateScenarioBrief;
+  onChange: (value: string) => void;
+  onTouched: () => void;
+  onClose: () => void;
+  onNext: () => void;
+  hasNext: boolean;
+}) {
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+  const stage = buildQuestionStage(label, index, fieldCount);
+  const focusText = buildQuestionFocusText(label);
+  const hintChips = buildQuestionHintChips(label, scenarioBrief);
+  const placeholder = buildQuestionPlaceholder(label);
+
+  React.useEffect(() => {
+    textareaRef.current?.focus();
+  }, [label]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-3 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${index + 1}. soru cevabı`}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onClose();
+      }}
+      onMouseDown={(event) => {
+        if (event.currentTarget === event.target) onClose();
+      }}
+    >
+      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-elevated">
+        <div className="flex items-start justify-between gap-4 border-b border-sky-100 dark:border-sky-900/50 bg-sky-50/70 dark:bg-sky-950/40 p-4">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+              Soru {index + 1} / {fieldCount} · {stage.stage}
+            </p>
+            <h2 className="mt-1 text-xl font-semibold leading-tight text-foreground">
+              {stage.headline}
+            </h2>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+              {stage.subline}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            aria-label="Kapat"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="space-y-4">
+            <BriefSection
+              title="Senden beklenen"
+              subtitle="Aday görevi"
+              variant="expectation"
+              icon={<CheckCircle2 className="h-4 w-4" />}
+            >
+              <p className="text-sm leading-relaxed text-foreground">
+                {scenarioBrief.task}
+              </p>
+            </BriefSection>
+
+            <BriefSection
+              title="Bildirilen problem"
+              variant="problem"
+              icon={<Info className="h-4 w-4" />}
+            >
+              <p className="text-sm leading-relaxed text-foreground">
+                {scenarioBrief.problem}
+              </p>
+            </BriefSection>
+
+            <BriefSection
+              title="Raporlanan belirtiler"
+              variant="symptoms"
+              icon={<Clock3 className="h-4 w-4" />}
+            >
+              {scenarioBrief.symptoms.length > 0 ? (
+                <ul className="space-y-1.5 text-sm leading-relaxed text-foreground">
+                  {scenarioBrief.symptoms.map((symptom) => (
+                    <li key={symptom} className="flex gap-2">
+                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-foreground/50" />
+                      <span>{symptom}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  Ek belirti paylaşılmadı.
+                </p>
+              )}
+            </BriefSection>
+
+            <BriefSection
+              title="Bu bölümde odaklan"
+              variant="focus"
+              icon={<Sparkles className="h-4 w-4" />}
+            >
+              <p className="text-sm leading-relaxed text-foreground">
+                {focusText}
+              </p>
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                Bu bölümde cevaplayacağın konu: {label}
+              </p>
+            </BriefSection>
+
+            {hintChips.length > 0 && (
+              <div className="space-y-2 rounded-lg border border-border bg-card p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Düşünebileceğin kaynaklar
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {hintChips.map((chip) => (
+                    <span
+                      key={chip}
+                      className="rounded-full border border-border bg-slate-50 dark:bg-slate-800/50 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      {chip}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="focused-question-answer">Cevabını yaz</Label>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                3-6 net cümle yeterli. Hangi kanıta bakacağını ve kararını nasıl
+                vereceğini anlatman yeterli.
+              </p>
+              <Textarea
+                id="focused-question-answer"
+                ref={textareaRef}
+                className="min-h-[220px]"
+                value={value}
+                placeholder={placeholder}
+                onBlur={onTouched}
+                onChange={(event) => onChange(event.target.value)}
+              />
+              {warning && (
+                <p className="text-xs text-amber-700 dark:text-amber-300">{warning}</p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col-reverse gap-2 border-t border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Taslak olarak kaydet
+          </Button>
+          <Button type="button" onClick={hasNext ? onNext : onClose}>
+            {hasNext ? "Sonraki adıma geç" : "Yanıtları gözden geçir"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BriefSection({
+  title,
+  subtitle,
+  variant = "default",
+  icon,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  variant?: "default" | "expectation" | "problem" | "symptoms" | "focus";
+  icon?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const variantClassName = {
+    default: "border-border bg-muted/20",
+    expectation: "border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/80 dark:bg-emerald-950/40",
+    problem: "border-amber-100 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-950/40",
+    symptoms: "border-border bg-slate-50/80 dark:bg-slate-800/50",
+    focus: "border-sky-100 dark:border-sky-900/50 bg-sky-50/70 dark:bg-sky-950/40",
+  }[variant];
+  const iconClassName = {
+    default: "bg-muted text-muted-foreground",
+    expectation: "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300",
+    problem: "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300",
+    symptoms: "bg-slate-200 text-slate-700 dark:text-slate-300",
+    focus: "bg-sky-100 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300",
+  }[variant];
+  return (
+    <section className={cn("rounded-lg border p-3", variantClassName)}>
+      <div className="flex items-start gap-2">
+        {icon && (
+          <span
+            className={cn(
+              "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full",
+              iconClassName
+            )}
+          >
+            {icon}
+          </span>
+        )}
+        <div className="min-w-0">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            {title}
+          </h3>
+          {subtitle && (
+            <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+              {subtitle}
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="mt-2">{children}</div>
+    </section>
+  );
+}
+
+function buildQuestionStage(label: string, index: number, fieldCount: number) {
+  const normalized = label.toLocaleLowerCase("tr-TR");
+  if (/metrik|model|problem|analiz|tespit|fark|teşhis/.test(normalized)) {
+    return {
+      stage: "Teşhis aşaması",
+      headline: "Fark nereden geliyor?",
+      subline: simplifyQuestionLabel(label, "Metrik tanımı ve model farklarını ayır"),
+    };
+  }
+  if (/çözüm|mimari|standart|kalıcı|öneri|risk/.test(normalized)) {
+    return {
+      stage: "Çözüm aşaması",
+      headline: "Kalıcı çözüm nasıl kurulur?",
+      subline: simplifyQuestionLabel(
+        label,
+        "Geçici fix yerine sürdürülebilir standardı düşün"
+      ),
+    };
+  }
+  if (/validation|doğrulama|test|tutarlılık|event|api|entegrasyon/.test(normalized)) {
+    return {
+      stage: "Doğrulama aşaması",
+      headline: "Bunu nasıl güvenceye alırsın?",
+      subline: simplifyQuestionLabel(
+        label,
+        "Event, API ve DB tutarlılığını kontrol et"
+      ),
+    };
+  }
+  if (/ekip|iletişim|feedback|lider|dokümantasyon|review|standard/.test(normalized)) {
+    return {
+      stage: "Ekip standardı",
+      headline: "Bu tekrar yaşanmasın diye nasıl çalışılır?",
+      subline: simplifyQuestionLabel(
+        label,
+        "Ekipler arası standardı ve iletişimi netleştir"
+      ),
+    };
+  }
+  if (index === fieldCount - 1) {
+    return {
+      stage: "Kapanış aşaması",
+      headline: "Kararını nasıl toparlarsın?",
+      subline: simplifyQuestionLabel(label, "Son cevabını kısa ve kanıta dayalı kur"),
+    };
+  }
+  return {
+    stage: "Cevap aşaması",
+    headline: label,
+    subline: "Bu bölümü kendi düşünme sıranla yanıtla",
+  };
+}
+
+function buildQuestionFocusText(label: string) {
+  const normalized = label.toLocaleLowerCase("tr-TR");
+  if (/metrik|model|problem|analiz|tespit|fark|teşhis/.test(normalized)) {
+    return "Farklı kaynakların neden farklı sonuç gösteriyor olabileceğini ayır.";
+  }
+  if (/çözüm|mimari|standart|kalıcı|öneri|risk/.test(normalized)) {
+    return "Geçici düzeltme yerine tekrar bozulmayacak bir standart veya çözüm düşün.";
+  }
+  if (/validation|doğrulama|test|tutarlılık|event|api|entegrasyon/.test(normalized)) {
+    return "Kayıtların, servislerin veya raporların aynı sonucu üretip üretmediğini hangi kontrollerle doğrulayacağını anlat.";
+  }
+  if (/ekip|iletişim|feedback|lider|dokümantasyon|review|standard/.test(normalized)) {
+    return "Bu problem tekrar yaşanmasın diye ekiplerin nasıl ortak standartla çalışacağını açıkla.";
+  }
+  return "Bu soruda senden beklenen ana kararı ve bu kararı hangi kanıtla vereceğini açıkla.";
+}
+
+function buildQuestionHintChips(label: string, scenarioBrief: CandidateScenarioBrief) {
+  const labelText = label.toLocaleLowerCase("tr-TR");
+  const scenarioText =
+    `${scenarioBrief.problem} ${scenarioBrief.task}`.toLocaleLowerCase("tr-TR");
+  const text = `${labelText} ${scenarioText}`;
+  if (/ekip|iletişim|feedback|review|dokümantasyon|standard/.test(labelText)) {
+    return [
+      "Review checklist",
+      "Documentation",
+      "Sahiplik",
+      "Change log",
+      "Ekip iletişimi",
+    ];
+  }
+  if (/validation|doğrulama|tutarlılık|event|api|entegrasyon|test/.test(labelText)) {
+    return [
+      "Zorunlu alanlar",
+      "Duplicate kayıt",
+      "Event/API mismatch",
+      "Reconciliation",
+      "Test veya alert",
+    ];
+  }
+  if (/çözüm|mimari|standart|kalıcı|version|migration/.test(labelText)) {
+    return [
+      "Source of truth",
+      "Metric dictionary",
+      "Shared compute/report layer",
+      "Versioning",
+      "Migration plan",
+    ];
+  }
+  if (/metric|metrik|report|rapor|dashboard|api|source of truth/.test(text)) {
+    if (/validation|doğrulama|tutarlılık|event|api|entegrasyon|test/.test(labelText)) {
+      return [
+        "Zorunlu alanlar",
+        "Duplicate kayıt",
+        "Event/API mismatch",
+        "Reconciliation",
+        "Test veya alert",
+      ];
+    }
+    if (/çözüm|mimari|standart|kalıcı|version|migration/.test(labelText)) {
+      return [
+        "Source of truth",
+        "Metric dictionary",
+        "Shared compute/report layer",
+        "Versioning",
+        "Migration plan",
+      ];
+    }
+    return [
+      "Dashboard query",
+      "Backend report API",
+      "DB/event kayıtları",
+      "Metrik tanımı",
+      "Tarih/segment farkı",
+    ];
+  }
+  if (/funnel|event|sql|segment|cohort|dashboard/.test(text)) {
+    return [
+      "SQL kontrolü",
+      "Event adları",
+      "Dashboard metriği",
+      "Segment filtresi",
+      "Zaman aralığı",
+    ];
+  }
+  return ["Kanıt", "Kaynak", "Risk", "Karar", "Sonraki adım"];
+}
+
+function buildQuestionPlaceholder(label: string) {
+  const normalized = label.toLocaleLowerCase("tr-TR");
+  if (/metrik|model|problem|analiz|tespit|fark|teşhis/.test(normalized)) {
+    return "Örn. Önce dashboard query ile backend report API'nin aynı metrik tanımını kullanıp kullanmadığını kontrol ederim...";
+  }
+  if (/çözüm|mimari|standart|kalıcı|öneri|risk/.test(normalized)) {
+    return "Örn. Kısa vadede farkı izole eder, kalıcı çözüm için ortak metrik sözlüğü ve compute standardı öneririm...";
+  }
+  if (/validation|doğrulama|test|tutarlılık|event|api|entegrasyon/.test(normalized)) {
+    return "Örn. Event, API ve DB kayıtlarını aynı örnek kayıtlar üzerinden karşılaştırır; duplicate ve eksik alan kontrolleri eklerim...";
+  }
+  if (/ekip|iletişim|feedback|lider|dokümantasyon|review|standard/.test(normalized)) {
+    return "Örn. Metrik değişiklikleri için review checklist, sahiplik ve dokümantasyon standardı oluştururum...";
+  }
+  return "Kendi düşünme sıranla yaz. Önce neyi kontrol edersin, hangi kanıtı ararsın, kararı nasıl verirsin?";
+}
+
+function simplifyQuestionLabel(label: string, fallback: string) {
+  const trimmed = label.trim();
+  if (!trimmed) return fallback;
+  return trimmed.length > 90 ? fallback : trimmed;
+}
+
+function buildCandidateScenarioBrief(
+  scenarioPackage: PackageWithJob
+): CandidateScenarioBrief {
+  const problem =
+    scenarioPackage.problemContext?.trim() ||
+    "Bu teknik senaryoda bildirilen problemi kendi yaklaşımınla değerlendir.";
+  return {
+    problem,
+    symptoms: dedupeVisibleSymptoms(problem, scenarioPackage.reportedProblemJson),
+    task:
+      scenarioPackage.candidateTask?.trim() ||
+      "Problemi nasıl analiz edeceğini, hangi kanıtlara bakacağını ve nasıl karar vereceğini açıkla.",
+  };
+}
+
+function buildEnglishScenarioContext(scenarioPackage: PackageWithJob) {
+  const problem = scenarioPackage.problemContext?.trim() ?? "";
+  const symptoms = dedupeVisibleSymptoms(
+    problem,
+    scenarioPackage.reportedProblemJson
+  ).slice(0, 2);
+  const task = scenarioPackage.candidateTask?.trim() ?? "";
+  const context = [problem, ...symptoms].filter(Boolean).join(" ") || task;
+  const compactContext = context.replace(/\s+/g, " ").trim();
+  if (!compactContext) return null;
+  if (compactContext.length <= 360) return compactContext;
+  return `${compactContext.slice(0, 357).trim()}...`;
+}
+
+function dedupeVisibleSymptoms(problem: string, symptoms: string[]) {
+  const problemKey = normalizeVisibleBriefText(problem);
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const symptom of symptoms) {
+    const trimmed = symptom.trim();
+    if (!trimmed) continue;
+    const key = normalizeVisibleBriefText(trimmed);
+    if (!key || seen.has(key)) continue;
+    if (key === problemKey || problemKey.includes(key) || key.includes(problemKey)) {
+      continue;
+    }
+    seen.add(key);
+    result.push(trimmed);
+  }
+  return result;
+}
+
+function normalizeVisibleBriefText(value: string) {
+  return value
+    .toLocaleLowerCase("tr-TR")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function SeniorReviewCasePreview({
+  reviewCase,
+}: {
+  reviewCase: NonNullable<ReadyScenarioPackage["seniorReviewCaseJson"]>;
+}) {
+  return (
+    <div className="space-y-3">
+      <div>
+        <p className="font-medium text-foreground">{reviewCase.caseTitle}</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+          {reviewCase.caseContext}
+        </p>
+      </div>
+      <div className="rounded-md border border-amber-100 dark:border-amber-900/50 bg-amber-50/60 dark:bg-amber-950/40 p-3">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-300">
+          İncelenecek {reviewCase.juniorOrMidSolution.authorLevel} çözüm
+        </p>
+        <p className="mt-1 text-xs leading-relaxed text-foreground/85">
+          {reviewCase.juniorOrMidSolution.summary}
+        </p>
+        <div className="mt-3 space-y-2">
+          {reviewCase.juniorOrMidSolution.answerSections.map((section) => (
+            <div key={section.label} className="rounded-md bg-card/75 p-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {section.label}
+              </p>
+              <p className="mt-1 whitespace-pre-line text-xs leading-relaxed">
+                {section.value}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+      {reviewCase.reviewInstructions.length > 0 && (
+        <ul className="space-y-1 text-xs text-muted-foreground">
+          {reviewCase.reviewInstructions.slice(0, 4).map((instruction) => (
+            <li key={instruction} className="flex gap-2">
+              <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-foreground/50" />
+              <span>{instruction}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function AnswerPreview({
+  answerFields,
+  answers,
+}: {
+  answerFields: string[];
+  answers: Record<string, string>;
+}) {
+  return (
+    <div className="space-y-3 rounded-md border border-sky-100 dark:border-sky-900/50 bg-card p-4">
+      {answerFields.map((label) => {
+        const value = answers[label]?.trim();
+        return (
+          <div key={label} className="border-l-2 border-border pl-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              {label}
+            </p>
+            <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-foreground/85">
+              {value || "Henüz cevap yok."}
+            </p>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function CodeModal({
+  value,
+  onChange,
+  onCancel,
+  onClear,
+  onSave,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onCancel: () => void;
+  onClear: () => void;
+  onSave: () => void;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-3 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Kod / pseudo-code ile çözümünü destekle"
+      onMouseDown={(event) => {
+        if (event.currentTarget === event.target) onCancel();
+      }}
+    >
+      <div className="flex max-h-[86vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-elevated">
+        <div className="flex items-start justify-between gap-4 border-b border-border p-4">
+          <div>
+            <h2 className="text-lg font-semibold">
+              Kod / pseudo-code ile çözümünü destekle
+            </h2>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+              Bu alan zorunlu değildir. Amaç çalışan kod görmek değil; teknik
+              kararını, veri akışını veya çözüm yaklaşımını somutlaştırmanı
+              sağlamaktır.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            aria-label="Kapat"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <Textarea
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            spellCheck={false}
+            className="min-h-[320px] resize-y border-zinc-800 bg-zinc-950 font-mono text-sm leading-relaxed text-zinc-100 placeholder:text-zinc-500"
+            placeholder={`// Örn.\n// 1. Filtre state değiştiğinde query key güncellenir.\n// 2. Eski request iptal edilir veya request id guard ile yok sayılır.\n// 3. Loading/error ve stale data davranışı açıkça yönetilir.`}
+          />
+        </div>
+        <div className="flex flex-col-reverse gap-2 border-t border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={onClear}
+            className="gap-1.5 text-rose-700 dark:text-rose-300 hover:text-rose-800 dark:text-rose-300"
+          >
+            <Trash2 className="h-4 w-4" />
+            Kodu kaldır
+          </Button>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={onCancel}>
+              Vazgeç
+            </Button>
+            <Button type="button" onClick={onSave}>
+              Kaydet
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ChecklistItem({ done, label }: { done: boolean; label: string }) {
+  return (
+    <div className="flex items-start gap-2 text-xs">
+      <span
+        className={cn(
+          "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
+          done
+            ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/400 text-white"
+            : "border-border bg-card text-transparent"
+        )}
+      >
+        <Check className="h-2.5 w-2.5" />
+      </span>
+      <span className={done ? "text-foreground" : "text-muted-foreground"}>
+        {label}
+      </span>
+    </div>
+  );
+}
+
+function OwnershipStep({
+  questions,
+  answers,
+  aiUsage,
+  onAnswer,
+  onAiUsage,
+  isSeniorReview = false,
+}: {
+  questions: string[];
+  answers: Record<string, string>;
+  aiUsage: string;
+  onAnswer: (question: string, answer: string) => void;
+  onAiUsage: (value: string) => void;
+  isSeniorReview?: boolean;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          {isSeniorReview ? "Kararı Sahiplenme" : "Çözümü sahiplenme"}
+        </CardTitle>
+        <CardDescription>
+          {isSeniorReview
+            ? "Bu bölüm, review kararınızı canlı ekip ortamında nasıl sahipleneceğinizi kendi cümlelerinizle açıklamanız için kullanılır."
+            : "Bu bölüm, çözümünüzü gerçekten nasıl düşündüğünüzü kendi cümlelerinizle açıklamanız için kullanılır."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex gap-2 rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50/60 dark:bg-sky-950/40 p-3 text-sm text-sky-950">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            {isSeniorReview
+              ? "Bu bir kompozisyon alanı değildir. Feedback’i hangi kanıtla verdiğinizi, riski nasıl düşündüğünüzü ve ekip standardını nasıl güçlendireceğinizi kısa, net ve kanıt odaklı anlatmanız yeterli."
+              : "Burada mükemmel cevap aranmıyor. Teknik kararınızı hangi kanıtla verdiğinizi ve riski nasıl düşündüğünüzü anlatmanız yeterli."}
+          </p>
+        </div>
+        {questions.map((question, index) => {
+          const value = answers[question] ?? "";
+          return (
+            <div key={question} className="rounded-md border border-border p-4">
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <Label>
+                    {index + 1}. {question}
+                  </Label>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {ownershipHint(question, index)}
+                  </p>
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {value.trim().length} karakter
+                </span>
+              </div>
+              <Textarea
+                className="mt-3 min-h-[110px]"
+                value={value}
+                placeholder="Kısa ve somut yazabilirsiniz."
+                onChange={(e) => onAnswer(question, e.target.value)}
+              />
+              {answerQualityWarning(value, "follow_up") && (
+                <p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-300">
+                  {answerQualityWarning(value, "follow_up")}
+                </p>
+              )}
+            </div>
+          );
+        })}
+
+        <div className="rounded-md border border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/40 p-4">
+          <p className="text-sm font-semibold">AI kullanımı hakkında</p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {isSeniorReview
+              ? "AI kullanımı serbesttir. Senior değerlendirmede önemli olan, teknik kararı ve feedback’i kendi liderlik yaklaşımınızla açıklayabilmenizdir."
+              : "AI kullanımı serbesttir. Önemli olan çözümü kendi cümlelerinizle açıklayabilmeniz ve teknik kararlarınızı sahiplenebilmenizdir."}
+          </p>
+          <Field label="Bu cevabı hazırlarken AI kullandınız mı? Kullandıysanız nasıl destek aldınız?">
+            <Textarea
+              className="min-h-[90px]"
+              value={aiUsage}
+              placeholder="Örn. Alternatif yaklaşımları karşılaştırmak için destek aldım; final kararı kendi analizimle verdim."
+              onChange={(e) => onAiUsage(e.target.value)}
+            />
+          </Field>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function EnglishRoleFitStep({
+  scenarioPackage,
+  questions,
+  answers,
+  onAnswer,
+}: {
+  scenarioPackage: PackageWithJob;
+  questions: EnglishRoleFitQuestion[];
+  answers: Record<string, string>;
+  onAnswer: (id: string, value: string) => void;
+}) {
+  const scenarioContext = buildEnglishScenarioContext(scenarioPackage);
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <Badge variant="outline" className="mb-2 w-fit">
+              Ek mini adım
+            </Badge>
+            <CardTitle>İngilizce Rol Uyumu</CardTitle>
+            <CardDescription className="mt-2 max-w-3xl leading-relaxed">
+              Bu bölüm, başvurduğun rolde İngilizce teknik iletişim ihtiyacını
+              anlamak için eklenmiştir. Yeni bir teknik problem çözmen
+              beklenmez. Az önceki senaryoya dayanarak kısa ve anlaşılır bir
+              İngilizce cevap vermen yeterlidir.
+            </CardDescription>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {scenarioContext && (
+          <div className="rounded-lg border border-border bg-slate-50/70 dark:bg-slate-800/50 p-3 text-sm leading-relaxed">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Senaryo bağlamı
+            </p>
+            <p className="mt-1 text-foreground/85">{scenarioContext}</p>
+          </div>
+        )}
+        <div className="rounded-lg border border-border border-l-blue-300 bg-card p-3 text-sm leading-relaxed text-muted-foreground">
+          Kısa ve doğal bir cevap yeterlidir. Bu bölüm rol için İngilizce
+          iletişim sinyali üretir; bu nedenle cevabını mümkün olduğunca kendi
+          ifadelerinle yazman daha sağlıklı değerlendirme sağlar.
+        </div>
+        {questions.map((question, index) => (
+          <div
+            key={question.id}
+            className="rounded-lg border border-border bg-muted/15 p-4"
+          >
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Soru {index + 1} / {questions.length}
+            </p>
+            <Label className="mt-2 block text-sm leading-relaxed text-foreground">
+              {question.prompt}
+            </Label>
+            <Textarea
+              value={answers[question.id] ?? ""}
+              onChange={(event) => onAnswer(question.id, event.target.value)}
+              placeholder={englishRoleFitPlaceholder(question)}
+              className="mt-3 min-h-[120px] resize-y leading-relaxed"
+            />
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+function englishRoleFitPlaceholder(question: EnglishRoleFitQuestion) {
+  const prompt = question.prompt.toLocaleLowerCase("en-US");
+  if (
+    question.purpose === "professional_tone" ||
+    /customer|partner|teammate|team|professional update|short update/.test(prompt)
+  ) {
+    return "Write a short, calm, professional update in English.";
+  }
+  if (
+    question.purpose === "comprehension" ||
+    /summar|issue|problem|own words/.test(prompt)
+  ) {
+    return "Summarize the customer issue in 3–5 sentences.";
+  }
+  if (
+    question.purpose === "technical_clarity" ||
+    /check|investigate|solve|verify|decision|would you|technical step/.test(prompt)
+  ) {
+    return "Mention the API response, saved data, frontend state, logs, or update flow you would check.";
+  }
+  return "Write a short, clear answer in English. Perfect grammar is not required.";
+}
+
+function GithubStep({
+  state,
+  setGithub,
+  isSeniorReview = false,
+}: {
+  state: FormState;
+  setGithub: (value: Partial<FormState["githubProject"]>) => void;
+  isSeniorReview?: boolean;
+}) {
+  const repositoryUrl = state.githubProject.repositoryUrl.trim();
+  const repositoryUrlError =
+    repositoryUrl && !isBlankOrValidGithubRepositoryUrl(repositoryUrl)
+      ? "Lütfen geçerli bir GitHub repository URL’si girin veya bu alanı boş bırakın."
+      : "";
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          {isSeniorReview
+            ? "GitHub / proje / teknik karar kanıtı"
+            : "GitHub / proje kanıtı"}
+        </CardTitle>
+        <CardDescription>
+          {isSeniorReview
+            ? "Repo paylaşmanız zorunlu değildir. Senior değerlendirmede açık kaynak proje kadar, kapalı şirket projelerinde aldığınız teknik kararları, migration/incident/review deneyimlerini ve ekip etkisini anlatmanız da değerlidir."
+            : "Repo otomatik analiz edilmeyebilir. Kısa proje notu, hangi bölümde katkınız olduğunu anlamamıza yardımcı olur."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="space-y-4">
+          <Field label="GitHub repository URL">
+            <Input
+              value={state.githubProject.repositoryUrl}
+              onChange={(e) => setGithub({ repositoryUrl: e.target.value })}
+            />
+            {repositoryUrlError && (
+              <p className="text-xs font-medium text-rose-700 dark:text-rose-300">
+                {repositoryUrlError}
+              </p>
+            )}
+          </Field>
+          <Field label="Proje notu (opsiyonel)">
+            <Textarea
+              className="min-h-[120px]"
+              value={state.githubProject.projectNote}
+              onChange={(e) => setGithub({ projectNote: e.target.value })}
+            />
+          </Field>
+        </div>
+        <div className="rounded-md border border-border bg-muted/25 p-4 text-sm">
+          <p className="font-semibold">Kısa notta şunlara değinebilirsiniz:</p>
+          <ul className="mt-2 space-y-2 text-xs leading-relaxed text-muted-foreground">
+            {isSeniorReview ? (
+              <>
+                <li>Hangi teknik kararı veya sistemi yönettiniz?</li>
+                <li>Servis state, veri modeli, event akışı, incident, migration veya review tarafında rolünüz neydi?</li>
+                <li>Ekibe veya ürüne etkisi ne oldu?</li>
+                <li>Bu senaryoyla nasıl ilişkili?</li>
+              </>
+            ) : (
+              <>
+                <li>Bu projede hangi bölümlere katkı verdiniz?</li>
+                <li>API, state, dashboard, veri modeli veya test tarafında ne yaptınız?</li>
+                <li>Bu rol/senaryoyla nasıl ilişkili?</li>
+              </>
+            )}
+          </ul>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function MotivationStep({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const motivationWarning =
+    value.trim() && value.trim().length < 30
+      ? "Bu not çok kısa kalırsa motivasyon ve rol bağlamı zayıf okunabilir."
+      : "";
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Motivasyon</CardTitle>
+        <CardDescription>Bu rol ve senaryo bağlamı neden sizin için uygun?</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <Textarea
+          className="min-h-[150px]"
+          value={value}
+          placeholder="Kısa, profesyonel bir not yazabilirsiniz."
+          onChange={(e) => onChange(e.target.value)}
+        />
+        {motivationWarning && (
+          <p className="text-xs font-medium text-amber-700 dark:text-amber-300">{motivationWarning}</p>
+        )}
+        <div className="rounded-md border border-border bg-muted/25 p-4 text-sm">
+          <p className="font-semibold">Şunlara değinebilirsiniz:</p>
+          <ul className="mt-2 space-y-2 text-xs leading-relaxed text-muted-foreground">
+            <li>Bu rol neden size uygun?</li>
+            <li>Bu senaryodaki problem neden ilginizi çekti?</li>
+            <li>Daha önce benzer bir ürün/teknik problemle nasıl ilgilendiniz?</li>
+          </ul>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function WorkStyleStep({
+  answers,
+  onAnswer,
+  questions,
+  isSeniorReview = false,
+}: {
+  answers: Record<string, number>;
+  onAnswer: (id: string, value: number) => void;
+  questions: ReadonlyArray<{
+    id: string;
+    question: string;
+    leftLabel: string;
+    rightLabel: string;
+  }>;
+  isSeniorReview?: boolean;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          {isSeniorReview
+            ? "Teknik karar eğilimi"
+            : "Çalışma tarzı"}
+        </CardTitle>
+        <CardDescription>
+          {isSeniorReview
+            ? "Doğru veya yanlış cevap yok. İki uç da profesyonel senior çalışma eğilimidir; size en yakın davranışı seçin."
+            : "Doğru veya yanlış cevap yok. 1 ve 5 farklı ama makul çalışma tercihlerini gösterir; size en yakın noktayı seçin."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {questions.map((question) => (
+          <div key={question.id} className="space-y-3 rounded-md border border-border p-4">
+            <p className="text-sm font-medium">{question.question}</p>
+            <div className="grid gap-3 md:grid-cols-[1fr_auto_1fr] md:items-center">
+              <p className="text-xs leading-relaxed text-muted-foreground md:text-right">
+                {question.leftLabel}
+              </p>
+              <div className="flex justify-center gap-2">
+                {[1, 2, 3, 4, 5].map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => onAnswer(question.id, value)}
+                    className={cn(
+                      "h-8 w-8 rounded-full border text-xs font-medium",
+                      answers[question.id] === value
+                        ? "border-foreground bg-foreground text-background"
+                        : "border-border bg-card text-muted-foreground hover:border-foreground/40"
+                    )}
+                  >
+                    {value}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {question.rightLabel}
+              </p>
+            </div>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+function CompleteStep({
+  scenarioPackage,
+  state,
+  answerFields,
+  followUps,
+  submission,
+  isSeniorReview = false,
+  workStyleQuestionCount,
+  englishQuestions,
+}: {
+  scenarioPackage: PackageWithJob;
+  state: FormState;
+  answerFields: string[];
+  followUps: string[];
+  submission: {
+    state: string;
+    id?: string;
+    error?: string;
+    duplicateApplication?: boolean;
+    duplicateMessage?: string;
+    candidateAccountCreated?: boolean;
+    candidateLoginEmail?: string;
+    temporaryPassword?: string;
+    candidateSessionStarted?: boolean;
+  };
+  isSeniorReview?: boolean;
+  workStyleQuestionCount: number;
+  englishQuestions: EnglishRoleFitQuestion[];
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Tamamla</CardTitle>
+        <CardDescription>
+          Başvurun gönderilmeden önce kısa bir kontrol.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        <SummaryRow label="Firma" value={scenarioPackage.jobAnalysis.companyName} />
+        <SummaryRow label="İlan" value={scenarioPackage.jobAnalysis.jobTitle} />
+        <SummaryRow
+          label={isSeniorReview ? "Senior review" : "Senaryo"}
+          value={scenarioPackage.title}
+        />
+        <SummaryRow
+          label="Yetenek profili"
+          value={`${state.selectedCoreSkillOptionIds.length} ana · ${state.selectedSupportingSkillOptionIds.length} destekleyici`}
+        />
+        <SummaryRow label="Senaryo cevapları" value={`${answerFields.filter((field) => state.scenarioAnswers[field]?.trim()).length} / ${answerFields.length}`} />
+        {englishQuestions.length > 0 && (
+          <SummaryRow
+            label="İngilizce Rol Uyumu"
+            value={`${englishQuestions.filter((question) => state.englishAnswers[question.id]?.trim()).length} / ${englishQuestions.length}`}
+          />
+        )}
+        <SummaryRow label="Follow-up cevapları" value={`${followUps.filter((q) => state.followUpAnswers[q]?.trim()).length} / ${followUps.length}`} />
+        <SummaryRow
+          label={isSeniorReview ? "Proje / karar kanıtı" : "GitHub kanıtı"}
+          value={
+            state.githubProject.repositoryUrl || state.githubProject.projectNote
+              ? "Eklendi"
+              : "Eklenmedi"
+          }
+        />
+        <SummaryRow label="Motivasyon" value={state.motivation.trim() ? "Hazır" : "Eksik"} />
+        <SummaryRow
+          label={isSeniorReview ? "Teknik karar eğilimi" : "Çalışma tarzı"}
+          value={`${Object.keys(state.workStyleAnswers).length} / ${workStyleQuestionCount}`}
+        />
+        {submission.state === "submitted" && (
+          <div className="space-y-2 rounded-md border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-950/40 p-3 text-emerald-900 dark:text-emerald-300">
+            <p className="font-medium">
+              {submission.duplicateApplication
+                ? "Bu ilana daha önce başvurdunuz."
+                : "Başvurun başarıyla iletildi."}
+            </p>
+            <p>
+              {submission.duplicateApplication
+                ? submission.duplicateMessage ??
+                  "Bu ilana daha önce başvurdunuz. Yeni başvuru oluşturulmadı. Başvurunuzu aday hesabınızdan takip edebilirsiniz."
+                : `Başvuru no: ${submission.id}${
+                    submission.candidateAccountCreated
+                      ? ` · NEDA aday hesabınız oluşturuldu. Aday paneline ${submission.candidateLoginEmail} ve geçici şifre ${submission.temporaryPassword ?? "123"} ile giriş yapabilirsiniz.`
+                      : " · Aday hesabınız bu başvuruya bağlandı."
+                  }`}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={
+                  submission.duplicateApplication &&
+                  !submission.candidateSessionStarted
+                    ? "/auth/login"
+                    : "/candidate"
+                }
+                className="inline-flex h-8 items-center rounded-full bg-emerald-700 px-3 text-xs font-medium text-white transition-colors hover:bg-emerald-800"
+              >
+                {submission.duplicateApplication &&
+                !submission.candidateSessionStarted
+                  ? "Giriş yap"
+                  : "Aday paneline git"}
+              </a>
+              {!submission.duplicateApplication && (
+                <a
+                  href="/candidate/profile"
+                  className="inline-flex h-8 items-center rounded-full border border-emerald-700 bg-card px-3 text-xs font-medium text-emerald-800 dark:text-emerald-300 transition-colors hover:bg-emerald-100 dark:bg-emerald-900/30"
+                >
+                  Profilini güçlendir
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+        {submission.state === "error" && (
+          <div className="rounded-md border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/40 p-3 text-sm text-rose-900 dark:text-rose-300">
+            {submission.error}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label>{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+function CompactFact({
+  label,
+  value,
+  icon,
+}: {
+  label: string;
+  value: string;
+  icon?: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-md border border-border bg-muted/20 p-2">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        {label}
+      </p>
+      <p className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-foreground">
+        {icon}
+        <span className="truncate">{value}</span>
+      </p>
+    </div>
+  );
+}
+
+function SummaryRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-md border border-border bg-muted/20 p-3 sm:flex-row sm:items-center sm:justify-between">
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {label}
+      </span>
+      <span className="text-foreground">{value}</span>
+    </div>
+  );
+}
+
+function isCodeField(label: string) {
+  return /opsiyonel kod|pseudo|pseudo-code|kod örneği|\bkod\b|code/i.test(
+    label
+  );
+}
+
+function answerStatus(value: string) {
+  const length = value.trim().length;
+  if (length >= 30) return "Tamamlandı";
+  if (length > 0) return "Taslak var";
+  return "Cevaplanmadı";
+}
+
+function helperForAnswerField(label: string) {
+  const normalized = label.toLocaleLowerCase("tr-TR");
+  if (/problem|analiz/.test(normalized)) {
+    return "Ne oluyor, kim etkileniyor, problem hangi sistem davranışına işaret ediyor?";
+  }
+  if (/doğru|dogru/.test(normalized)) {
+    return "Çözümde işe yarayan başlangıç noktalarını ve iyi niyeti ayır.";
+  }
+  if (/eksik|riskli/.test(normalized)) {
+    return "Hangi teknik veya production riski gözden kaçmış?";
+  }
+  if (/feedback|geri bildirim/.test(normalized)) {
+    return "Yapıcı, öğretici ve somut bir code review dili kullan.";
+  }
+  if (/ekip|standard/.test(normalized)) {
+    return "Bu hatanın tekrarını önleyecek takım pratiği veya guardrail ne olur?";
+  }
+  if (/rollout|risk azaltma/.test(normalized)) {
+    return "Canlıya alma, izleme, rollback veya kademeli geçiş planını düşün.";
+  }
+  if (/kök|kok|debug|inceleme|araştırma/.test(normalized)) {
+    return "Hangi request, state, log, response, cache veya veri kaynağını kontrol edersin?";
+  }
+  if (/kalıcı|çözüm|cozum|tasarım|tasarim/.test(normalized)) {
+    return "Geçici fix yerine kalıcı akışı nasıl tasarlarsın?";
+  }
+  if (/trade|alternatif|kıyas/.test(normalized)) {
+    return "Hangi alternatifleri düşündün, neden birini seçtin?";
+  }
+  if (/edge|production|risk/.test(normalized)) {
+    return "Bu çözüm hangi durumda zayıf kalabilir?";
+  }
+  return "Bu bölümde düşünme adımını kısa ve somut şekilde anlat.";
+}
+
+function ownershipHint(question: string, index: number) {
+  const normalized = question.toLocaleLowerCase("tr-TR");
+  if (/karar|neden|kritik/.test(normalized)) return "Hangi kanıta bakardınız?";
+  if (/test|reproduce|gerçek proje|gercek proje/.test(normalized)) {
+    return "Bu kararı nasıl doğrularsınız?";
+  }
+  if (/risk|zayıf|zayif|production/.test(normalized)) {
+    return "Production’da hangi risk kalır?";
+  }
+  if (/alternatif|trade|seç/.test(normalized)) {
+    return "Hangi alternatifleri elediniz?";
+  }
+  return [
+    "Hangi kanıta bakardınız?",
+    "Hangi alternatifleri elediniz?",
+    "Production’da hangi risk kalır?",
+    "Bu kararı nasıl doğrularsınız?",
+  ][index % 4];
+}
+
+function canContinueStep(
+  step: ApplicationStepKey,
+  state: FormState,
+  answerFields: string[],
+  _isSeniorReview: boolean,
+  workStyleQuestionCount: number,
+  englishQuestions: EnglishRoleFitQuestion[]
+) {
+  if (step === "profile") {
+    return (
+      state.profile.fullName.trim().length > 1 &&
+      isValidEmail(state.profile.email) &&
+      isValidPhone(state.profile.phone) &&
+      state.profile.experienceLevel !== ""
+    );
+  }
+  if (step === "scenario") {
+    return answerFields.some((field) => state.scenarioAnswers[field]?.trim());
+  }
+  if (step === "english") {
+    return englishQuestions.some((question) =>
+      state.englishAnswers[question.id]?.trim()
+    );
+  }
+  if (step === "github") {
+    return isBlankOrValidGithubRepositoryUrl(state.githubProject.repositoryUrl);
+  }
+  if (step === "motivation") {
+    return state.motivation.trim().length >= 30;
+  }
+  if (step === "workstyle") {
+    return Object.keys(state.workStyleAnswers).length >= workStyleQuestionCount;
+  }
+  return true;
+}
+
+type ApplicationStepKey =
+  | "profile"
+  | "skills"
+  | "scenario"
+  | "english"
+  | "ownership"
+  | "github"
+  | "motivation"
+  | "workstyle"
+  | "complete";
+
+function buildApplicationStepKeys(
+  englishEnabled: boolean
+): ApplicationStepKey[] {
+  return [
+    "profile",
+    "skills",
+    "scenario",
+    ...(englishEnabled ? (["english"] as const) : []),
+    "ownership",
+    "github",
+    "motivation",
+    "workstyle",
+    "complete",
+  ];
+}
+
+function buildApplicationStepLabels(
+  isSeniorReview: boolean,
+  englishEnabled: boolean
+) {
+  return [
+    "Profil",
+    "Yetenekler",
+    isSeniorReview ? "Senior İnceleme" : "Senaryo",
+    ...(englishEnabled ? ["İngilizce Rol Uyumu"] : []),
+    isSeniorReview ? "Kararı Sahiplenme" : "Sahiplenme",
+    "GitHub",
+    "Motivasyon",
+    isSeniorReview ? "Teknik Karar Eğilimi" : "Çalışma Tarzı",
+    "Tamamlama",
+  ];
+}
+
+function normalizeOptionalUrl(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+const DEFAULT_SUBMISSION_ERROR =
+  "Başvuru gönderilirken bir sorun oluştu. Lütfen bilgileri kontrol edip tekrar deneyin.";
+
+function friendlySubmissionError(status: number, error?: string) {
+  if (error && !/validation failed|invalid input|path:|zod|debug/i.test(error)) {
+    return error;
+  }
+  if (status === 400) return DEFAULT_SUBMISSION_ERROR;
+  return DEFAULT_SUBMISSION_ERROR;
+}
+
+function isBlankOrValidGithubRepositoryUrl(value: string) {
+  const normalized = normalizeOptionalUrl(value);
+  if (!normalized) return true;
+  return /^https?:\/\/(www\.)?github\.com\/[^/\s]+\/[^/\s]+\/?$/i.test(
+    normalized
+  );
+}
+
+function isValidEmail(value: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(value.trim());
+}
+
+function isValidPhone(value: string) {
+  const digits = value.trim().replace(/\D/g, "");
+  let normalized = digits;
+  if (normalized.length === 12 && normalized.startsWith("90")) {
+    normalized = normalized.slice(2);
+  }
+  if (normalized.length === 11 && normalized.startsWith("0")) {
+    normalized = normalized.slice(1);
+  }
+  return normalized.length >= 10;
+}
+
+function answerQualityWarning(
+  value: string,
+  kind: "scenario" | "follow_up"
+) {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return kind === "scenario"
+      ? "Boş bırakabilirsiniz; ancak bu alan değerlendirme kanıtınızı zayıflatabilir."
+      : "Boş bırakabilirsiniz; ancak çözümü sahiplenme sinyali ölçülemeyebilir.";
+  }
+  if (looksInsufficientAnswer(trimmed)) {
+    return kind === "scenario"
+      ? "Bu yanıt teknik değerlendirme için yeterli görünmüyor. Daha açıklayıcı yazabilir veya boş kabul ederek devam edebilirsiniz."
+      : "Bu yanıt sahiplenme sinyali için yeterli görünmüyor. İsterseniz biraz daha açıklayabilirsiniz.";
+  }
+  return "";
+}
+
+function looksInsufficientAnswer(value: string) {
+  const normalized = value.toLocaleLowerCase("tr-TR").trim();
+  const compact = normalized.replace(/\s+/g, "");
+  if (
+    /^(?:as+d+)+a*$|^asdf\w*$|^qwerty\w*$|^123+123*$|^(?:test|deneme|bilmiyorum|yok|hayır|hayir|no|-|n\/?a)$/.test(
+      normalized
+    )
+  ) {
+    return true;
+  }
+  if (/^\d+$/.test(compact)) return true;
+  if (/^(\w{2,5})\1{2,}$/.test(compact)) return true;
+  const hasTechnicalTerm =
+    /sql|event|dashboard|funnel|metric|metrik|segment|api|db|veri|log|cache|state|request|response|test|debug|user_id|timestamp|query|sorgu|tablo|tracking/i.test(
+      value
+    );
+  const words = normalized
+    .split(/\s+/)
+    .filter((word) => /[a-zçğıöşü]{3,}/i.test(word));
+  return value.length < 30 && !hasTechnicalTerm && words.length < 5;
+}

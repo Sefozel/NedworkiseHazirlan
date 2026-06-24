@@ -1,0 +1,19 @@
+{
+  "id": "strong_senior_fullstack_edtech",
+  "technicalScenario": { "min": 82, "max": 92 },
+  "overallFit": { "min": 74, "max": 86 },
+  "allowedSegments": ["B"],
+  "requiredPhrases": ["metric|report API|dashboard|validation|versioning|review"],
+  "forbiddenPhrases": [
+    {
+      "pattern": "funnel|COUNT\\(DISTINCT user_id\\)|onboarding_step",
+      "locations": ["evaluation.interviewQuestions", "evaluation.miniVerificationQuestions"]
+    },
+    {
+      "pattern": "metric dictionary.*önerisi sunmaz|validation kontrol adımı önermez",
+      "locations": ["debug.weakSignalsDetected"]
+    }
+  ],
+  "githubContributionWeight": 0,
+  "candidateSkillMatchMaxAbsImpact": 2
+}

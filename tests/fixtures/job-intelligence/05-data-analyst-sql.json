@@ -1,0 +1,14 @@
+{
+  "id": "data-analyst-sql",
+  "title": "Data Analyst + SQL",
+  "language": "en",
+  "jobText": "Title: Data Analyst. Responsibilities include writing SQL queries for business reporting, analyzing product metrics, preparing dashboards, investigating funnel changes, validating data quality, and communicating insights to product and operations teams. Required: SQL, Excel or Google Sheets, dashboarding, statistics basics, and clear stakeholder communication. Preferred: Python, dbt exposure, and experience with BI tools.",
+  "expected": {
+    "roleFamilies": ["Data"],
+    "roleLabels": ["Data Analyst"],
+    "mustIncludeCoreSkills": ["SQL", "analytics", "reporting"],
+    "mustIncludeFocus": ["analysis"],
+    "mustAvoidPrimaryRoles": ["Database Administrator"],
+    "mustAvoidFocus": ["DBA operations", "backup/recovery", "replication"]
+  }
+}
