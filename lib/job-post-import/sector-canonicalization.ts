@@ -67,6 +67,32 @@ export function canonicalizeImportedSector({
   }
 
   const mapped =
+    matchTextSector(text, allowed, [
+      "artificial intelligence",
+      "machine learning",
+      "large language model",
+      "llm",
+      "chatbot",
+      "rag",
+      "model evaluation",
+    ], [
+      "ai ml",
+      "artificial intelligence",
+      "machine learning",
+    ]) ??
+    matchTextSector(text, allowed, [
+      "software technology",
+      "software platform",
+      "software product",
+      "technology services",
+      "software services",
+      "web based business application",
+    ], [
+      "software technology",
+      "software",
+      "technology",
+      "saas",
+    ]) ??
     matchTextSector(text, allowed, ["insurtech", "insurance", "sigorta"], [
       "insurtech",
       "insurance",
@@ -98,7 +124,7 @@ export function canonicalizeImportedSector({
     companyDescription?.trim() ||
     "ilan metni";
   const hasStrongSignal =
-    /insurtech|insurance|sigorta|fintech|marketplace|pazaryeri|pazar yeri|e-?commerce|edtech|healthtech|logistics|lojistik|gaming|mobile game|oyun/.test(
+    /artificial intelligence|\bai\b|machine learning|\bml\b|large language model|\bllm\b|chatbot|rag|software platform|software product|technology services|software services|insurtech|insurance|sigorta|fintech|marketplace|pazaryeri|pazar yeri|e-?commerce|edtech|healthtech|logistics|lojistik|gaming|mobile game|oyun/.test(
       text
     );
 
@@ -153,7 +179,7 @@ function hasItConsultingSignal(text: string) {
 
 function hasOwnedIndustrySignal(value: string) {
   const normalized = normalizeSectorText(value);
-  return /insurtech|insurance|sigorta|fintech|marketplace|pazaryeri|ecommerce|eticaret|edtech|healthtech|logistics|lojistik|gaming|game|oyun/.test(
+  return /artificial intelligence|\bai\b|machine learning|\bml\b|large language model|\bllm\b|chatbot|rag|software platform|software product|technology services|software services|insurtech|insurance|sigorta|fintech|marketplace|pazaryeri|ecommerce|eticaret|edtech|healthtech|logistics|lojistik|gaming|game|oyun/.test(
     normalized
   );
 }

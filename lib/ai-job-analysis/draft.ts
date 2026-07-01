@@ -17,6 +17,11 @@ import {
   buildEvidenceCatalog,
   toModelEvidenceCatalog,
 } from "@/lib/job-intelligence/evidence-catalog";
+import {
+  JOB_AUTOFILL_NORMALIZATION_VERSION,
+  normalizeJobAutofillDraft,
+  validateJobAutofillDraft,
+} from "@/lib/job-autofill-normalization";
 import type { JobIntelligenceInput } from "@/lib/job-intelligence/types";
 import type { JobIntelligenceSnapshotOutput } from "@/lib/job-intelligence/schema";
 
@@ -400,18 +405,27 @@ export function aiDraftToImportAnalysis({
   draft,
   accountCompanyName,
   canUseImportedContextOverride,
+  rawJobPostText,
 }: {
   draft: AiJobAnalysisDraft;
   accountCompanyName?: string | null;
   canUseImportedContextOverride: boolean;
+  rawJobPostText?: string | null;
 }): AiJobPostImportAnalysis {
-  const sector = canonicalSector(draft.companyContext.sector.value, draft.companyContext.productType.value, draft.companyContext.companyDescription.value);
+  const normalization = normalizeJobAutofillDraft({
+    draft,
+    rawJobPostText,
+    accountCompanyName,
+    canUseImportedContextOverride,
+  });
+  const validation = validateJobAutofillDraft(normalization);
+  const sector = normalization.sector;
   const companyName = draft.companyContext.postingCompanyName.value ?? "";
-  const roleFamily = uiRoleFamily(draft.role.roleFamily.value, draft.role.title.value, draft.role.specialization.value);
-  const seniority = uiSeniority(draft.role.seniority.value);
-  const coreSkillLabels = draft.skills.core.map((skill) => skill.label);
-  const supportSkillLabels = draft.skills.supporting.map((skill) => skill.label);
-  const preferredSkillLabels = draft.skills.preferred.map((skill) => skill.label);
+  const roleFamily = normalization.roleFamily;
+  const seniority = normalization.seniority;
+  const coreSkillLabels = normalization.coreSkills;
+  const supportSkillLabels = normalization.supportingSkills;
+  const preferredSkillLabels = normalization.preferredSkills;
   const companyStackLabels = draft.skills.companyStackContext.map((skill) => skill.label);
   const skillSignals = splitSkillSignals({
     core: coreSkillLabels,
@@ -421,13 +435,35 @@ export function aiDraftToImportAnalysis({
     evidenceText: evidenceTextForMapper(draft),
   });
   const englishDecision = englishModuleDecision(draft);
-  const responsibilities = draft.role.primaryResponsibilities.value ?? [];
+  const responsibilities = normalization.firstMonthResponsibilities.length
+    ? normalization.firstMonthResponsibilities
+    : draft.role.primaryResponsibilities.value ?? [];
   const focusAreas = [
     ...responsibilities,
     ...coreSkillLabels,
   ].slice(0, 8);
-  const measuredAreas: (typeof SKILL_ATLAS_AREAS)[number][] = [];
-  const scenarioPreference: (typeof SCENARIO_PREFERENCES)[number] = "Debugging senaryosu";
+  const measuredAreas = normalization.measuredAreas;
+  const scenarioPreference = normalization.scenarioPreference;
+  const isAiEvaluationRole = normalization.roleFamily === "AI Evaluation";
+  const normalizedRoleFamilyField = {
+    ...draft.role.roleFamily,
+    value: roleFamily,
+  };
+  const normalizedSpecializationField = {
+    ...draft.role.specialization,
+    value: normalization.specialization,
+  };
+  const normalizedSeniorityField = {
+    ...draft.role.seniority,
+    value: seniority,
+    status: draft.role.seniority.status === "missing" ? "inferred" as const : draft.role.seniority.status,
+  };
+  const normalizedSuccessField = {
+    ...draft.role.successExpectation,
+    value: normalization.successProfile,
+  };
+  const normalizationWarnings = normalization.warnings.map((warning) => warning.message);
+  const validationErrors = validation.errors.map((error) => `Autofill validation: ${error}`);
 
   return {
     source: "openai_job_intelligence",
@@ -442,19 +478,19 @@ export function aiDraftToImportAnalysis({
     },
     role: {
       title: toExtracted(draft.role.title),
-      family: toExtracted({ ...draft.role.roleFamily, value: roleFamily }),
-      specialization: toExtracted(draft.role.specialization),
-      seniority: toExtracted({ ...draft.role.seniority, value: seniority }),
+      family: toExtracted(normalizedRoleFamilyField),
+      specialization: toExtracted(normalizedSpecializationField),
+      seniority: toExtracted(normalizedSeniorityField),
       summary: toExtracted(draft.role.summary),
-      successExpectation: toExtracted(draft.role.successExpectation),
+      successExpectation: toExtracted(normalizedSuccessField),
     },
     responsibilities: toExtracted(draft.role.primaryResponsibilities),
     requiredQualifications: fieldFromList(coreSkillLabels, "inferred", draft.skills.core.flatMap((skill) => skill.evidence)),
     preferredQualifications: fieldFromList(preferredSkillLabels, "inferred", draft.skills.preferred.flatMap((skill) => skill.evidence)),
-    technologies: fieldFromList(skillSignals.technologies, "inferred", []),
+    technologies: fieldFromList(normalization.technologies.length ? normalization.technologies : skillSignals.technologies, "inferred", []),
     technologyGroups: {
       primaryTechnologies: fieldFromList(
-        skillSignals.coreTechnologies,
+        normalization.technologies.length ? normalization.technologies : skillSignals.coreTechnologies,
         "inferred",
         []
       ),
@@ -480,23 +516,48 @@ export function aiDraftToImportAnalysis({
       recommendedIntensity: toExtracted(draft.languageRequirements.suggestedModuleIntensity),
     },
     practical: {
-      location: toExtracted(draft.employment.location),
-      workModel: toExtracted(draft.employment.workModel),
+      location: toExtracted({
+        ...draft.employment.location,
+        value: normalization.employment.location ?? draft.employment.location.value,
+        status: normalization.employment.location ? "inferred" : draft.employment.location.status,
+        confidence: normalization.employment.location ? 0.85 : draft.employment.location.confidence,
+      }),
+      workModel: toExtracted({
+        ...draft.employment.workModel,
+        value: normalization.employment.workModel ?? draft.employment.workModel.value,
+        status: normalization.employment.workModel ? "inferred" : draft.employment.workModel.status,
+        confidence: normalization.employment.workModel ? 0.85 : draft.employment.workModel.confidence,
+      }),
       salaryRange: {
-        value: salaryRangeText(draft),
-        confidence: confidenceLabel(draft.employment.compensation.confidence, draft.employment.compensation.status),
-        sourceSnippet: draft.employment.compensation.evidence[0]?.quote ?? null,
-        needsHumanReview: draft.employment.compensation.status !== "explicit",
+        value: normalization.employment.salaryRange ?? salaryRangeText(draft),
+        confidence: normalization.employment.salaryRange
+          ? "HIGH"
+          : confidenceLabel(draft.employment.compensation.confidence, draft.employment.compensation.status),
+        sourceSnippet: draft.employment.compensation.evidence[0]?.quote ?? normalization.employment.salaryRange ?? null,
+        needsHumanReview: draft.employment.compensation.status !== "explicit" && !normalization.employment.salaryRange,
       },
-      employmentType: toExtracted(draft.employment.jobType),
-      contractType: toExtracted(draft.employment.contractType),
+      employmentType: toExtracted({
+        ...draft.employment.jobType,
+        value: normalization.employment.employmentType ?? draft.employment.jobType.value,
+        status: normalization.employment.employmentType ? "inferred" : draft.employment.jobType.status,
+        confidence: normalization.employment.employmentType ? 0.85 : draft.employment.jobType.confidence,
+      }),
+      contractType: toExtracted({
+        ...draft.employment.contractType,
+        value: [
+          normalization.employment.contractType ?? draft.employment.contractType.value,
+          normalization.employment.commitment,
+        ].filter(Boolean).join(" · ") || null,
+        status: normalization.employment.contractType || normalization.employment.commitment ? "inferred" : draft.employment.contractType.status,
+        confidence: normalization.employment.contractType || normalization.employment.commitment ? 0.85 : draft.employment.contractType.confidence,
+      }),
       startDate: emptyExtracted<string>(null),
       onCallOrShift: emptyExtracted<string>(null),
     },
     nedaSuggestions: {
-      measuredAreas: fieldFromList(measuredAreas, "inferred", []),
+      measuredAreas: fieldFromList(measuredAreas, measuredAreas.length ? "inferred" : "missing", []),
       scenarioDomains: fieldFromList([], "missing", []),
-      scenarioTypes: fieldFromList([], "missing", []),
+      scenarioTypes: fieldFromList([scenarioPreference], "inferred", []),
       interviewFocus: fieldFromList([], "missing", []),
     },
     nedaSuggestionEvidence: {
@@ -508,9 +569,12 @@ export function aiDraftToImportAnalysis({
     warnings: {
       missingFields: missingFields(draft),
       reviewFields: reviewFields(draft),
-      seniorityWarnings: draft.role.seniority.status === "missing" ? ["Kıdem firma tarafından netleştirilmeli."] : [],
-      roleComplexityWarnings: [],
-      scenarioWarnings: draft.readiness === "blocked" ? ["Senaryo için kritik bilgiler eksik."] : [],
+      seniorityWarnings: draft.role.seniority.status === "missing" && !normalization.guards.noTechnicalBackground ? ["Kıdem firma tarafından netleştirilmeli."] : [],
+      roleComplexityWarnings: normalizationWarnings,
+      scenarioWarnings: [
+        ...(draft.readiness === "blocked" ? ["Senaryo için kritik bilgiler eksik."] : []),
+        ...validationErrors,
+      ],
       companyMismatchWarnings:
         accountCompanyName && companyName && normalize(accountCompanyName) !== normalize(companyName)
           ? [`İlan şirketi ${companyName}; hesap şirketi ${accountCompanyName}. Firma bağlamı ayrı tutuldu.`]
@@ -518,12 +582,12 @@ export function aiDraftToImportAnalysis({
     },
     importContext: {
       rawJobPostHash: draft.sourceHash,
-      importVersion: 100,
+      importVersion: 200,
       accountCompanyName: accountCompanyName ?? undefined,
       importedCompanyName: companyName || undefined,
       originalSectorLabel: draft.companyContext.sector.value ?? undefined,
       canonicalSector: sector,
-      sectorMappingReason: "OpenAI draft sector mapped to existing NEDA sector option.",
+      sectorMappingReason: `${JOB_AUTOFILL_NORMALIZATION_VERSION}: OpenAI draft sector mapped with role-aware guards.`,
       sectorMappingConfidence: nonMissingConfidenceLabel(
         draft.companyContext.sector.confidence,
         draft.companyContext.sector.status
@@ -537,29 +601,34 @@ export function aiDraftToImportAnalysis({
     prefill: {
       companyName,
       sector,
-      productType: draft.companyContext.productType.value ?? "",
-      targetUsers: (draft.companyContext.targetUsers.value ?? []).join(", "),
-      companyDescription: draft.companyContext.companyDescription.value ?? "",
-      realBusinessProblems: responsibilities.map((item) => `- ${item}`).join("\n"),
-      jobTitle: draft.role.title.value ?? "",
+      productType: normalization.productType,
+      targetUsers: normalization.targetUsers.join(", "),
+      companyDescription: normalization.companyDescription,
+      realBusinessProblems: normalization.businessProblem,
+      jobTitle: normalization.roleTitle,
       roleFamily,
       seniority,
       jobPostText: draft.role.summary.value ?? "",
       firstMonthResponsibilities: responsibilities.map((item) => `- ${item}`).join("\n"),
-      successDefinition: draft.role.successExpectation.value ?? "",
-      techStackText: skillSignals.technologies.join(", "),
+      successDefinition: normalization.successProfile,
+      techStackText: (normalization.technologies.length ? normalization.technologies : skillSignals.technologies).join(", "),
       mustHaveSkillsText: coreSkillLabels.join(", "),
       niceToHaveSkillsText: [...supportSkillLabels, ...preferredSkillLabels].join(", "),
-      criticalSkillAreas: [],
-      evaluationPriorities: [],
+      criticalSkillAreas: normalization.criticalSkillAreas,
+      evaluationPriorities: normalization.evaluationPriorities,
       analysisDepth: "Dengeli Analiz",
       candidateTimeLimit: seniority === "Intern" || seniority === "Junior" ? "12 dakika" : "20 dakika",
       scenarioPreference,
       wantsCustomScenario: false,
       customScenarioText: "",
       customScenarioGoal: "",
-      englishModuleEnabled: englishDecision.value !== "Kapalı kalsın",
-      englishModuleUseCases: englishDecision.value === "Kapalı kalsın" ? [] : ["Teknik doküman / yazılı iletişim"],
+      englishModuleEnabled: isAiEvaluationRole || englishDecision.value !== "Kapalı kalsın",
+      englishModuleUseCases: isAiEvaluationRole
+        ? [
+            "Kısa ve gerekçeli değerlendirme yazabilsin",
+            "Global ekipte yazılı iletişim kurabilsin",
+          ]
+        : englishDecision.value === "Kapalı kalsın" ? [] : ["Teknik dokümanları anlayabilsin"],
       englishModuleIntensity: "SHORT",
       englishScoreImpact: "REPORT_ONLY",
       voiceInterviewLanguageMode: "TURKISH",

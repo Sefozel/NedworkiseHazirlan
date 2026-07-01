@@ -270,7 +270,7 @@ export default async function PublicJobDetailPage({
                 Bu rol sana uygun görünüyor mu?
               </h2>
               <div className="mt-4 flex flex-col justify-center gap-2 sm:flex-row">
-                <Link href={job.publicApplyPath}>
+                <Link href={job.publicApplyPath} data-testid="candidate-start-application">
                   <Button className="w-full gap-2 sm:w-auto">
                     Başvuruyu başlat
                     <ArrowRight className="h-4 w-4" />
@@ -342,6 +342,13 @@ function ApplicationCard({ job }: { job: PublicJobDetail }) {
             value={job.candidateTimeLimit}
           />
           <Fact icon={Sparkles} label="Değerlendirme" value={job.scenarioType} />
+          {job.scenarioFormatLabel ? (
+            <Fact
+              icon={Target}
+              label="Senaryo formatı"
+              value={job.scenarioFormatLabel}
+            />
+          ) : null}
           {job.englishModuleEnabled ? (
             <Fact
               icon={Languages}
@@ -350,7 +357,7 @@ function ApplicationCard({ job }: { job: PublicJobDetail }) {
             />
           ) : null}
         </div>
-        <Link href={job.publicApplyPath}>
+        <Link href={job.publicApplyPath} data-testid="candidate-start-application">
           <Button className="w-full gap-2">
             Başvuruyu başlat
             <ArrowRight className="h-4 w-4" />

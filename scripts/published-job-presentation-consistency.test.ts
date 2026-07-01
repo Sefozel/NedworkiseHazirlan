@@ -10,6 +10,7 @@ import {
   normalizeSuccessExpectation,
   splitPresentationList,
 } from "../lib/published-job-presentation";
+import { candidateFacingScenarioDisplay } from "../lib/public-jobs";
 import { resolveEnglishAssessmentMode } from "../lib/english-role-fit";
 import type { SavedJobAnalysis } from "../lib/job-analysis-db";
 import {
@@ -83,6 +84,26 @@ function main() {
     "active"
   );
   assert.equal(resolveEnglishAssessmentMode({ enabled: false }), "disabled");
+  assert.deepEqual(
+    candidateFacingScenarioDisplay({
+      scenarioFormat: "internal_tool_implementation",
+      scenarioType: "Uçtan uca implementation",
+    }),
+    {
+      categoryLabel: "Teknik senaryo",
+      detailLabel: "İç operasyon paneli geliştirme",
+    }
+  );
+  assert.deepEqual(
+    candidateFacingScenarioDisplay({
+      scenarioFormat: "customer_support_troubleshooting",
+      scenarioType: "Customer ticket escalation",
+    }),
+    {
+      categoryLabel: "Teknik destek vakası",
+      detailLabel: "Müşteri / destek vakası incelemesi",
+    }
+  );
 
   const snapshot = buildAiScenarioInputSnapshot(
     savedAnalysisFromPresentation(presentation),

@@ -98,6 +98,9 @@ export function normalizeCanonicalRoleFamily(value: string): CanonicalRoleFamily
   if (/\b(data engineer|pipeline|etl|elt|warehouse|lakehouse)\b/.test(text)) {
     return "data_engineering";
   }
+  if (/\b(ai evaluation|llm evaluation|ai response|model response|response quality|prompt evaluation|chatbot tester)\b/.test(text)) {
+    return "applied_ai_ml_llm";
+  }
   if (/\b(ai engineering|applied ai|machine learning|ml|llm|rag|model|prompt)\b/.test(text)) {
     return "applied_ai_ml_llm";
   }
@@ -106,7 +109,7 @@ export function normalizeCanonicalRoleFamily(value: string): CanonicalRoleFamily
     return "cloud_devops_sre";
   }
   if (/\b(security|cybersecurity|threat|privacy)\b/.test(text)) return "cybersecurity";
-  if (/\b(support|implementation|integration consultant|customer engineer)\b/.test(text)) {
+  if (/\b(support engineer|technical support|customer support|implementation consultant|integration consultant|customer engineer|customer implementation|client onboarding|customer onboarding)\b/.test(text)) {
     return "support_implementation";
   }
   if (/\b(mobile|ios|android|react native|flutter)\b/.test(text)) return "mobile_engineering";

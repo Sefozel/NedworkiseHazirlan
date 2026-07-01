@@ -22,10 +22,16 @@ import type {
   AiScenarioInputSnapshot,
 } from "@/lib/ai-scenario-generation/types";
 import { validateAiScenarioOutput } from "@/lib/ai-scenario-generation/validator";
-import { SCENARIO_DATA_PACK_VERSION } from "@/lib/scenario-data-pack";
+import {
+  ROLE_CAPABILITY_TAXONOMY_VERSION,
+  SCENARIO_CASE_SPEC_VERSION,
+  SCENARIO_WORK_PACK_CONTEXT_VERSION,
+  SCENARIO_WORK_PACK_PROMPT_VERSION,
+  SCENARIO_WORK_PACK_VERSION,
+} from "@/lib/scenario-work-pack";
 
 export const AI_SCENARIO_CONTEXT_VERSION =
-  "scenario-context-presentation-data-pack-v1";
+  SCENARIO_WORK_PACK_CONTEXT_VERSION;
 
 export async function generateAiScenarioDrafts({
   analysis,
@@ -211,7 +217,10 @@ export function buildAiScenarioCacheIdentity({
     payloadHash: sha256Json({
       inputSnapshot,
       contextVersion: AI_SCENARIO_CONTEXT_VERSION,
-      dataPackVersion: SCENARIO_DATA_PACK_VERSION,
+      roleCapabilityTaxonomyVersion: ROLE_CAPABILITY_TAXONOMY_VERSION,
+      caseSpecVersion: SCENARIO_CASE_SPEC_VERSION,
+      workPackVersion: SCENARIO_WORK_PACK_VERSION,
+      workPackPromptVersion: SCENARIO_WORK_PACK_PROMPT_VERSION,
       deterministicEngine: "scenario-engine-v2",
       approvedEvaluationPlanSchema:
         analysis.approvedEvaluationPlan?.schemaVersion ?? null,

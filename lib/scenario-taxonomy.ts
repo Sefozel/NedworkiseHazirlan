@@ -1,8 +1,11 @@
 export type ScenarioFormatKey =
   | "CODE_DEBUGGING"
+  | "FEATURE_IMPLEMENTATION"
+  | "INTERNAL_TOOL_IMPLEMENTATION"
   | "OPERATIONAL_INCIDENT_REVIEW"
   | "DATA_METRIC_ANALYSIS"
   | "TEST_VALIDATION"
+  | "AI_RESPONSE_EVALUATION"
   | "SYSTEM_DESIGN_DECISION"
   | "CUSTOMER_SUPPORT_TRIAGE"
   | "PROCESS_DOCUMENTATION";
@@ -16,9 +19,12 @@ export type ScenarioTaxonomyDisplay = {
 
 export const SCENARIO_FORMAT_LABELS: Record<ScenarioFormatKey, string> = {
   CODE_DEBUGGING: "Kod okuma ve debugging",
+  FEATURE_IMPLEMENTATION: "Özellik geliştirme",
+  INTERNAL_TOOL_IMPLEMENTATION: "İç operasyon paneli geliştirme",
   OPERATIONAL_INCIDENT_REVIEW: "Operasyonel incident incelemesi",
   DATA_METRIC_ANALYSIS: "Veri / metrik analizi",
   TEST_VALIDATION: "Test ve doğrulama senaryosu",
+  AI_RESPONSE_EVALUATION: "Yanıt değerlendirme senaryosu",
   SYSTEM_DESIGN_DECISION: "Sistem / tasarım kararı",
   CUSTOMER_SUPPORT_TRIAGE: "Müşteri / destek vakası incelemesi",
   PROCESS_DOCUMENTATION: "Süreç / dokümantasyon senaryosu",
@@ -66,6 +72,10 @@ export function deriveScenarioTaxonomy(
     ...(input.selectionTags ?? []),
   ].join(" "));
 
+  if (isAiEvaluationScenarioText(text)) {
+    return aiEvaluationScenarioTaxonomy(text);
+  }
+
   if (isDatabaseOperationsText(text)) {
     return databaseScenarioTaxonomy(text);
   }
@@ -78,11 +88,21 @@ export function deriveScenarioTaxonomy(
     ]);
   }
 
-  if (isCustomerSupportText(text)) {
-    return taxonomy("CUSTOMER_SUPPORT_TRIAGE", "Müşteri problemi / teknik destek triage", [
-      "Customer issue",
-      "Evidence collection",
-      "Escalation",
+  if (isInternalToolImplementationText(text, roleFamilyText)) {
+    return taxonomy("INTERNAL_TOOL_IMPLEMENTATION", "İç operasyon paneli / full-stack feature", [
+      "Internal tool",
+      "API + UI flow",
+      "Data validation",
+      "Feature implementation",
+    ]);
+  }
+
+  if (isFeatureImplementationText(text, roleFamilyText)) {
+    return taxonomy("FEATURE_IMPLEMENTATION", "Feature implementation / API + UI flow", [
+      "Feature implementation",
+      "API + UI flow",
+      "Validation",
+      "Data model",
     ]);
   }
 
@@ -114,7 +134,7 @@ export function deriveScenarioTaxonomy(
   }
 
   if (roleFamilyText.includes("backend") || isBackendText(text)) {
-    return taxonomy("CODE_DEBUGGING", "API contract / data consistency", [
+    return taxonomy("FEATURE_IMPLEMENTATION", "API contract / data consistency", [
       "API contract",
       "Service logic",
       "Data access",
@@ -123,7 +143,7 @@ export function deriveScenarioTaxonomy(
   }
 
   if (roleFamilyText.includes("frontend") || isFrontendText(text)) {
-    return taxonomy("CODE_DEBUGGING", "API response / UI state consistency", [
+    return taxonomy("FEATURE_IMPLEMENTATION", "API response / UI state consistency", [
       "API response",
       "Component state",
       "Loading / error",
@@ -143,6 +163,14 @@ export function deriveScenarioTaxonomy(
       "Test design",
       "Validation",
       "Regression",
+    ]);
+  }
+
+  if (isCustomerSupportText(text)) {
+    return taxonomy("CUSTOMER_SUPPORT_TRIAGE", "Müşteri problemi / teknik destek triage", [
+      "Customer issue",
+      "Evidence collection",
+      "Escalation",
     ]);
   }
 
@@ -182,6 +210,10 @@ export function deriveScenarioDomains(
     ...(input.testedSkills ?? []),
     ...(input.measuredSkillAreas ?? []),
   ].join(" "));
+
+  if (isAiEvaluationScenarioText(text)) {
+    return aiEvaluationScenarioTaxonomy(text);
+  }
 
   if (isDatabaseOperationsText(text)) {
     return databaseScenarioTaxonomy(
@@ -402,6 +434,72 @@ function isSeniorReviewText(text: string) {
   return hasAny(text, ["senior_review", "senior review", "teknik liderlik", "review simulasyonu"]);
 }
 
+function isAiEvaluationScenarioText(text: string) {
+  return hasAny(text, [
+    "ai evaluation",
+    "llm evaluation",
+    "chatbot tester",
+    "chatbot response",
+    "response evaluation",
+    "response quality",
+    "yanit degerlendirme",
+    "yanıt değerlendirme",
+    "iki yanit",
+    "iki yanıt",
+    "yanit a",
+    "yanıt a",
+    "yanit b",
+    "yanıt b",
+    "structured feedback",
+    "failure mode",
+    "safety bias",
+    "bias review",
+  ]);
+}
+
+function aiEvaluationScenarioTaxonomy(text: string): ScenarioTaxonomyDisplay {
+  if (
+    hasAny(text, [
+      "yanit a",
+      "yanıt a",
+      "yanit b",
+      "yanıt b",
+      "compare",
+      "comparison",
+      "karsilastir",
+      "karşılaştır",
+      "iki yanit",
+      "iki yanıt",
+    ])
+  ) {
+    return taxonomy("AI_RESPONSE_EVALUATION", "LLM kalite karşılaştırması", [
+      "Yanıt değerlendirme",
+      "Kanıta dayalı değerlendirme",
+      "Quality review",
+      "Tone analysis",
+    ]);
+  }
+  if (hasAny(text, ["bias", "safety", "guvenlik", "güvenlik", "onyargi", "önyargı"])) {
+    return taxonomy("AI_RESPONSE_EVALUATION", "Safety / bias review", [
+      "Safety / bias review",
+      "Failure mode classification",
+      "Structured feedback",
+    ]);
+  }
+  if (hasAny(text, ["prompt", "rubric", "rubrik"])) {
+    return taxonomy("AI_RESPONSE_EVALUATION", "Prompt değerlendirme senaryosu", [
+      "Prompt crafting",
+      "Rubric review",
+      "Structured feedback",
+    ]);
+  }
+  return taxonomy("AI_RESPONSE_EVALUATION", "AI failure mode değerlendirmesi", [
+    "Yanıt değerlendirme",
+    "Failure mode classification",
+    "Structured feedback",
+  ]);
+}
+
 function isDataScenarioText(text: string) {
   return hasAny(text, [
     "data analyst",
@@ -419,20 +517,95 @@ function isDataScenarioText(text: string) {
 
 function isCustomerSupportText(text: string) {
   return hasAny(text, [
-    "support",
+    "support engineer",
     "technical support",
     "customer support",
-    "implementation",
+    "implementation consultant",
+    "integration consultant",
+    "customer engineer",
+    "customer implementation",
+    "client onboarding",
+    "customer onboarding",
     "musteri destek",
     "musteri problemi",
     "musteri vakasi",
+    "musteri sikayeti",
+    "destek talebi",
+    "musteri kurulumu",
     "ticket",
-    "triage",
+    "sla",
+    "incident escalation",
+    "escalation",
+    "eskalasyon",
     "teknik destek",
     "destek uzman",
-    "configuration",
-    "konfigurasyon",
+    "konfigurasyon destek vakasi",
+    "konfigürasyon destek vakası",
   ]);
+}
+
+function isInternalToolImplementationText(text: string, roleFamilyText: string) {
+  const implementationSignals = hasAny(text, [
+    "end to end implementation",
+    "uçtan uca implementation",
+    "uctan uca implementation",
+    "feature implementation",
+    "internal tool",
+    "internal operations",
+    "iç operasyon",
+    "ic operasyon",
+    "admin panel",
+    "dashboard",
+    "panel",
+    "crud",
+    "raporlama",
+    "reporting",
+  ]);
+  const applicationSignals = hasAny(text, [
+    "full stack",
+    "full-stack",
+    "frontend",
+    "backend",
+    "api",
+    "ui",
+    "data model",
+    "veri modeli",
+    "validation",
+    "dogrulama",
+    "react",
+    "node",
+    "nestjs",
+  ]);
+  const roleSignals =
+    roleFamilyText.includes("full") ||
+    roleFamilyText.includes("frontend") ||
+    roleFamilyText.includes("backend") ||
+    roleFamilyText.includes("software");
+  return implementationSignals && (applicationSignals || roleSignals);
+}
+
+function isFeatureImplementationText(text: string, roleFamilyText: string) {
+  const implementationSignals = hasAny(text, [
+    "end to end implementation",
+    "uçtan uca implementation",
+    "uctan uca implementation",
+    "feature implementation",
+    "feature design",
+    "geliştirme",
+    "gelistirme",
+    "api design",
+    "api contract",
+    "ui flow",
+    "data model",
+    "veri modeli",
+    "crud",
+  ]);
+  const roleSignals =
+    roleFamilyText.includes("full") ||
+    roleFamilyText.includes("frontend") ||
+    roleFamilyText.includes("backend") ||
+    roleFamilyText.includes("software");
+  return implementationSignals && roleSignals;
 }
 
 function isPlatformOpsText(text: string) {

@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { CheckCircle2, Clock3, Eye, Loader2, Sparkles } from "lucide-react";
+import { NedaAiProcessingOverlay } from "@/components/ai/neda-ai-processing-overlay";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -16,10 +17,13 @@ import { Stepper, type StepItem } from "@/components/ui/stepper";
 import { Disclosure } from "@/components/ui/disclosure";
 import type { JobAnalysisOutput } from "@/lib/job-analysis";
 import { sortScenarioSuggestionsByVariant } from "@/lib/scenario-engine";
+import { getScenarioPackageVisibilityBlockReason } from "@/lib/scenario-package-visibility";
 import type { ReadyScenarioPackage } from "@/lib/scenario-packages-db";
 import {
   deriveScenarioDomains,
   deriveScenarioTaxonomy,
+  SCENARIO_FORMAT_LABELS,
+  type ScenarioFormatKey,
 } from "@/lib/scenario-taxonomy";
 import type {
   SavedScenarioSuggestion,
@@ -37,7 +41,12 @@ type ApiResponse = {
   provider?: "openai" | "deterministic_fallback";
   fallbackUsed?: boolean;
   warnings?: string[];
+  code?: string;
+  retryable?: boolean;
+  attempts?: number;
+  elapsedMs?: number;
   error?: string;
+  message?: string;
 };
 
 type ScenarioGenerationJobView = {
@@ -80,6 +89,16 @@ export function ScenarioSuggestionsSection({
     React.useState<ReadyScenarioPackage | null>(initialReadyPackage);
   const [isGenerating, setIsGenerating] = React.useState(false);
   const [selectingId, setSelectingId] = React.useState<string | null>(null);
+  const [selectionStartedAt, setSelectionStartedAt] = React.useState<number | null>(
+    null
+  );
+  const [selectionElapsedMs, setSelectionElapsedMs] = React.useState(0);
+  const [selectionFailure, setSelectionFailure] = React.useState<{
+    suggestionId: string;
+    retryable: boolean;
+    attempts?: number;
+    elapsedMs?: number;
+  } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [generationUsage, setGenerationUsage] =
     React.useState<ScenarioGenerationUsage>(initialGenerationUsage);
@@ -199,6 +218,17 @@ export function ScenarioSuggestionsSection({
   }, [activeGenerationJob, refreshGenerationJob]);
 
   React.useEffect(() => {
+    if (!selectingId || !selectionStartedAt) {
+      setSelectionElapsedMs(0);
+      return;
+    }
+    const tick = () => setSelectionElapsedMs(Date.now() - selectionStartedAt);
+    tick();
+    const interval = window.setInterval(tick, 1000);
+    return () => window.clearInterval(interval);
+  }, [selectingId, selectionStartedAt]);
+
+  React.useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("section") !== "scenario-selection") return;
     window.setTimeout(() => {
@@ -211,16 +241,37 @@ export function ScenarioSuggestionsSection({
   const select = async (suggestionId: string) => {
     if (readyPackage) return;
     setSelectingId(suggestionId);
+    setSelectionStartedAt(Date.now());
+    setSelectionElapsedMs(0);
+    setSelectionFailure(null);
     setError(null);
-    const response = await fetch(
-      `/api/scenario-suggestions/${suggestionId}/select`,
-      { method: "POST" }
-    );
-    const json = (await response.json()) as ApiResponse;
+    let response: Response;
+    let json: ApiResponse;
+    try {
+      response = await fetch(`/api/scenario-suggestions/${suggestionId}/select`, {
+        method: "POST",
+      });
+      json = (await response.json()) as ApiResponse;
+    } catch {
+      setSelectingId(null);
+      setSelectionStartedAt(null);
+      setSelectionFailure({ suggestionId, retryable: true });
+      setError("Senaryo çalışma paketi hazırlanamadı. Lütfen tekrar deneyin.");
+      return;
+    }
     setSelectingId(null);
+    setSelectionStartedAt(null);
 
     if (!response.ok || !json.ok || !json.suggestion) {
-      setError(json.error ?? "Senaryo seçimi kaydedilemedi.");
+      setError(json.message ?? json.error ?? "Senaryo seçimi kaydedilemedi.");
+      if (json.retryable || json.code === "WORK_PACK_GENERATION_FAILED") {
+        setSelectionFailure({
+          suggestionId,
+          retryable: Boolean(json.retryable ?? true),
+          attempts: json.attempts,
+          elapsedMs: json.elapsedMs,
+        });
+      }
       return;
     }
 
@@ -256,9 +307,47 @@ export function ScenarioSuggestionsSection({
         jobAnalysisId={jobAnalysisId}
       />
 
+      <NedaAiProcessingOverlay
+        scope={selectingId ? "scenario_work_pack" : "scenario_generation"}
+        title={
+          selectingId
+            ? "NEDA seçilen senaryo için çalışma paketini hazırlıyor"
+            : undefined
+        }
+        subtitle={
+          selectingId
+            ? "Seçtiğiniz senaryoya göre adayın cevaplayacağı sorular, yardımcı materyaller ve değerlendirme akışı oluşturuluyor."
+            : undefined
+        }
+        active={Boolean(isGenerating || activeGenerationJob || selectingId)}
+        variant="page-center"
+        context={{
+          companyName: jobAnalysisSummary.companyName,
+          sector: jobAnalysisSummary.sector,
+          roleTitle: jobAnalysisSummary.jobTitle,
+          roleFamily: jobAnalysisSummary.roleFamily,
+          seniority: jobAnalysisSummary.seniority,
+          technologies: [
+            ...analysisOutput.testedSkillRecommendations,
+            ...analysisOutput.supportingSkillRecommendations,
+          ],
+        }}
+      />
+
       {error && (
-        <div className="rounded-md border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-800 dark:text-red-300">
-          {error}
+        <div className="flex flex-col gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300 sm:flex-row sm:items-center sm:justify-between">
+          <span>{error}</span>
+          {selectionFailure?.retryable && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => select(selectionFailure.suggestionId)}
+              disabled={Boolean(selectingId)}
+            >
+              Tekrar dene
+            </Button>
+          )}
         </div>
       )}
 
@@ -273,6 +362,7 @@ export function ScenarioSuggestionsSection({
         readyPackage={readyPackage}
         isGenerating={isGenerating}
         selectingId={selectingId}
+        selectionElapsedMs={selectionElapsedMs}
         generationUsage={generationUsage}
         generationStatus={generationStatus}
         generationJob={generationJob}
@@ -540,6 +630,7 @@ function ScenarioSelectionPanel({
   readyPackage,
   isGenerating,
   selectingId,
+  selectionElapsedMs,
   generationUsage,
   generationStatus,
   generationJob,
@@ -553,6 +644,7 @@ function ScenarioSelectionPanel({
   readyPackage: ReadyScenarioPackage | null;
   isGenerating: boolean;
   selectingId: string | null;
+  selectionElapsedMs: number;
   generationUsage: ScenarioGenerationUsage;
   generationStatus: {
     provider?: "openai" | "deterministic_fallback";
@@ -636,6 +728,9 @@ function ScenarioSelectionPanel({
         </div>
       </CardHeader>
       <CardContent>
+        {selectingId && (
+          <WorkPackSelectionProgress elapsedMs={selectionElapsedMs} />
+        )}
         {activeJob && generationJob && (
           <div className="mb-4 rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50/70 dark:bg-sky-950/40 p-3 text-sm text-sky-900 dark:text-sky-300">
             <p className="font-semibold">{generationJob.userTitle}</p>
@@ -678,6 +773,43 @@ function ScenarioSelectionPanel({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function WorkPackSelectionProgress({ elapsedMs }: { elapsedMs: number }) {
+  return (
+    <div className="mb-4 rounded-md border border-sky-100 bg-sky-50/80 p-3 text-sm text-sky-950 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-200">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 font-semibold">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          NEDA seçilen senaryo için çalışma paketini hazırlıyor
+        </div>
+        <span className="text-xs font-medium">
+          Geçen süre: {formatElapsedDuration(elapsedMs)}
+        </span>
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-4">
+        {[
+          "Seçilen senaryo okunuyor",
+          "Aday görevleri tasarlanıyor",
+          "Yardımcı materyaller oluşturuluyor",
+          "Materyal-soru bağlantıları doğrulanıyor",
+          "Domain ve kalite kontrolü yapılıyor",
+          "Gerekirse yeniden deneniyor",
+        ].map((step) => (
+          <div
+            key={step}
+            className="rounded-md border border-sky-100 bg-white/70 px-3 py-2 text-xs font-medium text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-200"
+          >
+            {step}
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-xs leading-relaxed text-sky-800 dark:text-sky-300/80">
+        İşlem beklenenden uzun sürerse NEDA kalite kontrol geçmezse süre sınırı
+        içinde yeniden deneyecek. Hatalı veya yedek materyal göstermiyoruz.
+      </p>
+    </div>
   );
 }
 
@@ -835,6 +967,34 @@ function ReadyPackagePanel({
           >
             İlanı yayınla
           </Link>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const blockReason = getScenarioPackageVisibilityBlockReason(readyPackage);
+  if (blockReason) {
+    return (
+      <Card className="border-amber-200 bg-amber-50/50 dark:border-amber-900/50 dark:bg-amber-950/30">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-base">
+                Paket kalite kontrolünden geçmedi
+              </CardTitle>
+              <CardDescription>
+                Hatalı veya yedek materyal göstermiyoruz. Senaryo paketinin
+                tekrar oluşturulması gerekiyor.
+              </CardDescription>
+            </div>
+            <Badge className="bg-amber-600 text-white hover:bg-amber-600">
+              Hazır değil
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="text-sm text-amber-900 dark:text-amber-200">
+          Bu paket aday ekranında açılmayacak. Yeni bir senaryo paketi
+          hazırlanıp kalite kontrolünden geçtikten sonra yayınlanabilir.
         </CardContent>
       </Card>
     );
@@ -1260,6 +1420,10 @@ function ReadyScenarioPackageSummary({
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
+        {readyPackage.scenarioDataPack && (
+          <ReadyWorkPackDiagnostics readyPackage={readyPackage} />
+        )}
+
         <div className="grid gap-4 lg:grid-cols-2">
           <PackageBlock title="Adaya gösterilecek içerik">
             <div className="space-y-3">
@@ -1350,6 +1514,85 @@ function ReadyScenarioPackageSummary({
   );
 }
 
+function ReadyWorkPackDiagnostics({
+  readyPackage,
+}: {
+  readyPackage: ReadyScenarioPackage;
+}) {
+  const pack = readyPackage.scenarioDataPack;
+  if (!pack) return null;
+  const metadata = readyPackage.scenarioDataPackGenerationMetadata;
+  const validation = metadata?.validationReport;
+  const validationItems = [
+    ...(validation?.errors ?? []).map((item) => `Hata: ${item}`),
+    ...(validation?.warnings ?? []).map((item) => `Uyarı: ${item}`),
+  ];
+  return (
+    <PackageBlock title="AI çalışma paketi ve doğrulama">
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={metadata?.source === "AI_GENERATED" ? "info" : "outline"}>
+            {metadata?.source === "AI_GENERATED"
+              ? "AI destekli paket"
+              : "Güvenli yedek paket"}
+          </Badge>
+          {metadata?.cacheStatus && (
+            <Badge variant="outline">Önceden hazırlanmış içerik kullanıldı</Badge>
+          )}
+          {validation && (
+            <Badge variant={validation.ok ? "default" : "danger"}>
+              Kontrol: {validation.ok ? "geçti" : "blokladı"}
+            </Badge>
+          )}
+          {readyPackage.scenarioDataPackHash && (
+            <span className="text-xs text-muted-foreground">
+              Snapshot: {readyPackage.scenarioDataPackHash.slice(0, 12)}
+            </span>
+          )}
+        </div>
+        {metadata && (
+          <dl className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
+            <div>
+              <dt className="font-semibold text-foreground/70">Paket durumu</dt>
+              <dd>{metadata.source === "AI_GENERATED" ? "AI destekli hazırlandı" : "Güvenli yedek üretim kullanıldı"}</dd>
+            </div>
+          </dl>
+        )}
+        {metadata?.fallbackReason && (
+          <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100">
+            Yedek üretim notu: {metadata.fallbackReason}
+          </p>
+        )}
+        {validationItems.length > 0 && <BulletList items={validationItems} />}
+        <div className="grid gap-3 lg:grid-cols-2">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Artifact seti
+            </p>
+            <BulletList
+              items={pack.artifacts.map(
+                (artifact) =>
+                  `${artifact.title} (${artifact.type}) - ${artifact.description}`
+              )}
+            />
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Aday cevap bölümleri
+            </p>
+            <BulletList
+              items={pack.answerSections.map(
+                (section) =>
+                  `${section.title} - ${section.responseMode} (${section.estimatedMinutes} dk)`
+              )}
+            />
+          </div>
+        </div>
+      </div>
+    </PackageBlock>
+  );
+}
+
 function PackageBlock({
   title,
   children,
@@ -1382,6 +1625,7 @@ function ScenarioCard({
 }) {
   return (
     <Card
+      data-testid="scenario-card"
       className={`border-border/70 ${
         suggestion.isSelected ? "border-emerald-300 bg-emerald-50/40 dark:bg-emerald-950/40" : "bg-card"
       }`}
@@ -1441,6 +1685,7 @@ function ScenarioCard({
             onClick={onSelect}
             disabled={isSelecting || suggestion.isSelected || selectionLocked}
             className="gap-1.5"
+            data-testid="select-scenario-button"
           >
             {isSelecting ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1603,10 +1848,15 @@ function scenarioDisplayFor(item: ScenarioDisplaySource) {
     supportingSkills: item.supportingSkillsJson,
     selectionTags: item.selectionTagsJson,
   });
+  const storedFormatKey = scenarioFormatKeyFromStoredValue(item.scenarioFormat);
+  const effectiveFormatKey = storedFormatKey ?? format.formatKey;
+  const effectiveFormatLabel =
+    item.scenarioFormatLabel ??
+    (storedFormatKey ? SCENARIO_FORMAT_LABELS[storedFormatKey] : format.formatLabel);
   if (item.scenarioDomainLabel && item.scenarioDomainTagsJson?.length) {
     return {
-      formatKey: format.formatKey,
-      formatLabel: item.scenarioFormatLabel ?? format.formatLabel,
+      formatKey: effectiveFormatKey,
+      formatLabel: effectiveFormatLabel,
       domainLabel: item.scenarioDomainLabel,
       domainTags: item.scenarioDomainTagsJson,
     };
@@ -1626,11 +1876,30 @@ function scenarioDisplayFor(item: ScenarioDisplaySource) {
     measuredSkillAreas: item.measuredSkillAreasJson,
   });
   return {
-    formatKey: format.formatKey,
-    formatLabel: item.scenarioFormatLabel ?? format.formatLabel,
+    formatKey: effectiveFormatKey,
+    formatLabel: effectiveFormatLabel,
     domainLabel: domain.domainLabel,
     domainTags: domain.domainTags,
   };
+}
+
+function scenarioFormatKeyFromStoredValue(
+  value?: string
+): ScenarioFormatKey | null {
+  if (!value) return null;
+  if (value in SCENARIO_FORMAT_LABELS) return value as ScenarioFormatKey;
+  const aliases: Record<string, ScenarioFormatKey> = {
+    internal_tool_implementation: "INTERNAL_TOOL_IMPLEMENTATION",
+    feature_implementation: "FEATURE_IMPLEMENTATION",
+    customer_support_troubleshooting: "CUSTOMER_SUPPORT_TRIAGE",
+    support_implementation: "CUSTOMER_SUPPORT_TRIAGE",
+    incident_diagnosis: "OPERATIONAL_INCIDENT_REVIEW",
+    data_analysis: "DATA_METRIC_ANALYSIS",
+    feature_design: "FEATURE_IMPLEMENTATION",
+    debugging: "CODE_DEBUGGING",
+    code_review: "CODE_DEBUGGING",
+  };
+  return aliases[value] ?? null;
 }
 
 function DetailBlock({
@@ -1681,4 +1950,12 @@ function shortenText(value: string, maxLength: number) {
   const trimmed = value.slice(0, maxLength).trimEnd();
   const lastSpace = trimmed.lastIndexOf(" ");
   return `${trimmed.slice(0, Math.max(lastSpace, maxLength - 20))}...`;
+}
+
+function formatElapsedDuration(ms: number) {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  if (minutes <= 0) return `${remainder} sn`;
+  return `${minutes} dk ${String(remainder).padStart(2, "0")} sn`;
 }

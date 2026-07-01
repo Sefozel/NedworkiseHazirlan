@@ -55,7 +55,7 @@ export default async function CompanyJobsPage() {
         title="İlanlarım"
         description="Yayına aldığınız ilanları ve bu ilanlara gelen aday başvurularını buradan takip edin. Taslaklar İlan Analizleri bölümünde kalır."
         actions={
-          <Link href="/company/job-analysis">
+          <Link href="/company/job-analysis" data-testid="company-new-job-analysis">
             <Button size="sm" className="gap-1.5">
               <Plus className="h-4 w-4" />
               Yeni ilan analizi oluştur
@@ -71,7 +71,7 @@ export default async function CompanyJobsPage() {
             title="Henüz yayında ilan yok"
             description="Taslak ve yayına hazır ilanlar İlan Analizleri bölümünde görünür. İlanı yayınladığınızda burada aday başvurularını takip edebilirsiniz."
             action={
-              <Link href="/company/job-analysis">
+              <Link href="/company/job-analysis" data-testid="company-new-job-analysis">
                 <Button size="sm" className="gap-1.5">
                   <Plus className="h-4 w-4" />
                   Yeni ilan analizi oluştur

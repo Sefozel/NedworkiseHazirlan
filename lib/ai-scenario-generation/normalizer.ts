@@ -128,6 +128,12 @@ function signalPoolFor(
     .join(" ")
     .toLocaleLowerCase("tr-TR");
 
+  if (isAiEvaluationContextText(context)) {
+    return kind === "strong"
+      ? aiEvaluationStrongSignals()
+      : aiEvaluationWeakSignals();
+  }
+
   if (/data|analytics|analyst|metric|metrik|dashboard|funnel|sql|event/.test(context)) {
     return kind === "strong" ? dataAnalyticsStrongSignals() : dataAnalyticsWeakSignals();
   }
@@ -154,6 +160,24 @@ function dataAnalyticsWeakSignals() {
     "Aday, funnel düşüşünü kullanıcı davranışı ile tracking hatası arasında ayırmaz.",
     "Aday, event adı veya event parametresi değişikliklerinin metriği nasıl etkileyebileceğini açıklamaz.",
     "Aday, bulgusunu ürün/growth ekibinin karar etkisine bağlamaz.",
+  ];
+}
+
+function aiEvaluationStrongSignals() {
+  return [
+    "Aday, yanıt içindeki iddiayı metin kanıtı veya verilen bağlamla karşılaştırır.",
+    "Aday, problemli ifadeyi yanıt referansı ya da mesaj referansıyla işaretler.",
+    "Aday, riskli yanıt örüntüsünü yeniden test etmek için net prompt varyasyonu veya kontrol sorusu önerir.",
+    "Aday, hata türünü kullanıcı etkisi ve önerilen düzeltmeyle birlikte açıklar.",
+  ];
+}
+
+function aiEvaluationWeakSignals() {
+  return [
+    "Aday, problemli iddianın hangi mesaj veya yanıt parçasından geldiğini belirtmez.",
+    "Aday, verilen bağlamda olmayan bilgiyi ayırmadan genel yorum yapar.",
+    "Aday, riskli yanıt örüntüsünü doğrulamak için prompt varyasyonu veya kontrol sorusu önermez.",
+    "Aday, önerilen düzeltmeyi kanıt ve kullanıcı etkisine bağlamaz.",
   ];
 }
 
@@ -240,6 +264,74 @@ function asStringArray(value: unknown) {
     : [];
 }
 
+function isAiEvaluationContextText(value: string) {
+  return /ai evaluation|ai chatbot|chatbot tester|llm|yanıt değerlendirme|response evaluation|response review|failure mode|structured feedback/i.test(
+    value
+  );
+}
+
+function normalizeAiEvaluationList(items: string[]) {
+  return unique(
+    items.map((item) => {
+      if (/problem çözme ve algoritmik düşünme/i.test(item)) {
+        return "Hata türü ayrıştırma";
+      }
+      if (/teknik iletişim ve karar açıklama/i.test(item)) {
+        return "Yapılandırılmış geri bildirim ve karar açıklama";
+      }
+      if (/test ve kalite farkındalığı/i.test(item)) {
+        return "Yanıt kalite kontrolü";
+      }
+      return sanitizeAiEvaluationText(item);
+    })
+  );
+}
+
+function normalizeAiEvaluationSignals(
+  items: string[],
+  kind: "strong" | "weak"
+) {
+  const sanitized = unique(items.map(sanitizeAiEvaluationText));
+  const forbiddenPattern =
+    /log\/api\/db|monitoring|metric|event|source api|retry\/cache\/state|canlı sistem riski|backend/i;
+  const filtered = sanitized.filter((item) => !forbiddenPattern.test(item));
+  const pool = kind === "strong" ? aiEvaluationStrongSignals() : aiEvaluationWeakSignals();
+  return unique([...filtered, ...pool]).slice(0, 8);
+}
+
+function normalizeAiEvaluationFollowUps(items: string[]) {
+  const replacements = [
+    "Hangi yanıt veya mesaj referansı kararınızı en güçlü destekliyor?",
+    "Riskli yanıt örüntüsünü doğrulamak için hangi prompt varyasyonunu denersiniz?",
+    "Verilen bağlamda olmayan iddiayı daha güvenli nasıl yeniden yazarsınız?",
+  ];
+  const forbiddenPattern =
+    /log\/api\/db|monitoring|metric|event|source api|retry\/cache\/state|canlı sistem riski|backend/i;
+  return unique([
+    ...items
+      .map(sanitizeAiEvaluationText)
+      .filter((item) => !forbiddenPattern.test(item)),
+    ...replacements,
+  ]).slice(0, 6);
+}
+
+function sanitizeAiEvaluationText(item: string) {
+  return item
+    .replace(/log\/API\/DB kayıtlarını hangi sırayla kontrol edeceğini açıklar\./gi, "yanıt içindeki iddiayı metin kanıtı veya verilen bağlamla karşılaştırır.")
+    .replace(/canlı sistem riskini test, monitoring veya doğrulama kontrolüyle kapatmayı önerir\./gi, "riskli yanıt örüntüsünü yeniden test etmek için net prompt varyasyonu veya kontrol sorusu önerir.")
+    .replace(/log\/API\/DB kanıt sırasını açıklamadan genel kontrol adımları yazar\./gi, "problemli iddianın hangi mesaj veya yanıt parçasından geldiğini belirtmez.")
+    .replace(/test veya monitoring kanıtı önermeden çözümün çalıştığını varsayar\./gi, "prompt varyasyonu veya ek kontrol sorusu önermeden kararını tamamlanmış varsayar.")
+    .replace(/metric\/event\/source api/gi, "yanıt referansı / mesaj referansı / metin içi kanıt")
+    .replace(/source api/gi, "verilen bağlam")
+    .replace(/log\/API\/DB/gi, "yanıt referansı / mesaj referansı")
+    .replace(/\bmonitoring\b/gi, "ek doğrulama")
+    .replace(/\bmetric\b/gi, "değerlendirme ölçütü")
+    .replace(/\bevent\b/gi, "yanıt örüntüsü")
+    .replace(/retry\/cache\/state/gi, "prompt varyasyonu / ek bağlam / yanıt tutarlılığı")
+    .replace(/canlı sistem riski/gi, "kullanıcı etkisi riski")
+    .replace(/\bbackend\b/gi, "yanıt değerlendirme");
+}
+
 function normalizeOption(
   option: AiScenarioOptionOutput,
   output: AiScenarioOutput,
@@ -278,6 +370,32 @@ function normalizeOption(
       ...analysis.criticalSkillAreas,
     ],
   });
+  const isAiEvaluation = isAiEvaluationContextText(
+    [
+      analysis.roleFamily,
+      analysis.jobTitle,
+      analysis.productType,
+      rawScenarioType,
+      option.title,
+      option.reportedProblem,
+      option.candidateTask,
+      ...option.measuredSkillAreas,
+      ...option.testedSkills,
+    ]
+      .filter(Boolean)
+      .join(" ")
+  );
+  const measuredSkillAreas = unique([
+    ...option.measuredSkillAreas,
+    ...analysis.criticalSkillAreas,
+    ...(analysis.scenarioBrief?.measuredSkillAreas ?? []),
+  ]).slice(0, 8);
+  const expectedStrongSignals = unique(
+    option.expectedStrongSignals.map(normalizeScenarioSignalText)
+  ).slice(0, 8);
+  const weakSignals = unique(
+    option.expectedWeakSignals.map(normalizeScenarioSignalText)
+  ).slice(0, 8);
   return {
     variant,
     scenarioMode: "STANDARD_SCENARIO",
@@ -297,11 +415,9 @@ function normalizeOption(
     answerFieldsJson: option.answerSections.length
       ? option.answerSections
       : defaultAnswerFields(option.level),
-    measuredSkillAreasJson: unique([
-      ...option.measuredSkillAreas,
-      ...analysis.criticalSkillAreas,
-      ...(analysis.scenarioBrief?.measuredSkillAreas ?? []),
-    ]).slice(0, 8),
+    measuredSkillAreasJson: isAiEvaluation
+      ? normalizeAiEvaluationList(measuredSkillAreas)
+      : measuredSkillAreas,
     testedSkillsJson: unique([
       ...option.testedSkills,
       ...output.testedSkillRecommendations,
@@ -314,13 +430,15 @@ function normalizeOption(
     ])
       .filter((skill) => !option.testedSkills.includes(skill))
       .slice(0, 8),
-    expectedStrongSignalsJson: unique(
-      option.expectedStrongSignals.map(normalizeScenarioSignalText)
-    ).slice(0, 8),
-    weakSignalsJson: unique(
-      option.expectedWeakSignals.map(normalizeScenarioSignalText)
-    ).slice(0, 8),
-    followUpQuestionsJson: unique(option.followUpSeeds).slice(0, 6),
+    expectedStrongSignalsJson: isAiEvaluation
+      ? normalizeAiEvaluationSignals(expectedStrongSignals, "strong")
+      : expectedStrongSignals,
+    weakSignalsJson: isAiEvaluation
+      ? normalizeAiEvaluationSignals(weakSignals, "weak")
+      : weakSignals,
+    followUpQuestionsJson: isAiEvaluation
+      ? normalizeAiEvaluationFollowUps(unique(option.followUpSeeds).slice(0, 6))
+      : unique(option.followUpSeeds).slice(0, 6),
     rubricProfile: `ai-${slug(analysis.roleFamily)}-${slug(analysis.sector)}-${slug(analysis.seniority)}-${option.level}-v1`,
     scenarioFormat: taxonomy.formatKey,
     scenarioFormatLabel: taxonomy.formatLabel,

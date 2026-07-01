@@ -2,17 +2,15 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireCompanyForRoute } from "@/lib/auth/guards";
 import { isOpenAiCacheBypass } from "@/lib/ai-call-cache";
-import { requestEvaluationPlanDraftWithCache } from "@/lib/evaluation-framework/cache";
 import { getEvaluationPlanConfig } from "@/lib/evaluation-framework/env";
 import {
   buildEvaluationPlanInput,
   type EvaluationPlanSourceInput,
 } from "@/lib/evaluation-framework/input";
 import { buildManualEvaluationPlanDraft } from "@/lib/evaluation-framework/plan";
-import { aiEvaluationPlanDraftSchema } from "@/lib/evaluation-framework/schema";
+import { requestReliableEvaluationPlanDraft } from "@/lib/evaluation-framework/reliable-plan";
 import {
   EVALUATION_INTENTS,
-  type AiEvaluationPlanDraft,
   type EvaluationIntent,
 } from "@/lib/evaluation-framework/types";
 
@@ -74,49 +72,19 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await requestEvaluationPlanDraftWithCache({
+    const result = await requestReliableEvaluationPlanDraft({
       input,
       config,
       bypassCache,
     });
-    if (!result.ok) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: result.errorMessage,
-        },
-        { status: 502 }
-      );
-    }
-
-    const candidate: AiEvaluationPlanDraft = {
-      ...result.plan,
-      planRunId: `resp-${randomUUID()}`,
-      model: config.model,
-      promptVersion: config.promptVersion,
-      generatedAt: new Date().toISOString(),
-    };
-    const validated = aiEvaluationPlanDraftSchema.safeParse(candidate);
-    if (!validated.success) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: "Evaluation plan output failed catalog validation.",
-          details: validated.error.issues.map((issue) => ({
-            path: issue.path.join("."),
-            message: issue.message,
-          })),
-        },
-        { status: 422 }
-      );
-    }
 
     return NextResponse.json({
       ok: true,
-      draft: validated.data,
-      source: "openai_evaluation_plan",
+      draft: result.draft,
+      source: result.source,
       tokenUsage: result.tokenUsage,
       cacheStatus: result.cacheStatus,
+      warnings: result.warnings,
     });
   } catch (error) {
     console.error("[evaluation-plan] generation failed", error);
@@ -124,9 +92,7 @@ export async function POST(request: Request) {
       {
         ok: false,
         error:
-          error instanceof Error
-            ? `Evaluation plan generation failed: ${error.message}`
-            : "Evaluation plan generation failed.",
+          "Evaluation plan could not be prepared right now. Please retry or use the manual catalog builder.",
       },
       { status: 500 }
     );

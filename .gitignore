@@ -56,3 +56,7 @@ tests/evaluation/job-intelligence-runs/
 dist/
 build/
 coverage/
+
+# Playwright local artifacts
+playwright/.auth/
+test-results/

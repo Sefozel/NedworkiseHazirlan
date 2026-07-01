@@ -14,11 +14,17 @@ import type {
 } from "@/lib/english-role-fit";
 import {
   SCENARIO_DATA_PACK_VERSION,
-  buildScenarioDataPack,
   parseScenarioDataPack,
   requiresScenarioDataPack,
   type ScenarioDataPackV1,
 } from "@/lib/scenario-data-pack";
+import { getScenarioPackageVisibilityBlockReason } from "@/lib/scenario-package-visibility";
+import {
+  ScenarioWorkPackGenerationFailedError,
+  generateScenarioDataPackWithRetry,
+  type GeneratedScenarioDataPackResult,
+  type WorkPackGenerationMetadata,
+} from "@/lib/scenario-work-pack-ai";
 
 export type ReadyScenarioPackage = {
   id: string;
@@ -55,6 +61,9 @@ export type ReadyScenarioPackage = {
   scenarioDataPack?: ScenarioDataPackV1;
   scenarioDataPackVersion?: string;
   scenarioDataPackHash?: string;
+  scenarioDataPackSource?: string;
+  scenarioDataPackGeneratedAt?: string;
+  scenarioDataPackGenerationMetadata?: WorkPackGenerationMetadata;
   preparedAt: string;
   publishedAt?: string;
   createdAt: string;
@@ -70,6 +79,23 @@ async function findScenarioPackageRow(jobAnalysisId: string) {
 type ScenarioPackageRow = NonNullable<
   Awaited<ReturnType<typeof findScenarioPackageRow>>
 >;
+
+export class ScenarioDataPackValidationError extends Error {
+  readonly code = "SCENARIO_MATERIAL_VALIDATION_FAILED" as const;
+  readonly reasons: string[];
+
+  constructor(reasons: string[]) {
+    super(`Scenario data pack validation failed: ${reasons.join("; ")}`);
+    this.name = "ScenarioDataPackValidationError";
+    this.reasons = reasons;
+  }
+}
+
+export function isScenarioDataPackValidationError(
+  error: unknown
+): error is ScenarioDataPackValidationError {
+  return error instanceof ScenarioDataPackValidationError;
+}
 
 export async function getReadyScenarioPackage(
   jobAnalysisId: string
@@ -153,6 +179,129 @@ export async function getReadyScenarioPackageById(
   };
 }
 
+export async function prepareReadyScenarioPackageForSuggestion(
+  suggestionId: string,
+  options: {
+    preservePublicationStatus?: boolean;
+    publishPackage?: boolean;
+  } = {}
+): Promise<ReadyScenarioPackage> {
+  const selected = await prisma.scenarioSuggestion.findUnique({
+    where: { id: suggestionId },
+    include: { jobAnalysis: true },
+  });
+  if (!selected) {
+    throw new Error("Scenario suggestion not found");
+  }
+
+  const existing = await findScenarioPackageRow(selected.jobAnalysisId);
+  if (existing) {
+    throw new Error("Scenario package is already prepared and locked");
+  }
+
+  const candidatePreview = {
+    ...scenarioTemplateSnapshot(selected),
+    scenarioContext: selected.companyContext,
+    problemContext: selected.problemContext,
+    reportedProblems: parseJsonArray(selected.reportedProblemJson),
+    candidateTask: selected.candidateTask,
+    answerFields: parseJsonArray(selected.answerFieldsJson),
+    followUpQuestions: parseJsonArray(selected.followUpQuestionsJson),
+    scenarioMode: selected.scenarioMode,
+    seniorReviewCase: parseJsonObject<SeniorReviewCase>(
+      selected.seniorReviewCaseJson ?? "{}"
+    ),
+  };
+  const companyEvidence = {
+    ...scenarioTemplateSnapshot(selected),
+    measuredSkillAreas: parseJsonArray(selected.measuredSkillAreasJson),
+    testedSkills: parseJsonArray(selected.testedSkillsJson),
+    supportingSkills: parseJsonArray(selected.supportingSkillsJson),
+    expectedStrongSignals: parseJsonArray(selected.expectedStrongSignalsJson),
+    weakSignals: parseJsonArray(selected.weakSignalsJson),
+  };
+  const dataPackBuild = await buildValidScenarioDataPackOrThrow(selected);
+
+  const row = await prisma.$transaction(async (tx) => {
+    const lockedPackage = await tx.scenarioPackage.findUnique({
+      where: { jobAnalysisId: selected.jobAnalysisId },
+      select: { id: true },
+    });
+    if (lockedPackage) {
+      throw new Error("Scenario package is already prepared and locked");
+    }
+
+    const now = new Date();
+    await tx.scenarioSuggestion.updateMany({
+      where: { jobAnalysisId: selected.jobAnalysisId },
+      data: { isSelected: false, selectedAt: null },
+    });
+    await tx.scenarioSuggestion.update({
+      where: { id: suggestionId },
+      data: { isSelected: true, selectedAt: now },
+    });
+
+    const scenarioPackage = await tx.scenarioPackage.create({
+      data: {
+        jobAnalysisId: selected.jobAnalysisId,
+        sourceScenarioSuggestionId: selected.id,
+        status: options.publishPackage ? "PUBLISHED" : "READY",
+        scenarioMode: selected.scenarioMode,
+        title: selected.title,
+        variant: selected.variant,
+        scenarioType: selected.scenarioType,
+        difficulty: selected.difficulty,
+        estimatedDurationMinutes: selected.estimatedDurationMinutes,
+        companyContext: selected.companyContext,
+        problemContext: selected.problemContext,
+        reportedProblemJson: selected.reportedProblemJson,
+        candidateTask: selected.candidateTask,
+        answerFieldsJson: selected.answerFieldsJson,
+        measuredSkillAreasJson: selected.measuredSkillAreasJson,
+        testedSkillsJson: selected.testedSkillsJson,
+        supportingSkillsJson: selected.supportingSkillsJson,
+        expectedStrongSignalsJson: selected.expectedStrongSignalsJson,
+        weakSignalsJson: selected.weakSignalsJson,
+        followUpQuestionsJson: selected.followUpQuestionsJson,
+        rubricProfile: selected.rubricProfile,
+        companyExplanation: selected.companyExplanation,
+        seniorReviewCaseJson: selected.seniorReviewCaseJson,
+        candidatePreviewJson: JSON.stringify(candidatePreview),
+        companyEvidenceJson: JSON.stringify(companyEvidence),
+        scenarioDataPackJson: dataPackBuild
+          ? JSON.stringify(dataPackBuild.publicPack)
+          : undefined,
+        scenarioDataPackEvaluationJson: dataPackBuild
+          ? JSON.stringify(withScenarioDataPackGenerationMetadata(dataPackBuild))
+          : undefined,
+        scenarioDataPackVersion: dataPackBuild
+          ? SCENARIO_DATA_PACK_VERSION
+          : undefined,
+        scenarioDataPackHash: dataPackBuild?.publicPack.packHash,
+        scenarioDataPackGeneratedAt: dataPackBuild ? now : undefined,
+        scenarioDataPackSource: dataPackBuild
+          ? dataPackBuild.generationMetadata.source
+          : undefined,
+        preparedAt: now,
+        publishedAt: options.publishPackage ? now : undefined,
+      },
+    });
+
+    if (!options.preservePublicationStatus) {
+      await tx.jobAnalysis.update({
+        where: { id: selected.jobAnalysisId },
+        data: {
+          publicationStatus: "READY_TO_PUBLISH",
+          publishedAt: null,
+        },
+      });
+    }
+    return scenarioPackage;
+  });
+
+  return mapScenarioPackage(row);
+}
+
 export async function prepareReadyScenarioPackage(
   jobAnalysisId: string,
   options: {
@@ -165,6 +314,9 @@ export async function prepareReadyScenarioPackage(
     let current = existing;
     if (!existing.scenarioDataPackJson && existing.status !== "PUBLISHED") {
       current = await ensureScenarioDataPackForExistingPackage(existing);
+    }
+    if (options.publishPackage) {
+      assertScenarioPackagePublishable(current);
     }
     if (options.publishPackage && existing.status !== "PUBLISHED") {
       const published = await prisma.scenarioPackage.update({
@@ -217,12 +369,7 @@ export async function prepareReadyScenarioPackage(
     expectedStrongSignals: parseJsonArray(selected.expectedStrongSignalsJson),
     weakSignals: parseJsonArray(selected.weakSignalsJson),
   };
-  const dataPackBuild = maybeBuildScenarioDataPack(selected);
-  if (dataPackBuild?.validation.ok === false) {
-    throw new Error(
-      `Scenario data pack validation failed: ${dataPackBuild.validation.errors.join("; ")}`
-    );
-  }
+  const dataPackBuild = await buildValidScenarioDataPackOrThrow(selected);
 
   const row = await prisma.$transaction(async (tx) => {
     const now = new Date();
@@ -258,15 +405,15 @@ export async function prepareReadyScenarioPackage(
           ? JSON.stringify(dataPackBuild.publicPack)
           : undefined,
         scenarioDataPackEvaluationJson: dataPackBuild
-          ? JSON.stringify(dataPackBuild.evaluatorPack)
+          ? JSON.stringify(withScenarioDataPackGenerationMetadata(dataPackBuild))
           : undefined,
         scenarioDataPackVersion: dataPackBuild
           ? SCENARIO_DATA_PACK_VERSION
           : undefined,
-        scenarioDataPackHash: dataPackBuild?.publicPack.datasetHash,
+        scenarioDataPackHash: dataPackBuild?.publicPack.packHash,
         scenarioDataPackGeneratedAt: dataPackBuild ? now : undefined,
         scenarioDataPackSource: dataPackBuild
-          ? "deterministic_compiler_v1"
+          ? dataPackBuild.generationMetadata.source
           : undefined,
         preparedAt: now,
         publishedAt: options.publishPackage ? now : undefined,
@@ -288,6 +435,54 @@ export async function prepareReadyScenarioPackage(
   });
 
   return mapScenarioPackage(row);
+}
+
+export async function regenerateScenarioDataPackForPackage(
+  packageId: string,
+  options: {
+    bypassCache?: boolean;
+  } = {}
+): Promise<{
+  before: ReadyScenarioPackage;
+  after: ReadyScenarioPackage;
+}> {
+  const existing = await prisma.scenarioPackage.findUnique({
+    where: { id: packageId },
+  });
+  if (!existing) {
+    throw new Error(`Scenario package not found: ${packageId}`);
+  }
+  const before = mapScenarioPackage(existing);
+  const selected = await prisma.scenarioSuggestion.findUnique({
+    where: { id: existing.sourceScenarioSuggestionId },
+    include: { jobAnalysis: true },
+  });
+  if (!selected) {
+    throw new Error("Selected scenario suggestion not found for data pack regeneration");
+  }
+  const dataPackBuild = await buildValidScenarioDataPackOrThrow(selected, {
+    bypassCache: options.bypassCache,
+  });
+  if (!dataPackBuild) {
+    throw new Error("Selected scenario does not require a scenario work pack");
+  }
+  const updated = await prisma.scenarioPackage.update({
+    where: { id: existing.id },
+    data: {
+      scenarioDataPackJson: JSON.stringify(dataPackBuild.publicPack),
+      scenarioDataPackEvaluationJson: JSON.stringify(
+        withScenarioDataPackGenerationMetadata(dataPackBuild)
+      ),
+      scenarioDataPackVersion: SCENARIO_DATA_PACK_VERSION,
+      scenarioDataPackHash: dataPackBuild.publicPack.packHash,
+      scenarioDataPackGeneratedAt: new Date(),
+      scenarioDataPackSource: dataPackBuild.generationMetadata.source,
+    },
+  });
+  return {
+    before,
+    after: mapScenarioPackage(updated),
+  };
 }
 
 function mapScenarioPackage(row: ScenarioPackageRow): ReadyScenarioPackage {
@@ -329,6 +524,11 @@ function mapScenarioPackage(row: ScenarioPackageRow): ReadyScenarioPackage {
     scenarioDataPack: parseScenarioDataPack(row.scenarioDataPackJson),
     scenarioDataPackVersion: row.scenarioDataPackVersion ?? undefined,
     scenarioDataPackHash: row.scenarioDataPackHash ?? undefined,
+    scenarioDataPackSource: row.scenarioDataPackSource ?? undefined,
+    scenarioDataPackGeneratedAt: row.scenarioDataPackGeneratedAt?.toISOString(),
+    scenarioDataPackGenerationMetadata: parseScenarioDataPackGenerationMetadata(
+      row.scenarioDataPackEvaluationJson
+    ),
     preparedAt: row.preparedAt.toISOString(),
     publishedAt: row.publishedAt?.toISOString(),
     createdAt: row.createdAt.toISOString(),
@@ -336,12 +536,15 @@ function mapScenarioPackage(row: ScenarioPackageRow): ReadyScenarioPackage {
   };
 }
 
-function maybeBuildScenarioDataPack(selected: {
+type SelectedScenarioSuggestionForDataPack = {
   id: string;
   jobAnalysisId: string;
+  title: string;
   generationKey: string;
   scenarioType: string;
+  companyContext: string;
   problemContext: string;
+  reportedProblemJson: string;
   candidateTask: string;
   measuredSkillAreasJson: string;
   testedSkillsJson: string;
@@ -350,10 +553,16 @@ function maybeBuildScenarioDataPack(selected: {
     id: string;
     roleFamily: string;
     jobTitle: string;
+    seniority: string;
     approvedEvaluationPlanJson?: string | null;
     scenarioBriefJson?: string | null;
   };
-}) {
+};
+
+async function maybeBuildScenarioDataPack(
+  selected: SelectedScenarioSuggestionForDataPack,
+  options: { bypassCache?: boolean } = {}
+) {
   const measuredSkillAreas = parseJsonArray(selected.measuredSkillAreasJson);
   const testedSkills = parseJsonArray(selected.testedSkillsJson);
   const supportingSkills = parseJsonArray(selected.supportingSkillsJson);
@@ -368,25 +577,65 @@ function maybeBuildScenarioDataPack(selected: {
   ) {
     return null;
   }
-  return buildScenarioDataPack({
-    jobAnalysisId: selected.jobAnalysisId,
-    selectedScenarioId: selected.id,
-    generationKey: selected.generationKey,
-    roleFamily: selected.jobAnalysis.roleFamily,
-    scenarioType: selected.scenarioType,
-    jobTitle: selected.jobAnalysis.jobTitle,
-    problemContext: selected.problemContext,
-    candidateTask: selected.candidateTask,
-    measuredSkillAreas,
-    testedSkills,
-    supportingSkills,
-    approvedEvaluationPlanHash: selected.jobAnalysis.approvedEvaluationPlanJson
-      ? hashText(selected.jobAnalysis.approvedEvaluationPlanJson)
-      : null,
-    approvedJobContextHash: selected.jobAnalysis.scenarioBriefJson
-      ? hashText(selected.jobAnalysis.scenarioBriefJson)
-      : null,
+  return generateScenarioDataPackWithRetry({
+    input: {
+      jobAnalysisId: selected.jobAnalysisId,
+      selectedScenarioId: selected.id,
+      selectedScenarioTitle: selected.title,
+      generationKey: selected.generationKey,
+      roleFamily: selected.jobAnalysis.roleFamily,
+      scenarioType: selected.scenarioType,
+      jobTitle: selected.jobAnalysis.jobTitle,
+      problemContext: selected.problemContext,
+      candidateTask: selected.candidateTask,
+      companyContext: selected.companyContext,
+      reportedProblems: parseJsonArray(selected.reportedProblemJson),
+      seniority: selected.jobAnalysis.seniority,
+      measuredSkillAreas,
+      testedSkills,
+      supportingSkills,
+      approvedEvaluationPlanHash: selected.jobAnalysis.approvedEvaluationPlanJson
+        ? hashText(selected.jobAnalysis.approvedEvaluationPlanJson)
+        : null,
+      approvedJobContextHash: selected.jobAnalysis.scenarioBriefJson
+        ? hashText(selected.jobAnalysis.scenarioBriefJson)
+        : null,
+    },
+    bypassCache: options.bypassCache,
+    allowDeterministicFallback: false,
   });
+}
+
+async function buildValidScenarioDataPackOrThrow(
+  selected: SelectedScenarioSuggestionForDataPack,
+  options: { bypassCache?: boolean } = {}
+) {
+  const firstBuild = await maybeBuildScenarioDataPack(selected, options);
+  if (!firstBuild) return firstBuild;
+  assertGeneratedScenarioDataPackIsPublishable(firstBuild);
+  if (firstBuild.validation.ok) return firstBuild;
+
+  const firstReasons = firstBuild.validation.errors;
+  if (!options.bypassCache && isRecoverableScenarioMaterialValidation(firstReasons)) {
+    const retryBuild = await maybeBuildScenarioDataPack(selected, {
+      ...options,
+      bypassCache: true,
+    });
+    if (!retryBuild) return retryBuild;
+    assertGeneratedScenarioDataPackIsPublishable(retryBuild);
+    if (retryBuild.validation.ok) return retryBuild;
+    throw new ScenarioDataPackValidationError(retryBuild.validation.errors);
+  }
+
+  throw new ScenarioDataPackValidationError(firstReasons);
+}
+
+function isRecoverableScenarioMaterialValidation(reasons: string[]) {
+  return reasons.some((reason) =>
+    /AI Evaluation material missing|material must include|prompt_sensitivity|privacy_pii|tone_problem|helpfulness_gap|coverage|responses|turns/i.test(
+      reason
+    )
+  );
 }
 
 async function ensureScenarioDataPackForExistingPackage(
@@ -399,24 +648,84 @@ async function ensureScenarioDataPackForExistingPackage(
   if (!selected) {
     throw new Error("Selected scenario suggestion not found for data pack generation");
   }
-  const dataPackBuild = maybeBuildScenarioDataPack(selected);
+  const dataPackBuild = await buildValidScenarioDataPackOrThrow(selected);
   if (!dataPackBuild) return existing;
-  if (!dataPackBuild.validation.ok) {
-    throw new Error(
-      `Scenario data pack validation failed: ${dataPackBuild.validation.errors.join("; ")}`
-    );
-  }
   return prisma.scenarioPackage.update({
     where: { id: existing.id },
     data: {
       scenarioDataPackJson: JSON.stringify(dataPackBuild.publicPack),
-      scenarioDataPackEvaluationJson: JSON.stringify(dataPackBuild.evaluatorPack),
+      scenarioDataPackEvaluationJson: JSON.stringify(
+        withScenarioDataPackGenerationMetadata(dataPackBuild)
+      ),
       scenarioDataPackVersion: SCENARIO_DATA_PACK_VERSION,
-      scenarioDataPackHash: dataPackBuild.publicPack.datasetHash,
+      scenarioDataPackHash: dataPackBuild.publicPack.packHash,
       scenarioDataPackGeneratedAt: new Date(),
-      scenarioDataPackSource: "deterministic_compiler_v1",
+      scenarioDataPackSource: dataPackBuild.generationMetadata.source,
     },
   });
+}
+
+function withScenarioDataPackGenerationMetadata(
+  dataPackBuild: GeneratedScenarioDataPackResult
+) {
+  return {
+    ...dataPackBuild.evaluatorPack,
+    generationMetadata: dataPackBuild.generationMetadata,
+  };
+}
+
+function assertGeneratedScenarioDataPackIsPublishable(
+  dataPackBuild: GeneratedScenarioDataPackResult
+) {
+  if (dataPackBuild.generationMetadata.source !== "DETERMINISTIC_FALLBACK") {
+    return;
+  }
+  throw new ScenarioWorkPackGenerationFailedError({
+    reasons: [
+      dataPackBuild.generationMetadata.fallbackReason ??
+        "Deterministic fallback cannot be published.",
+    ],
+    attempts: dataPackBuild.generationMetadata.generationAttempts ?? 1,
+    elapsedMs: dataPackBuild.generationMetadata.elapsedMs ?? 0,
+    retryable: true,
+  });
+}
+
+function assertScenarioPackagePublishable(row: ScenarioPackageRow) {
+  const blockReason = getScenarioPackageVisibilityBlockReason({
+    scenarioDataPackSource: row.scenarioDataPackSource,
+    scenarioDataPackGenerationMetadata: parseScenarioDataPackGenerationMetadata(
+      row.scenarioDataPackEvaluationJson
+    ),
+  });
+  if (!blockReason) return;
+  throw new ScenarioWorkPackGenerationFailedError({
+    reasons: [`Existing scenario package is not candidate-visible: ${blockReason}`],
+    attempts: 0,
+    elapsedMs: 0,
+    retryable: true,
+  });
+}
+
+function parseScenarioDataPackGenerationMetadata(
+  value: string | null
+): WorkPackGenerationMetadata | undefined {
+  if (!value) return undefined;
+  try {
+    const parsed = JSON.parse(value) as Record<string, unknown>;
+    const metadata = parsed.generationMetadata;
+    if (!metadata || typeof metadata !== "object") return undefined;
+    const record = metadata as WorkPackGenerationMetadata;
+    if (
+      record.source !== "AI_GENERATED" &&
+      record.source !== "DETERMINISTIC_FALLBACK"
+    ) {
+      return undefined;
+    }
+    return record;
+  } catch {
+    return undefined;
+  }
 }
 
 function scenarioTemplateSnapshot(row: {

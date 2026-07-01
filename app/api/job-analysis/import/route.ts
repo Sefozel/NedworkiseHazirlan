@@ -92,6 +92,7 @@ export async function POST(request: Request) {
       draft,
       accountCompanyName: companyProfile?.companyName,
       canUseImportedContextOverride: canUseContextOverride,
+      rawJobPostText,
     });
 
     return NextResponse.json({

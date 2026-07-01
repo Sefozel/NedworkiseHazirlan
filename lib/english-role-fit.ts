@@ -3,6 +3,7 @@ import type { EvidenceConfidence } from "@/types";
 export const ENGLISH_ROLE_FIT_USE_CASES = [
   "Teknik dokümanları anlayabilsin",
   "Kısa teknik açıklama yazabilsin",
+  "Kısa ve gerekçeli değerlendirme yazabilsin",
   "Global ekipte yazılı iletişim kurabilsin",
   "Müşteri/partner tarafına profesyonel cevap yazabilsin",
 ] as const;

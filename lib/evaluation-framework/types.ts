@@ -112,6 +112,22 @@ export type EvaluationPlanInput = {
   };
 };
 
+export type EvaluationPlanDecisionTrace = {
+  roleFamily: CanonicalRoleFamily;
+  seniority: string;
+  evaluationPurpose: EvaluationIntent;
+  approach: string;
+  selectedMeasurementAreas: string[];
+  selectedPriorities: string[];
+  suppressedAreas: Array<{
+    id: string;
+    reason: string;
+  }>;
+  guardWarnings: string[];
+  durationMinutes: number;
+  depth: EvaluationDepth;
+};
+
 export type AiEvaluationPlanDraft = {
   schemaVersion: typeof AI_EVALUATION_PLAN_SCHEMA_VERSION;
   catalogVersion: typeof EVALUATION_FRAMEWORK_VERSION;
@@ -145,6 +161,7 @@ export type AiEvaluationPlanDraft = {
   expectedEvidence: string[];
   avoidAsPrimary: string[];
   clarificationWarnings: string[];
+  decisionTrace?: EvaluationPlanDecisionTrace;
   requiresCompanyApproval: true;
 };
 

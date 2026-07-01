@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 export type OpenAiCallCacheScope =
   | "job_intelligence"
   | "evaluation_plan"
-  | "scenario_generation";
+  | "scenario_generation"
+  | "scenario_work_pack";
 
 export type OpenAiCallCacheIdentity = {
   cacheScope: OpenAiCallCacheScope;

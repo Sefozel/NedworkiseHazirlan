@@ -14,6 +14,7 @@ import {
   Target,
   X,
 } from "lucide-react";
+import { NedaAiProcessingOverlay } from "@/components/ai/neda-ai-processing-overlay";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -152,6 +153,7 @@ type FormState = {
   practicalSalaryMin: string;
   practicalSalaryMax: string;
   practicalSalaryCurrency: (typeof PRACTICAL_SALARY_CURRENCIES)[number];
+  practicalCompensationNote: string;
   practicalStartDateType: (typeof PRACTICAL_START_DATE_TYPES)[number];
   practicalStartDate: string;
   practicalOnCallExpectation: (typeof PRACTICAL_ON_CALL_EXPECTATIONS)[number];
@@ -246,6 +248,7 @@ const initialState: FormState = {
   practicalSalaryMin: "",
   practicalSalaryMax: "",
   practicalSalaryCurrency: "TRY",
+  practicalCompensationNote: "",
   practicalStartDateType: "",
   practicalStartDate: "",
   practicalOnCallExpectation: "",
@@ -675,6 +678,8 @@ export function JobAnalysisWizard({
         practicalPrefill.salaryMax ?? "",
       practicalSalaryCurrency:
         practicalPrefill.salaryCurrency ?? "TRY",
+      practicalCompensationNote:
+        practicalPrefill.compensationNote ?? "",
       practicalStartDateType:
         practicalPrefill.startDateType ?? "",
       practicalStartDate:
@@ -888,6 +893,7 @@ function JobPostImportFlow({
               rows={12}
               placeholder="İlan metnini buraya yapıştırın..."
               className="min-h-[320px] bg-card"
+              data-testid="job-analysis-textarea"
             />
           </Field>
           {error ? (
@@ -895,6 +901,12 @@ function JobPostImportFlow({
               {error}
             </div>
           ) : null}
+          <NedaAiProcessingOverlay
+            scope="job_analysis"
+            active={isImporting}
+            variant="page-center"
+            context={{}}
+          />
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
             <Button type="button" variant="outline" onClick={onOpenManual}>
               Manuel formu aç
@@ -2523,6 +2535,7 @@ function JobAnalysisFormSteps({
         <PreferenceStep
           state={state}
           setField={setField}
+          onBackToPlan={() => setStep(2)}
         />
       )}
 
@@ -2531,6 +2544,23 @@ function JobAnalysisFormSteps({
           {error}
         </div>
       )}
+
+      <NedaAiProcessingOverlay
+        scope="job_analysis"
+        active={isSubmitting}
+        variant="page-center"
+        context={{
+          companyName: state.companyName,
+          sector: state.sector,
+          productType: state.productType,
+          targetUsers: state.targetUsers,
+          roleTitle: state.jobTitle,
+          roleFamily: state.roleFamily,
+          seniority: state.seniority,
+          workModel: state.practicalWorkModel,
+          technologies: splitTags(state.techStackText),
+        }}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
         <Button
@@ -2756,6 +2786,7 @@ function RoleStep({
   state: FormState;
   setField: <K extends keyof FormState>(key: K, value: FormState[K]) => void;
 }) {
+  const copy = roleStepCopy(state);
   return (
     <Section
       title="İlan ve rol bilgisi"
@@ -2823,7 +2854,7 @@ function RoleStep({
               helper="2–4 cümle yeterli. Adayın bu rolün ne yaptığını hızlıca anlamasını sağlayın."
               value={state.jobPostText}
               onChange={(value) => setField("jobPostText", value)}
-              placeholder="Örn. React ve TypeScript ile kullanıcı arayüzleri geliştirecek, API’den gelen verileri güvenilir şekilde ekranda gösterecek ve mevcut frontend akışlarını iyileştirecek bir ekip arkadaşı arıyoruz."
+              placeholder={copy.summaryPlaceholder}
             />
           </FormGroup>
 
@@ -2840,14 +2871,14 @@ function RoleStep({
                 onChange={(value) =>
                   setField("firstMonthResponsibilities", value)
                 }
-                placeholder="Örn. Mevcut ekranlardaki bugları incelemek, küçük component geliştirmeleri yapmak, API response ve loading/error state davranışlarını düzeltmek."
+                placeholder={copy.firstMonthPlaceholder}
               />
               <LongTextareaField
                 label="Bu rolde başarılı aday nasıl görünür?"
                 helper="Kısa ve davranış odaklı yazın."
                 value={state.successDefinition}
                 onChange={(value) => setField("successDefinition", value)}
-                placeholder="Örn. Sadece kod yazmakla kalmaz; problemi kendi cümleleriyle açıklar, hangi kanıta baktığını söyler ve çözümünü test etmeyi düşünür."
+                placeholder={copy.successPlaceholder}
               />
             </div>
           </FormGroup>
@@ -2859,17 +2890,13 @@ function RoleStep({
             aday sinyallerini anlamasına yardımcı olur.
           </GuideCard>
           <GuideCard title="İyi ilan özeti örneği" tone="violet">
-            React ve TypeScript ile kullanıcı arayüzleri geliştirecek,
-            API'den gelen verileri güvenilir şekilde ekranda gösterecek bir
-            ekip arkadaşı arıyoruz.
+            {copy.summaryExample}
           </GuideCard>
           <GuideCard title="Başarılı aday örneği" tone="teal">
-            Sadece kod yazmaz; problemi kendi cümleleriyle açıklar, hangi
-            kanıta baktığını söyler ve çözümünü test etmeyi düşünür.
+            {copy.successExample}
           </GuideCard>
           <GuideCard title="Rol seviyesi ipucu" tone="amber">
-            Junior için temel akıl yürütme ve öğrenme hızı; senior için karar
-            kalitesi, risk görme ve standart kurma davranışı daha çok aranır.
+            {copy.seniorityTip}
           </GuideCard>
         </GuideRail>
       </div>
@@ -2966,6 +2993,11 @@ function PracticalHiringInfoForm({
       ) : formatSalaryRange(practicalValuesFromFormState(state)) ? (
         <p className="-mt-2 text-xs text-muted-foreground">
           Maaş aralığı: {formatSalaryRange(practicalValuesFromFormState(state))}
+        </p>
+      ) : null}
+      {state.practicalCompensationNote ? (
+        <p className="-mt-3 text-xs text-muted-foreground">
+          Ücret/kontrat notu: {state.practicalCompensationNote}
         </p>
       ) : null}
 
@@ -3198,7 +3230,7 @@ function TechnicalStep({
                 >
                   {Object.entries(EVALUATION_INTENT_LABELS).map(([id, label]) => (
                     <option key={id} value={id}>
-                      {label}
+                      {evaluationIntentDisplayLabel(state, id as EvaluationIntent, label)}
                     </option>
                   ))}
                 </Select>
@@ -3209,6 +3241,7 @@ function TechnicalStep({
                   onClick={() => generatePlan(false)}
                   disabled={isGeneratingPlan}
                   className="gap-1.5"
+                  data-testid="ai-plan-generate-button"
                 >
                   {isGeneratingPlan ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -3233,6 +3266,20 @@ function TechnicalStep({
                 {planError}
               </div>
             ) : null}
+            <NedaAiProcessingOverlay
+              scope="evaluation_plan"
+              active={isGeneratingPlan}
+              variant="page-center"
+              context={{
+                companyName: state.companyName,
+                sector: state.sector,
+                roleTitle: state.jobTitle,
+                roleFamily: state.roleFamily,
+                seniority: state.seniority,
+                workModel: state.practicalWorkModel,
+                technologies,
+              }}
+            />
             {state.aiEvaluationPlanDraft ? (
               <EvaluationPlanDraftEditor
                 state={state}
@@ -3355,7 +3402,7 @@ function EvaluationPlanDraftEditor({
     <div className="mt-4 space-y-4">
       <div className="rounded-md border border-border bg-slate-50/70 dark:bg-slate-800/50 p-3 text-xs leading-relaxed text-muted-foreground">
         <span className="font-semibold text-foreground">
-          {draft.model} · {draft.schemaVersion}
+          Plan önerisi hazır
         </span>{" "}
         {draft.roleFamilyUsed} · {draft.seniorityUsed} ·{" "}
         {draft.industryOverlayUsed}
@@ -3526,7 +3573,12 @@ function EvaluationPlanDraftEditor({
             </span>
           )}
         </div>
-        <Button type="button" onClick={onApprove} disabled={!canApprove}>
+        <Button
+          type="button"
+          onClick={onApprove}
+          disabled={!canApprove}
+          data-testid="approve-plan-button"
+        >
           Planı onayla
         </Button>
       </div>
@@ -3554,7 +3606,7 @@ function EvaluationPlanSummaryPanel({
           <p>
             Amaç:{" "}
             <span className="font-semibold text-foreground">
-              {EVALUATION_INTENT_LABELS[state.evaluationIntent]}
+              {evaluationIntentDisplayLabel(state, state.evaluationIntent)}
             </span>
           </p>
           <p>
@@ -3602,6 +3654,42 @@ function EvaluationPlanSummaryPanel({
       ) : null}
     </GuideRail>
   );
+}
+
+function roleStepCopy(state: Pick<FormState, "roleFamily" | "jobTitle">) {
+  const isAiEvaluation = /AI Evaluation|LLM Evaluation|Content Quality/i.test(
+    [state.roleFamily, state.jobTitle].join(" ")
+  );
+  if (isAiEvaluation) {
+    return {
+      summaryPlaceholder:
+        "Örn. AI chatbot yanıtlarını doğruluk, faydalılık, ton, güvenlik ve bias açısından değerlendirecek; zorlayıcı promptlar hazırlayıp yapılandırılmış feedback sunacak bir ekip arkadaşı arıyoruz.",
+      firstMonthPlaceholder:
+        "Örn. Farklı konuşma senaryoları yürütmek, yanıt kalitesini değerlendirmek, riskli veya hatalı ifadeleri işaretlemek ve gerekçeli feedback yazmak.",
+      successPlaceholder:
+        "Örn. Sadece beğendiğini söylemez; hangi yanıtın neden hatalı, eksik, riskli veya daha faydalı olduğunu kanıt ve gerekçeyle açıklar.",
+      summaryExample:
+        "AI chatbot yanıtlarını doğruluk, faydalılık, ton, güvenlik ve bias açısından değerlendirecek; zorlayıcı promptlar hazırlayıp yapılandırılmış feedback sunacak bir ekip arkadaşı arıyoruz.",
+      successExample:
+        "Sadece beğendiğini söylemez; hangi yanıtın neden hatalı, eksik, riskli veya daha faydalı olduğunu kanıt ve gerekçeyle açıklar.",
+      seniorityTip:
+        "Junior seviyede temel beklenti tutarlı değerlendirme, dikkatli okuma ve açık yazılı geri bildirimdir; model geliştirme veya sistem mimarisi beklenmez.",
+    };
+  }
+  return {
+    summaryPlaceholder:
+      "Örn. React ve TypeScript ile kullanıcı arayüzleri geliştirecek, API’den gelen verileri güvenilir şekilde ekranda gösterecek ve mevcut frontend akışlarını iyileştirecek bir ekip arkadaşı arıyoruz.",
+    firstMonthPlaceholder:
+      "Örn. Mevcut ekranlardaki bugları incelemek, küçük component geliştirmeleri yapmak, API response ve loading/error state davranışlarını düzeltmek.",
+    successPlaceholder:
+      "Örn. Sadece kod yazmakla kalmaz; problemi kendi cümleleriyle açıklar, hangi kanıta baktığını söyler ve çözümünü test etmeyi düşünür.",
+    summaryExample:
+      "React ve TypeScript ile kullanıcı arayüzleri geliştirecek, API'den gelen verileri güvenilir şekilde ekranda gösterecek bir ekip arkadaşı arıyoruz.",
+    successExample:
+      "Sadece kod yazmaz; problemi kendi cümleleriyle açıklar, hangi kanıta baktığını söyler ve çözümünü test etmeyi düşünür.",
+    seniorityTip:
+      "Junior için temel akıl yürütme ve öğrenme hızı; senior için karar kalitesi, risk görme ve standart kurma davranışı daha çok aranır.",
+  };
 }
 
 function TagPreview({ label, items }: { label: string; items: string[] }) {
@@ -3945,9 +4033,11 @@ function ScenarioApproachRecommendationCard({
 function PreferenceStep({
   state,
   setField,
+  onBackToPlan,
 }: {
   state: FormState;
   setField: <K extends keyof FormState>(key: K, value: FormState[K]) => void;
+  onBackToPlan: () => void;
 }) {
   const plan = state.approvedEvaluationPlan;
   const approach = plan ? approachById(plan.approachId) : undefined;
@@ -3956,6 +4046,7 @@ function PreferenceStep({
     [];
   const priorityLabels =
     plan?.priorityIds.map((id) => priorityById(id)?.labels.tr ?? id) ?? [];
+  const hasPlanSuggestion = Boolean(state.aiEvaluationPlanDraft);
 
   return (
     <Section
@@ -3963,13 +4054,27 @@ function PreferenceStep({
       description="Onaylı değerlendirme planını ve ek modülleri son kez gözden geçirin."
     >
       {!plan ? (
-        <div className="rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 p-3 text-sm leading-relaxed text-amber-900 dark:text-amber-300">
-          <span className="font-semibold">Değerlendirme planı eksik.</span>{" "}
-          Senaryo üretimi için önce 3. adımda planı onaylayın.
+        <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-relaxed text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <span className="font-semibold">
+              {hasPlanSuggestion ? "Plan önerisi onay bekliyor." : "Değerlendirme planı henüz hazırlanmadı."}
+            </span>{" "}
+            {hasPlanSuggestion
+              ? "Senaryo üretimine geçmek için 3. adımda Planı onayla butonuna basın."
+              : "Senaryo üretimi için önce 3. adımda AI plan oluşturup planı onaylayın."}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onBackToPlan}
+          >
+            3. adıma dön ve planı onayla
+          </Button>
         </div>
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
-          <GuidanceCard title={EVALUATION_INTENT_LABELS[plan.evaluationIntent]} tone="emerald">
+          <GuidanceCard title={evaluationIntentDisplayLabel(state, plan.evaluationIntent)} tone="emerald">
             {measurementLabels.join(", ")}
           </GuidanceCard>
           <GuidanceCard title={approach?.labels.tr ?? plan.approachId} tone="navy">
@@ -4517,6 +4622,9 @@ function practicalPreviewItems(state: FormState) {
     state.practicalLocation ? `Lokasyon: ${state.practicalLocation}` : null,
     state.practicalWorkModel ? `Çalışma: ${state.practicalWorkModel}` : null,
     salary ? `Maaş: ${salary}` : null,
+    state.practicalCompensationNote
+      ? `Ücret/kontrat: ${state.practicalCompensationNote}`
+      : null,
     state.practicalStartDateType
       ? `Başlama: ${
           state.practicalStartDateType === "Tarih seç"
@@ -4595,7 +4703,7 @@ function roleAwareScenarioApproachOptions(
       roleIdentityText
     );
   const isSupportRole =
-    /support|implementation|destek|müşteri|musteri/i.test(roleIdentityText);
+    /\b(support engineer|technical support|customer support|implementation consultant|customer implementation|client onboarding|ticket|sla|destek uzman|teknik destek|müşteri destek|musteri destek)\b/i.test(roleIdentityText);
   const isBackendRole =
     state.roleFamily === "Backend" || /\bbackend\b/i.test(roleIdentityText);
   const formats: ScenarioFormatKey[] = isDataRole
@@ -4610,8 +4718,10 @@ function roleAwareScenarioApproachOptions(
             "PROCESS_DOCUMENTATION",
           ]
         : isBackendRole
-          ? ["CODE_DEBUGGING", "SYSTEM_DESIGN_DECISION", "TEST_VALIDATION"]
+          ? ["FEATURE_IMPLEMENTATION", "CODE_DEBUGGING", "SYSTEM_DESIGN_DECISION", "TEST_VALIDATION"]
           : [
+              "INTERNAL_TOOL_IMPLEMENTATION",
+              "FEATURE_IMPLEMENTATION",
               "CODE_DEBUGGING",
               "TEST_VALIDATION",
               "PROCESS_DOCUMENTATION",
@@ -4624,6 +4734,22 @@ function roleAwareScenarioApproachOptions(
       domainTags: recommendation.domainTags,
     })
   );
+}
+
+function evaluationIntentDisplayLabel(
+  state: Pick<FormState, "roleFamily" | "jobTitle">,
+  intent: EvaluationIntent,
+  fallback = EVALUATION_INTENT_LABELS[intent]
+) {
+  if (
+    intent === "balanced_evidence" &&
+    /AI Evaluation|LLM Evaluation|Content Quality|QA/i.test(
+      [state.roleFamily, state.jobTitle].join(" ")
+    )
+  ) {
+    return "Dengeli değerlendirme kanıtı";
+  }
+  return fallback;
 }
 
 function scenarioApproachOptionForFormat(
@@ -4649,6 +4775,8 @@ function internalScenarioPreferenceForFormat(
 ): FormState["scenarioPreference"] {
   const isSenior = isSeniorSeniority(state.seniority);
   if (formatKey === "TEST_VALIDATION") return "Test/kalite senaryosu";
+  if (formatKey === "INTERNAL_TOOL_IMPLEMENTATION") return "Ürün/veri akışı senaryosu";
+  if (formatKey === "FEATURE_IMPLEMENTATION") return "Kod okuma senaryosu";
   if (formatKey === "SYSTEM_DESIGN_DECISION") {
     return isSenior ? "Mimari karar review’u" : "Mimari karar senaryosu";
   }
@@ -4700,12 +4828,18 @@ function scenarioApproachDescription(formatKey: ScenarioFormatKey) {
   const descriptions: Record<ScenarioFormatKey, string> = {
     CODE_DEBUGGING:
       "Kod, API response, state veya teknik davranıştaki hatayı kanıtla ayrıştırma yaklaşımını ölçer.",
+    FEATURE_IMPLEMENTATION:
+      "Seçilen özelliğin API, UI, veri modeli, validation ve hata davranışını uçtan uca tasarlama yaklaşımını ölçer.",
+    INTERNAL_TOOL_IMPLEMENTATION:
+      "İç operasyon paneli veya admin aracında API + UI flow, veri doğrulama ve uygulama seviyesi kararları ölçer.",
     OPERATIONAL_INCIDENT_REVIEW:
       "Canlı sistem alarmı, log/metrik inceleme, risk ayrımı ve eskalasyon yaklaşımını ölçer.",
     DATA_METRIC_ANALYSIS:
       "Dashboard, raw data, SQL doğrulama ve metrik farkı yorumlama yaklaşımını ölçer.",
     TEST_VALIDATION:
       "Backup, restore, veri bütünlüğü, API contract veya operasyonun gerçekten başarılı olup olmadığını doğrulama yaklaşımını ölçer.",
+    AI_RESPONSE_EVALUATION:
+      "AI/chatbot yanıtlarını doğruluk, faydalılık, ton, güvenlik ve bias riski açısından kanıta dayalı değerlendirme yaklaşımını ölçer.",
     SYSTEM_DESIGN_DECISION:
       "Alternatif çözümler, operasyonel riskler ve teknik trade-off kararlarını ölçer.",
     CUSTOMER_SUPPORT_TRIAGE:
@@ -4726,8 +4860,17 @@ function scenarioApproachReason(formatKey: ScenarioFormatKey, state: FormState) 
   if (formatKey === "CUSTOMER_SUPPORT_TRIAGE") {
     return "Bu rol müşteri problemi, teknik kanıt toplama ve doğru eskalasyon davranışı gerektiriyor. Bu nedenle adayın iletişim ile teknik doğrulamayı birlikte yürütmesi önerilir.";
   }
+  if (formatKey === "INTERNAL_TOOL_IMPLEMENTATION") {
+    return "Bu rol iç operasyon, panel, dashboard, API/UI veya veri modeli geliştirme bağlamı içeriyor. Bu nedenle adayın müşteri destek triage’ı değil, iç araç/feature akışını uçtan uca nasıl kurduğunun ölçülmesi önerilir.";
+  }
+  if (formatKey === "FEATURE_IMPLEMENTATION") {
+    return "Bu rol feature geliştirme, API/UI akışı, validation veya data model kararlarıyla ilişkili görünüyor. Adayın teknik kapsamı, edge-case’leri ve uygulama kararını açıklaması önerilir.";
+  }
   if (formatKey === "TEST_VALIDATION") {
     return "Bu rolde doğrulama kalitesi önemli görünüyor. Adayın operasyonun veya teknik düzeltmenin gerçekten başarılı olduğunu hangi kanıtlarla göstereceği ölçülür.";
+  }
+  if (formatKey === "AI_RESPONSE_EVALUATION") {
+    return "Bu rol AI/chatbot yanıtlarını değerlendirme, kanıtlı karar verme ve structured feedback üretme beklentisi içeriyor. Bu nedenle adayın teknik implementation değil, yanıt kalitesi ve risk ayrımını nasıl yaptığı ölçülür.";
   }
   if (formatKey === "SYSTEM_DESIGN_DECISION") {
     return "Bu rol teknik karar ve trade-off açıklaması gerektiriyor. Adayın alternatifleri, riskleri ve sürdürülebilir çözümü nasıl tarttığı ölçülür.";
@@ -4742,12 +4885,18 @@ function scenarioApproachOutcome(formatKey: ScenarioFormatKey) {
   const outcomes: Record<ScenarioFormatKey, string> = {
     CODE_DEBUGGING:
       "Adayın teknik problemi hangi kanıtlarla ayrıştırdığı, semptom/kök neden ilişkisini nasıl kurduğu ve çözüm kararını nasıl gerekçelendirdiği görülecek.",
+    FEATURE_IMPLEMENTATION:
+      "Adayın feature davranışını, API/UI/veri akışını, validation ve edge-case kararlarını nasıl bağladığı görülecek.",
+    INTERNAL_TOOL_IMPLEMENTATION:
+      "Adayın iç operasyon paneli veya admin aracında API, UI, veri modeli ve doğrulama kararlarını nasıl uçtan uca kurduğu görülecek.",
     OPERATIONAL_INCIDENT_REVIEW:
       "Adayın canlı sisteme benzer bir problemde hangi log ve metriklere baktığı, teknik riski nasıl ayırdığı ve ne zaman eskalasyon yaptığı görülecek.",
     DATA_METRIC_ANALYSIS:
       "Adayın dashboard sonucunu raw data veya SQL ile nasıl doğruladığı ve metrik farkının iş kararına etkisini nasıl yorumladığı görülecek.",
     TEST_VALIDATION:
       "Adayın başarı sinyalini hangi test, log, çıktı veya veri doğrulamasıyla kanıtladığı görülecek.",
+    AI_RESPONSE_EVALUATION:
+      "Adayın hangi yanıtı seçtiği, kararını metin içi kanıtla nasıl desteklediği ve güvenli/faydalı düzeltmeyi nasıl önerdiği görülecek.",
     SYSTEM_DESIGN_DECISION:
       "Adayın teknik seçenekleri, trade-off’ları, riskleri ve sürdürülebilirlik kararını nasıl anlattığı görülecek.",
     CUSTOMER_SUPPORT_TRIAGE:
@@ -5403,6 +5552,7 @@ function buildPracticalFormPrefill(
       hasManualSalary || values.salaryCurrency !== "TRY"
         ? values.salaryCurrency
         : extractedSalary.salaryCurrency ?? values.salaryCurrency,
+    compensationNote: buildImportedCompensationNote(analysis),
     startDateType:
       values.availability ??
       optionOrUndefined(PRACTICAL_START_DATE_TYPES, editedStartDate) ??
@@ -5420,6 +5570,16 @@ function buildPracticalFormPrefill(
         )
       : undefined,
   };
+}
+
+function buildImportedCompensationNote(analysis: AiJobPostImportAnalysis) {
+  return uniqueTextParts([
+    nonMissingFieldValue(analysis.practical.employmentType),
+    nonMissingFieldValue(analysis.practical.contractType),
+    /hour|hr|saat/i.test(analysis.practical.salaryRange.value ?? "")
+      ? nonMissingFieldValue(analysis.practical.salaryRange)
+      : null,
+  ]).join(" · ");
 }
 
 function shouldShowOnCallFieldForAnalysis(analysis: AiJobPostImportAnalysis) {
@@ -5627,6 +5787,7 @@ function buildPracticalHiringInfoFromState(
     salaryMin: parsePracticalSalaryAmount(state.practicalSalaryMin),
     salaryMax: parsePracticalSalaryAmount(state.practicalSalaryMax),
     salaryCurrency: state.practicalSalaryCurrency,
+    compensationNote: state.practicalCompensationNote.trim(),
     startDateType: state.practicalStartDateType,
     startDate:
       state.practicalStartDateType === "Tarih seç"
@@ -5647,6 +5808,28 @@ function parsePracticalSalaryAmount(value: string) {
 
 function nonMissingFieldValue(field: ExtractedField<string>) {
   return field.confidence === "MISSING" ? undefined : field.value ?? undefined;
+}
+
+function uniqueTextParts(values: Array<string | null | undefined>) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const value of values) {
+    const cleaned = humanizePracticalNote(value);
+    if (!cleaned) continue;
+    const key = cleaned.toLocaleLowerCase("tr-TR");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+  }
+  return out;
+}
+
+function humanizePracticalNote(value: string | null | undefined) {
+  const cleaned = value?.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  if (!cleaned) return "";
+  if (/^hourly contract$/i.test(cleaned)) return "Hourly contract";
+  if (/^contract$/i.test(cleaned)) return "Contract";
+  return cleaned;
 }
 
 function getMissingPracticalStatus(

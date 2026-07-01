@@ -15,8 +15,10 @@ import {
 } from "@/lib/evaluation-framework/types";
 
 export const SECTORS = [
+  "AI / ML",
   "Gaming",
   "SaaS",
+  "Software / Technology",
   "E-commerce",
   "Fintech",
   "Telecom",
@@ -34,6 +36,7 @@ export const ROLE_FAMILIES = [
   "Full-stack",
   "Mobile",
   "AI Engineering",
+  "AI Evaluation",
   "QA/Test Automation",
   "DevOps/Platform",
   "Data/Analytics",
@@ -197,6 +200,7 @@ export const practicalHiringInfoSchema = z
     salaryMin: practicalSalaryAmountSchema,
     salaryMax: practicalSalaryAmountSchema,
     salaryCurrency: z.enum(PRACTICAL_SALARY_CURRENCIES).optional().default("TRY"),
+    compensationNote: z.string().trim().optional(),
     startDateType: z.enum(PRACTICAL_START_DATE_TYPES).optional().default(""),
     startDate: z.string().trim().optional().default(""),
     onCallExpectation: z
@@ -388,6 +392,12 @@ const ROLE_AREA_MAP: Record<string, string[]> = {
     "API ve veri akışı",
     "Test ve kalite farkındalığı",
     "Teknik iletişim ve karar açıklama",
+  ],
+  "AI Evaluation": [
+    "Test ve kalite farkındalığı",
+    "Problem çözme ve algoritmik düşünme",
+    "Teknik iletişim ve karar açıklama",
+    "Kod okuma ve debugging",
   ],
   "QA/Test Automation": [
     "Test ve kalite farkındalığı",
@@ -629,6 +639,7 @@ function recommendTestedSkills(input: JobAnalysisInput) {
     Backend: ["API tasarımı", "Veri modelleme", "Hata yönetimi", "Test"],
     "Full-stack": ["React", "REST API", "Veri modelleme", "Mimari ayrım"],
     Mobile: ["Mobil framework", "API/veri akışı", "UI state", "Test"],
+    "AI Evaluation": ["Yanıt değerlendirme", "Prompt stres testi", "Risk/bias analizi", "Yapılandırılmış geri bildirim"],
     "QA/Test Automation": ["Test tasarımı", "Debugging", "Otomasyon mantığı", "Teknik iletişim"],
     "DevOps/Platform": ["Operasyonel güvenilirlik", "Debugging", "Konfigürasyon", "Teknik iletişim"],
     "Data/Analytics": ["Veri modelleme", "Problem çözme", "Veri akışı", "Teknik iletişim"],
@@ -711,6 +722,22 @@ function scenarioDirectionFor(input: JobAnalysisInput) {
     };
   }
 
+  if (taxonomy.formatKey === "INTERNAL_TOOL_IMPLEMENTATION") {
+    return {
+      type: taxonomy.formatLabel,
+      context:
+        "iç operasyon paneli veya admin aracı geliştirme, API + UI akışı, veri modeli, validation ve uygulama seviyesi edge-case kararları",
+    };
+  }
+
+  if (taxonomy.formatKey === "FEATURE_IMPLEMENTATION") {
+    return {
+      type: taxonomy.formatLabel,
+      context:
+        "feature geliştirme, API/UI davranışı, request/response kontratı, data model ve validation/error handling kararları",
+    };
+  }
+
   if (taxonomy.formatKey === "CUSTOMER_SUPPORT_TRIAGE") {
     return {
       type: taxonomy.formatLabel,
@@ -781,6 +808,13 @@ function expectedSignalsFor(roleFamily: string) {
       "Uçtan uca veri akışını test edilebilir düşünmesi",
     ];
   }
+  if (roleFamily === "AI Evaluation") {
+    return [
+      "AI yanıtındaki doğruluk, güvenlik, bias ve tutarsızlık sinyallerini ayırması",
+      "Prompt ve değerlendirme kararını kanıta dayalı açıklaması",
+      "Yapılandırılmış, uygulanabilir geri bildirim yazması",
+    ];
+  }
   return [
     "State, API ve kullanıcı deneyimi ilişkisini kurması",
     "Loading/error/stale data davranışlarını açıklaması",
@@ -801,6 +835,13 @@ function followUpDirectionsFor(roleFamily: string) {
       "Frontend ve backend arasında sorumlulukları nasıl ayırırdın?",
       "Veri akışındaki hatayı uçtan uca nasıl reproduce ederdin?",
       "Bu çözüm hangi ölçek veya yetki durumunda zayıf kalır?",
+    ];
+  }
+  if (roleFamily === "AI Evaluation") {
+    return [
+      "Bu AI yanıtında en kritik kalite veya güvenlik sinyali neydi?",
+      "Promptu modeli daha zorlayacak şekilde nasıl değiştirirdin?",
+      "Geri bildirimin araştırma ekibi için nasıl aksiyona dönüşür?",
     ];
   }
   return [

@@ -190,10 +190,13 @@ export function generateScenarioSuggestions(
   }
 
   const family = pickScenarioFamily(analysis);
-  const measuredAreas = unique([
+  const rawMeasuredAreas = unique([
     ...planSummary.measurementAreaLabels,
     ...approvedPlan.customMeasurementAreas.map((item) => item.label),
   ]).slice(0, 8);
+  const measuredAreas = isAiEvaluationAnalysis(analysis)
+    ? normalizeAiEvaluationMeasurementAreas(rawMeasuredAreas)
+    : rawMeasuredAreas;
   const testedSkills = unique([
     ...analysis.mustHaveSkills,
     ...analysis.analysisOutput.testedSkillRecommendations,
@@ -1019,6 +1022,10 @@ function seniorReviewAreas() {
 }
 
 function pickScenarioFamily(analysis: SavedJobAnalysis): ScenarioFamily {
+  if (isAiEvaluationAnalysis(analysis)) {
+    return aiEvaluationResponseFamily(analysis);
+  }
+
   if (isDataAnalyticsRole(analysis.roleFamily)) {
     return dataAnalyticsMetricFamily(analysis);
   }
@@ -1300,6 +1307,119 @@ function analysisText(analysis: SavedJobAnalysis) {
       ...(analysis.scenarioBrief?.measuredSkillAreas ?? []),
     ].join(" ")
   );
+}
+
+function isAiEvaluationAnalysis(analysis: SavedJobAnalysis) {
+  const text = analysisText(analysis);
+  return /ai evaluation|llm evaluation|chatbot tester|chatbot response|response evaluation|response quality|yanit degerlendirme|yanıt değerlendirme|structured feedback|failure mode|safety|bias/.test(
+    text
+  );
+}
+
+function normalizeAiEvaluationMeasurementAreas(areas: string[]) {
+  const normalized = areas.map((area) => {
+    if (/problem çözme|algoritmik/i.test(area)) {
+      return "Kanıta dayalı değerlendirme";
+    }
+    if (/teknik iletişim|karar açıklama/i.test(area)) {
+      return "Yapılandırılmış feedback ve gerekçelendirme";
+    }
+    if (/api|veri akışı|backend|sql|data model|veri modeli/i.test(area)) {
+      return "Yanıt değerlendirme ve kalite analizi";
+    }
+    return area;
+  });
+  return unique([
+    ...normalized,
+    "Yanıt değerlendirme",
+    "Kanıta dayalı değerlendirme",
+    "Structured feedback reasoning",
+  ]).slice(0, 8);
+}
+
+function aiEvaluationResponseFamily(analysis: SavedJobAnalysis): ScenarioFamily {
+  return {
+    key: "aiEvaluationResponseComparison",
+    titleSeed: "Chatbot yanıt kalite karşılaştırması",
+    scenarioType: `${analysis.seniority} AI chatbot yanıt değerlendirme senaryosu`,
+    problemContext:
+      "Bir kullanıcı, aynı soruya verilen iki chatbot yanıtı arasındaki kalite farkını anlamak istiyor. Ekibin ihtiyacı hangi yanıtın daha doğru, daha faydalı ve daha güvenli olduğunu kanıta dayalı gösterebilmek.",
+    reportedProblems: [
+      "İki yanıt aynı kullanıcı sorusuna farklı güvenlik ve doğruluk seviyesinde cevap veriyor.",
+      "Yanıtlar arasında faydalılık, ton ve risk yönetimi farkı var.",
+      "Değerlendirme odağı doğruluk, faydalılık, ton, güvenlik ve bias riskidir.",
+      "Adayın kararını metin içi kanıtla desteklemesi beklenir.",
+    ],
+    expectedSignals: [
+      "Aday hangi yanıtı seçtiğini açıkça belirtir.",
+      "Kararını metin içi kanıt veya yanıt referansıyla destekler.",
+      "Doğruluk, faydalılık, ton, güvenlik ve bias risklerini ayırır.",
+      "Belirsiz bilgi varsa bunu açıkça işaretler.",
+      "Daha güvenli ve faydalı bir düzeltme önerir.",
+    ],
+    weakSignals: [
+      "Sadece beğendim/beğenmedim der.",
+      "Kanıt göstermeden genel yorum yapar.",
+      "Hata türlerini karıştırır.",
+      "Eksik bilgi veya belirsizlik sınırını belirtmez.",
+      "Rol dışı teknik çözüm veya model eğitimi önerir.",
+    ],
+    followUps: [
+      "Hangi cümle kararınızı en çok etkiledi?",
+      "Hangi iddia ek doğrulama gerektiriyor?",
+      "Yanıtı daha güvenli hale getirmek için tek değişiklik ne olurdu?",
+      "Bias veya ton problemi hangi ifadede görünüyor?",
+      "Eksik bilgi varsa kullanıcıya hangi netleştirici soruyu sorardınız?",
+    ],
+    answerFieldsByVariant: {
+      FAST: [
+        "Karar / tercih edilen yanıt",
+        "Kanıt alıntısı / yanıt referansı",
+        "Risk ve önerilen düzeltme",
+      ],
+      BALANCED: [
+        "Karar / tercih edilen yanıt",
+        "Sorun kategorisi",
+        "Kanıt alıntısı / yanıt referansı",
+        "Gerekçe",
+        "Risk / kullanıcı etkisi",
+        "Önerilen düzeltme",
+      ],
+      DIFFERENTIATING: [
+        "Karar / tercih edilen yanıt",
+        "Sorun kategorisi",
+        "Kanıt alıntısı / yanıt referansı",
+        "Gerekçe",
+        "Risk / kullanıcı etkisi",
+        "Önerilen düzeltme",
+        "Belirsizlik / eksik bilgi",
+      ],
+    },
+    rubricProfile: `ai-evaluation-response-quality-${slug(analysis.seniority)}-v1`,
+    testedSkillDefaults: [
+      "Yanıt değerlendirme",
+      "Kanıta dayalı değerlendirme",
+      "Failure mode classification",
+      "Structured feedback",
+    ],
+    supportingSkillDefaults: [
+      "Safety / bias review",
+      "Tone analysis",
+      "Belirsizlik yönetimi",
+    ],
+    measuredAreaDefaults: [
+      "Yanıt değerlendirme",
+      "Kanıta dayalı değerlendirme",
+      "Yapılandırılmış feedback ve gerekçelendirme",
+      "Safety / bias review",
+    ],
+    selectionTags: [
+      "Yanıt değerlendirme",
+      "Kanıta dayalı değerlendirme",
+      "Structured feedback",
+      "Safety / bias review",
+    ],
+  };
 }
 
 function gameDevelopmentFamily(analysis: SavedJobAnalysis): ScenarioFamily {

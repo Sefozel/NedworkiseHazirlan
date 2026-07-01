@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { CheckCircle2, ExternalLink, Loader2 } from "lucide-react";
+import { NedaAiProcessingOverlay } from "@/components/ai/neda-ai-processing-overlay";
 import { ApplyLinkButton } from "@/components/company/jobs/apply-link-button";
 import { UnpublishJobButton } from "@/components/company/jobs/unpublish-job-button";
 import { Badge } from "@/components/ui/badge";
@@ -26,11 +27,19 @@ export function PublicationPanel({
   initialStatus,
   initialPublishedAt,
   publicJobPath,
+  aiProcessingContext,
 }: {
   jobAnalysisId: string;
   initialStatus: PublicationStatus;
   initialPublishedAt?: string;
   publicJobPath: string;
+  aiProcessingContext?: {
+    scenarioTitle?: string | null;
+    roleTitle?: string | null;
+    roleFamily?: string | null;
+    seniority?: string | null;
+    technologies?: string[];
+  };
 }) {
   const [status, setStatus] = React.useState<PublicationStatus>(initialStatus);
   const [publishedAt, setPublishedAt] = React.useState(initialPublishedAt);
@@ -139,7 +148,13 @@ export function PublicationPanel({
           </div>
         </CardHeader>
         <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <Button type="button" onClick={publish} disabled={isPublishing} className="gap-1.5">
+          <Button
+            type="button"
+            onClick={publish}
+            disabled={isPublishing}
+            className="gap-1.5"
+            data-testid="publish-job-button"
+          >
             {isPublishing ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
@@ -154,6 +169,12 @@ export function PublicationPanel({
             Geçmiş başvuruları gör
           </Link>
           {error ? <p className="mt-2 text-sm text-red-700 dark:text-red-300">{error}</p> : null}
+          <NedaAiProcessingOverlay
+            scope="scenario_work_pack"
+            active={isPublishing}
+            variant="page-center"
+            context={aiProcessingContext}
+          />
         </CardContent>
       </Card>
     );
@@ -174,7 +195,13 @@ export function PublicationPanel({
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
-          <Button type="button" onClick={publish} disabled={isPublishing} className="gap-1.5">
+          <Button
+            type="button"
+            onClick={publish}
+            disabled={isPublishing}
+            className="gap-1.5"
+            data-testid="publish-job-button"
+          >
             {isPublishing ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
@@ -182,6 +209,12 @@ export function PublicationPanel({
             )}
             İlanı yayınla
           </Button>
+          <NedaAiProcessingOverlay
+            scope="scenario_work_pack"
+            active={isPublishing}
+            variant="page-center"
+            context={aiProcessingContext}
+          />
           {error ? <p className="text-sm text-red-700 dark:text-red-300">{error}</p> : null}
         </CardContent>
       </Card>

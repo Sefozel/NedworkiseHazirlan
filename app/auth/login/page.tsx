@@ -43,7 +43,14 @@ export default function LoginPage({
             <input type="hidden" name="returnTo" value={searchParams?.returnTo ?? ""} />
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
-              <Input id="email" name="email" type="email" autoComplete="email" required />
+              <Input
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                data-testid="login-email-input"
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Şifre</Label>
@@ -53,9 +60,10 @@ export default function LoginPage({
                 type="password"
                 autoComplete="current-password"
                 required
+                data-testid="login-password-input"
               />
             </div>
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full" data-testid="login-submit">
               Giriş yap
             </Button>
           </form>

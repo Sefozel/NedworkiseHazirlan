@@ -25,6 +25,7 @@ import { requireDefaultRole } from "@/lib/candidates-db";
 import { normalizeJobPublicationStatus } from "@/lib/job-publication";
 import { parseJsonArray } from "@/lib/job-analysis";
 import { prisma } from "@/lib/prisma";
+import { getScenarioPackageVisibilityBlockReason } from "@/lib/scenario-package-visibility";
 import { getScenarioEngineV2Metadata } from "@/lib/scenario-template-registry";
 
 const dynamicAnswerSchema = z.object({
@@ -170,6 +171,20 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { ok: false, error: "Scenario package not found" },
         { status: 404 }
+      );
+    }
+
+    const blockReason = getScenarioPackageVisibilityBlockReason({
+      scenarioDataPackSource: scenarioPackage.scenarioDataPackSource,
+      scenarioDataPackGenerationMetadata:
+        parseScenarioDataPackGenerationMetadata(
+          scenarioPackage.scenarioDataPackEvaluationJson
+        ),
+    });
+    if (blockReason) {
+      return NextResponse.json(
+        { ok: false, error: "Değerlendirme paketi henüz hazır değil." },
+        { status: 409 }
       );
     }
 
@@ -593,6 +608,24 @@ function normalizeUrlInput(value: unknown) {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
   return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+function parseScenarioDataPackGenerationMetadata(value: string | null) {
+  if (!value) return undefined;
+  try {
+    const parsed = JSON.parse(value) as Record<string, unknown>;
+    const metadata = parsed.generationMetadata;
+    return metadata && typeof metadata === "object"
+      ? (metadata as {
+          source?: string | null;
+          fallbackReason?: string | null;
+          generationStatus?: string | null;
+          validationReport?: { ok?: boolean | null } | null;
+        })
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function mapDynamicScenarioAnswers(

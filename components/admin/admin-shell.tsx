@@ -21,15 +21,30 @@ export function AdminShell({
               Admin
             </span>
           </Link>
-          <nav className="flex items-center gap-5 text-sm text-muted-foreground">
+          <nav className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 text-sm text-muted-foreground">
+            <Link href="/admin" className="hover:text-foreground">
+              Dashboard
+            </Link>
+            <Link href="/admin/accounts/companies" className="hover:text-foreground">
+              Firmalar
+            </Link>
+            <Link href="/admin/accounts/candidates" className="hover:text-foreground">
+              Adaylar
+            </Link>
+            <Link href="/admin/jobs" className="hover:text-foreground">
+              İlanlar
+            </Link>
             <Link href="/admin/applications" className="hover:text-foreground">
               Başvurular
             </Link>
+            <Link href="/admin/evaluations" className="hover:text-foreground">
+              Değerlendirmeler
+            </Link>
+            <Link href="/admin/ai/prompts" className="hover:text-foreground">
+              AI
+            </Link>
             <Link href="/admin/neda-tests" className="hover:text-foreground">
               NEDA Testleri
-            </Link>
-            <Link href="/admin/applications/cleanup" className="hover:text-foreground">
-              Başvuru Temizliği
             </Link>
             <Link href="/auth/logout" className="hover:text-foreground">
               Çıkış

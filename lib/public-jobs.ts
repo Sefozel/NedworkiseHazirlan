@@ -15,7 +15,9 @@ import {
   type EnglishAssessmentMode,
   type PublishedJobPresentationRow,
 } from "@/lib/published-job-presentation";
+import { parseScenarioDataPack } from "@/lib/scenario-data-pack";
 import { prepareReadyScenarioPackage } from "@/lib/scenario-packages-db";
+import { SCENARIO_FORMAT_LABELS } from "@/lib/scenario-taxonomy";
 
 type PublicSearchParams = Record<string, string | string[] | undefined>;
 
@@ -47,6 +49,7 @@ export type PublicJobListItem = {
   remainingSkillCount: number;
   candidateTimeLimit: string;
   scenarioType: string;
+  scenarioFormatLabel: string | null;
   englishModuleEnabled: boolean;
   englishAssessmentMode: EnglishAssessmentMode;
   scenarioPackageId: string;
@@ -126,6 +129,7 @@ type PublicJobRow = {
     estimatedDurationMinutes: number;
     problemContext: string;
     candidateTask: string;
+    scenarioDataPackJson?: string | null;
     publishedAt?: Date | string | null;
   } | null;
   companyProfile: {
@@ -341,26 +345,87 @@ export function resolveCandidateFacingCompanyContext(
 }
 
 export function candidateFacingScenarioFormat(value?: string | null) {
+  return candidateFacingScenarioDisplay({ scenarioType: value }).categoryLabel;
+}
+
+export function candidateFacingScenarioDisplay(input: {
+  scenarioFormat?: string | null;
+  scenarioFormatLabel?: string | null;
+  scenarioType?: string | null;
+}) {
+  const normalizedFormat = normalizeScenarioFormat(input.scenarioFormat);
+  const explicitLabel = cleanText(input.scenarioFormatLabel);
+  if (isSupportScenarioFormat(normalizedFormat)) {
+    return {
+      categoryLabel: "Teknik destek vakası",
+      detailLabel:
+        explicitLabel ||
+        SCENARIO_FORMAT_LABELS.CUSTOMER_SUPPORT_TRIAGE,
+    };
+  }
+  if (normalizedFormat === "internal_tool_implementation") {
+    return {
+      categoryLabel: "Teknik senaryo",
+      detailLabel:
+        explicitLabel ||
+        SCENARIO_FORMAT_LABELS.INTERNAL_TOOL_IMPLEMENTATION,
+    };
+  }
+  if (normalizedFormat === "feature_implementation") {
+    return {
+      categoryLabel: "Teknik senaryo",
+      detailLabel: explicitLabel || SCENARIO_FORMAT_LABELS.FEATURE_IMPLEMENTATION,
+    };
+  }
+  if (normalizedFormat === "data_metric_analysis") {
+    return {
+      categoryLabel: "Teknik senaryo",
+      detailLabel: explicitLabel || SCENARIO_FORMAT_LABELS.DATA_METRIC_ANALYSIS,
+    };
+  }
+  if (normalizedFormat === "test_validation") {
+    return {
+      categoryLabel: "Teknik senaryo",
+      detailLabel: explicitLabel || SCENARIO_FORMAT_LABELS.TEST_VALIDATION,
+    };
+  }
+  if (normalizedFormat === "operational_incident_review" || normalizedFormat === "incident_diagnosis") {
+    return {
+      categoryLabel: "Operasyonel vaka incelemesi",
+      detailLabel: explicitLabel || SCENARIO_FORMAT_LABELS.OPERATIONAL_INCIDENT_REVIEW,
+    };
+  }
+  if (normalizedFormat === "ai_evaluation_case") {
+    return {
+      categoryLabel: "Teknik senaryo",
+      detailLabel: explicitLabel || "AI değerlendirme senaryosu",
+    };
+  }
+
+  const value = input.scenarioType;
   const normalized = (value ?? "").toLocaleLowerCase("tr-TR");
   if (/incident|production|operasyon/.test(normalized)) {
-    return "Operasyonel vaka incelemesi";
+    return { categoryLabel: "Operasyonel vaka incelemesi", detailLabel: explicitLabel || null };
   }
   if (/debug|hata|kod okuma/.test(normalized)) {
-    return "Kod inceleme ve hata ayıklama";
+    return { categoryLabel: "Teknik senaryo", detailLabel: "Kod inceleme ve hata ayıklama" };
   }
   if (/veri|metrik|data/.test(normalized)) {
-    return "Veri ve metrik analizi";
+    return { categoryLabel: "Teknik senaryo", detailLabel: "Veri ve metrik analizi" };
   }
-  if (/müşteri|customer/.test(normalized)) {
-    return "Müşteri vakası";
+  if (hasExplicitCustomerSupportDisplaySignal(normalized)) {
+    return {
+      categoryLabel: "Teknik destek vakası",
+      detailLabel: SCENARIO_FORMAT_LABELS.CUSTOMER_SUPPORT_TRIAGE,
+    };
   }
   if (/test|kalite|qa/.test(normalized)) {
-    return "Test ve doğrulama";
+    return { categoryLabel: "Teknik senaryo", detailLabel: "Test ve doğrulama" };
   }
   if (/mimari|review|liderlik|senior/.test(normalized)) {
-    return "Teknik karar değerlendirmesi";
+    return { categoryLabel: "Teknik senaryo", detailLabel: "Teknik karar değerlendirmesi" };
   }
-  return "Role özel değerlendirme";
+  return { categoryLabel: "Teknik senaryo", detailLabel: explicitLabel || "Role özel değerlendirme" };
 }
 
 export function buildPublicJobPostingStructuredData(
@@ -472,9 +537,7 @@ function mapPublicJobListItem(row: PublicJobRow): PublicJobListItem {
   });
   const preview = uniqueValues([...mustHaveSkills, ...techStack]).slice(0, 3);
   const allSkillCount = uniqueValues([...mustHaveSkills, ...techStack]).length;
-  const scenarioType = candidateFacingScenarioFormat(
-    row.scenarioPackage?.scenarioType
-  );
+  const scenarioDisplay = candidateFacingScenarioDisplayForRow(row);
 
   return {
     id: row.id,
@@ -493,7 +556,8 @@ function mapPublicJobListItem(row: PublicJobRow): PublicJobListItem {
     skillPreview: preview,
     remainingSkillCount: Math.max(0, allSkillCount - preview.length),
     candidateTimeLimit: presentation.evaluation.durationLabel,
-    scenarioType,
+    scenarioType: scenarioDisplay.categoryLabel,
+    scenarioFormatLabel: scenarioDisplay.detailLabel,
     englishModuleEnabled: presentation.evaluation.englishAssessmentMode === "active",
     englishAssessmentMode: presentation.evaluation.englishAssessmentMode,
     scenarioPackageId: row.scenarioPackage?.id ?? "",
@@ -504,6 +568,33 @@ function mapPublicJobListItem(row: PublicJobRow): PublicJobListItem {
       dateToIso(row.scenarioPackage?.publishedAt) ??
       null,
   };
+}
+
+function candidateFacingScenarioDisplayForRow(row: PublicJobRow) {
+  const dataPack = parseScenarioDataPack(row.scenarioPackage?.scenarioDataPackJson);
+  return candidateFacingScenarioDisplay({
+    scenarioFormat: dataPack?.scenarioFormat,
+    scenarioType: row.scenarioPackage?.scenarioType,
+  });
+}
+
+function normalizeScenarioFormat(value?: string | null) {
+  return cleanText(value)
+    .toLocaleLowerCase("tr-TR")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+function isSupportScenarioFormat(value: string) {
+  return [
+    "customer_support_troubleshooting",
+    "customer_support_triage",
+    "support_implementation",
+  ].includes(value);
+}
+
+function hasExplicitCustomerSupportDisplaySignal(value: string) {
+  return /\b(support engineer|technical support|customer support|implementation consultant|customer implementation|client onboarding|ticket|sla|incident escalation)\b|müşteri destek|musteri destek|müşteri şikayeti|musteri sikayeti|destek talebi|müşteri kurulumu|musteri kurulumu|konfigürasyon destek vakası|konfigurasyon destek vakasi/.test(value);
 }
 
 function normalizeDiscoveryFilters(searchParams: PublicSearchParams) {

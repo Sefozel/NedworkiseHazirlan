@@ -4,8 +4,12 @@ import {
   requireCompanyForRoute,
 } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
-import { prepareReadyScenarioPackage } from "@/lib/scenario-packages-db";
-import { selectScenarioSuggestion } from "@/lib/scenario-suggestions-db";
+import {
+  isScenarioDataPackValidationError,
+  prepareReadyScenarioPackageForSuggestion,
+} from "@/lib/scenario-packages-db";
+import { isScenarioWorkPackGenerationFailedError } from "@/lib/scenario-work-pack-ai";
+import { listScenarioSuggestions } from "@/lib/scenario-suggestions-db";
 
 export async function POST(
   _request: Request,
@@ -28,13 +32,53 @@ export async function POST(
   if (accessError) return accessError;
 
   try {
-    const suggestion = await selectScenarioSuggestion(params.id);
-    const scenarioPackage = await prepareReadyScenarioPackage(
-      suggestion.jobAnalysisId
+    const scenarioPackage = await prepareReadyScenarioPackageForSuggestion(
+      params.id
     );
+    const suggestions = await listScenarioSuggestions(
+      scenarioPackage.jobAnalysisId
+    );
+    const suggestion = suggestions.find((item) => item.id === params.id);
+    if (!suggestion) {
+      throw new Error("Selected scenario suggestion not found after package preparation");
+    }
     return NextResponse.json({ ok: true, suggestion, scenarioPackage });
   } catch (error) {
     console.error("[scenario-suggestions] select failed", error);
+    if (isScenarioWorkPackGenerationFailedError(error)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: error.code,
+          error: error.code,
+          message:
+            "NEDA bu senaryo için adaya gösterilecek çalışma paketini kalite kontrolünden geçiremedi. Hatalı veya yedek materyal göstermiyoruz. Lütfen tekrar deneyin.",
+          retryable: error.retryable,
+          attempts: error.attempts,
+          elapsedMs: error.elapsedMs,
+          debugReason:
+            process.env.NODE_ENV === "production"
+              ? undefined
+              : error.reasons.slice(0, 3).join("; "),
+        },
+        { status: 422 }
+      );
+    }
+    if (isScenarioDataPackValidationError(error)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "SCENARIO_MATERIAL_VALIDATION_FAILED",
+          message:
+            "Senaryo materyali doğrulanamadı. Lütfen önerileri yenileyin veya farklı senaryo seçin.",
+          debugReason:
+            process.env.NODE_ENV === "production"
+              ? undefined
+              : error.reasons.slice(0, 3).join("; "),
+        },
+        { status: 422 }
+      );
+    }
     const message =
       error instanceof Error ? error.message : "Scenario suggestion could not be selected";
     const isLocked = message.toLowerCase().includes("locked");

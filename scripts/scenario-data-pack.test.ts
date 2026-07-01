@@ -2,25 +2,30 @@ import assert from "node:assert/strict";
 import {
   buildScenarioDataPack,
   dataPackTableToCsv,
+  parseScenarioDataPack,
   requiresScenarioDataPack,
+  SCENARIO_DATA_PACK_VERSION,
   validateScenarioDataPack,
 } from "../lib/scenario-data-pack";
 
 function main() {
   const input = {
-    jobAnalysisId: "job_data_001",
-    selectedScenarioId: "scenario_data_001",
-    generationKey: "job_data_001:selected",
-    roleFamily: "Data/Analytics",
-    scenarioType: "Veri ve metrik analizi",
-    jobTitle: "Data Analyst",
+    jobAnalysisId: "job_fullstack_fleet_001",
+    selectedScenarioId: "scenario_fleet_fuel_001",
+    generationKey: "job_fullstack_fleet_001:selected",
+    roleFamily: "Full Stack Development",
+    scenarioType: "Araç Bazlı Yakıt Tüketimini Gösteren Raporlama ve Tutarsızlık Kontrolü",
+    jobTitle: "Junior Full-Stack Developer",
+    companyContext: "Lojistik ve taşımacılık operasyonları",
     problemContext:
-      "Satın alma funnel’ında ödeme adımına geçiş oranında düşüş var.",
+      "Araç bazlı yakıt tüketimi raporunda bazı araçların km ve litre değerleri tutarsız görünüyor.",
     candidateTask:
-      "Event ve ödeme verilerini SQL ile inceleyerek düşüşün kaynağını bulun.",
-    measuredSkillAreas: ["Veri analizi", "SQL"],
-    testedSkills: ["SQL", "Funnel analysis", "Segment analysis"],
-    supportingSkills: ["Product analytics"],
+      "API, veri modeli ve UI validation akışını düşünerek araç/yakıt/km tutarsızlığını çözün.",
+    reportedProblems: ["Yakıt/km raporunda araç bazlı tutarsızlık"],
+    seniority: "Junior",
+    measuredSkillAreas: ["Full-stack implementation", "Validation thinking"],
+    testedSkills: ["API", "Database schema", "React UI state", "Test"],
+    supportingSkills: ["SQL awareness"],
     approvedEvaluationPlanHash: "plan_hash",
     approvedJobContextHash: "job_hash",
   };
@@ -39,53 +44,49 @@ function main() {
   const second = buildScenarioDataPack(input);
   const third = buildScenarioDataPack({
     ...input,
-    generationKey: "job_data_001:selected:rerun",
+    selectedScenarioId: "scenario_fleet_fuel_002",
+    generationKey: "job_fullstack_fleet_001:selected:rerun",
   });
 
   assert.equal(first.validation.ok, true, first.validation.errors.join("; "));
   assert.deepEqual(first.publicPack, second.publicPack);
-  assert.equal(first.publicPack.datasetHash, second.publicPack.datasetHash);
-  assert.notEqual(first.publicPack.datasetHash, third.publicPack.datasetHash);
+  assert.equal(first.publicPack.packHash, second.publicPack.packHash);
+  assert.notEqual(first.publicPack.packHash, third.publicPack.packHash);
+  assert.equal(first.publicPack.version, SCENARIO_DATA_PACK_VERSION);
+  assert.equal(first.publicPack.kind, "scenario_work_pack");
+  assert.equal(first.evaluatorPack.caseHash, first.publicPack.caseHash);
+  assert.equal(first.evaluatorPack.candidatePackHash, first.publicPack.packHash);
 
-  assert.equal(first.publicPack.tables.length, 3);
-  const rowCount = first.publicPack.tables.reduce(
-    (sum, table) => sum + table.rows.length,
-    0
-  );
-  assert.ok(rowCount >= 30 && rowCount <= 200, `rowCount=${rowCount}`);
+  const artifactTypes = first.publicPack.artifacts.map((artifact) => artifact.type);
+  assert.ok(artifactTypes.includes("code"), "full-stack pack should include code");
+  assert.ok(artifactTypes.includes("api"), "full-stack pack should include api");
+  assert.ok(artifactTypes.includes("database"), "full-stack pack should include database");
+  assert.ok(artifactTypes.includes("ui_ux"), "full-stack pack should include UI state");
+  assert.ok(artifactTypes.includes("testing"), "full-stack pack should include testing");
 
   const serializedPublic = JSON.stringify(first.publicPack);
-  assert.equal(serializedPublic.includes("expectedFindings"), false);
-  assert.equal(serializedPublic.includes("hiddenDataQualityIssues"), false);
-  assert.equal(serializedPublic.includes("scoringGuidance"), false);
-  assert.equal(/@/.test(serializedPublic), false);
+  assert.doesNotMatch(
+    serializedPublic,
+    /users|events|purchases|purchase_funnel|payment_provider|store_opened|item_selected|payment_initiated|purchase_completed/i
+  );
+  assert.doesNotMatch(
+    serializedPublic,
+    /expectedFindings|hiddenAnomalies|answerSectionRubric|scoringGuidance/i
+  );
+  assert.doesNotMatch(serializedPublic, /@/);
+  assert.match(serializedPublic, /vehicle|fuel|yakıt|km/i);
 
-  for (const table of first.publicPack.tables) {
-    if (table.primaryKey?.length) {
-      const keys = new Set(
-        table.rows.map((row) =>
-          table.primaryKey?.map((column) => String(row[column])).join("|")
-        )
-      );
-      assert.equal(keys.size, table.rows.length, `${table.name} PK unique`);
-    }
-  }
-
+  const artifactIds = new Set(first.publicPack.artifacts.map((artifact) => artifact.id));
   for (const section of first.publicPack.answerSections) {
-    for (const ref of section.relevantColumns) {
-      const table = first.publicPack.tables.find((item) => item.name === ref.table);
-      assert.ok(table, `${section.id} missing table ${ref.table}`);
-      for (const column of ref.columns) {
-        assert.ok(
-          table.columns.some((item) => item.name === column),
-          `${section.id} missing column ${ref.table}.${column}`
-        );
-      }
+    assert.ok(section.relevantArtifactIds.length > 0, `${section.id} references artifacts`);
+    for (const artifactId of section.relevantArtifactIds) {
+      assert.ok(artifactIds.has(artifactId), `${section.id} missing ${artifactId}`);
     }
   }
 
   for (const prompt of first.publicPack.ownershipPrompts) {
     assert.equal(/expected|answer key|scoring/i.test(prompt.prompt), false);
+    assert.ok(prompt.relevantArtifactIds.every((artifactId) => artifactIds.has(artifactId)));
   }
 
   const validation = validateScenarioDataPack(
@@ -94,13 +95,45 @@ function main() {
   );
   assert.equal(validation.ok, true, validation.errors.join("; "));
 
-  const usersCsv = dataPackTableToCsv(first.publicPack.tables[0]);
-  assert.ok(usersCsv.startsWith("user_id,signup_date"));
-  assert.ok(usersCsv.includes("user_001"));
+  const tableArtifact = first.publicPack.artifacts.find(
+    (artifact) => artifact.type === "data"
+  );
+  if (tableArtifact) {
+    const csv = dataPackTableToCsv(tableArtifact);
+    assert.match(csv, /vehicle|fuel|km|event_id/i);
+  }
 
   const invalid = structuredClone(first.publicPack);
-  invalid.answerSections[0].relevantColumns[0].columns.push("missing_column");
+  invalid.answerSections[0].relevantArtifactIds.push("missing_artifact");
   assert.equal(validateScenarioDataPack(invalid, first.evaluatorPack).ok, false);
+
+  const legacy = parseScenarioDataPack(
+    JSON.stringify({
+      version: "scenario-data-pack-v1",
+      datasetId: "legacy_001",
+      datasetHash: "1234567890abcdef",
+      title: "Legacy Funnel",
+      description: "Old pack",
+      syntheticDataNotice: "Synthetic",
+      candidateBrief: {
+        problem: "Old problem",
+        task: "Old task",
+        expectedDeliverables: ["SQL"],
+      },
+      tables: [
+        {
+          name: "users",
+          description: "Legacy table",
+          columns: [{ name: "user_id" }],
+          rows: [{ user_id: "user_001" }],
+        },
+      ],
+      answerSections: [],
+      ownershipPrompts: [],
+    })
+  );
+  assert.equal(legacy?.legacyAdapterSource, "scenario-data-pack-v1");
+  assert.equal(legacy?.version, SCENARIO_DATA_PACK_VERSION);
 
   console.log("scenario-data-pack tests passed");
 }

@@ -70,6 +70,25 @@ export const aiEvaluationPlanDraftSchema = z
     expectedEvidence: z.array(z.string().min(1)).min(2).max(8),
     avoidAsPrimary: z.array(z.string().min(1)).max(12),
     clarificationWarnings: z.array(z.string().min(1)).max(8),
+    decisionTrace: z
+      .object({
+        roleFamily: z.enum(CANONICAL_ROLE_FAMILIES),
+        seniority: z.string().min(1),
+        evaluationPurpose: z.enum(EVALUATION_INTENTS),
+        approach: z.string().min(1),
+        selectedMeasurementAreas: z.array(z.string().min(1)),
+        selectedPriorities: z.array(z.string().min(1)),
+        suppressedAreas: z.array(
+          z.object({
+            id: z.string().min(1),
+            reason: z.string().min(1),
+          })
+        ),
+        guardWarnings: z.array(z.string().min(1)),
+        durationMinutes: z.number().int().min(8).max(90),
+        depth: z.enum(EVALUATION_DEPTHS),
+      })
+      .optional(),
     requiresCompanyApproval: z.literal(true),
   })
   .superRefine((value, ctx) => {

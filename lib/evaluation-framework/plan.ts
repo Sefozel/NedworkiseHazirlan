@@ -26,6 +26,23 @@ type Blueprint = {
   approaches: string[];
 };
 
+type SuppressedAreaTrace = {
+  id: string;
+  reason: string;
+};
+
+type PlanCalibration = {
+  measurementAreas?: string[];
+  priorities?: string[];
+  approaches?: string[];
+  selectedAreaLimit?: number;
+  selectedPriorityLimit?: number;
+  duration?: number;
+  depth?: "short" | "balanced" | "deep";
+  suppressedAreas: SuppressedAreaTrace[];
+  guardWarnings: string[];
+};
+
 const ROLE_BLUEPRINTS: Record<string, Blueprint> = {
   backend_api: {
     measurementAreas: [
@@ -319,10 +336,11 @@ export function buildManualEvaluationPlanDraft({
   const blueprint =
     ROLE_BLUEPRINTS[input.role.canonicalRoleFamily] ?? ROLE_BLUEPRINTS.other_technical;
   const intent = INTENT_OVERRIDES[input.evaluationIntent];
+  const calibration = planCalibrationFor(input);
   const seniority = input.role.seniority.toLowerCase();
   const areaIds = unique([
-    ...(intent.measurementAreas ?? []),
-    ...blueprint.measurementAreas,
+    ...(calibration.measurementAreas ?? intent.measurementAreas ?? []),
+    ...(calibration.measurementAreas ? [] : blueprint.measurementAreas),
   ])
     .filter((id) =>
       seniority === "intern" || seniority === "junior"
@@ -331,11 +349,12 @@ export function buildManualEvaluationPlanDraft({
     )
     .filter(measurementAreaById)
     .slice(0, 7);
-  const selectedAreaLimit = input.evaluationIntent === "quick_screening" ? 3 : 4;
+  const selectedAreaLimit =
+    calibration.selectedAreaLimit ?? (input.evaluationIntent === "quick_screening" ? 3 : 4);
   const priorityIds = unique([
-    ...(intent.priorities ?? []),
-    ...(OVERLAY_PRIORITY_HINTS[input.companyContext.industryOverlay] ?? []),
-    ...blueprint.priorities,
+    ...(calibration.priorities ?? intent.priorities ?? []),
+    ...(calibration.priorities ? [] : (OVERLAY_PRIORITY_HINTS[input.companyContext.industryOverlay] ?? [])),
+    ...(calibration.priorities ? [] : blueprint.priorities),
   ])
     .filter((id) =>
       seniority === "intern" || seniority === "junior"
@@ -344,10 +363,17 @@ export function buildManualEvaluationPlanDraft({
     )
     .filter(priorityById)
     .slice(0, 6);
-  const selectedPriorityLimit = input.evaluationIntent === "quick_screening" ? 3 : 4;
-  const approachIds = unique([...(intent.approaches ?? []), ...blueprint.approaches])
+  const selectedPriorityLimit =
+    calibration.selectedPriorityLimit ?? (input.evaluationIntent === "quick_screening" ? 3 : 4);
+  const approachIds = unique([
+    ...(calibration.approaches ?? intent.approaches ?? []),
+    ...(calibration.approaches ? [] : blueprint.approaches),
+  ])
     .filter(approachById)
     .slice(0, 3);
+  const durationMinutes =
+    calibration.duration ?? durationForSeniority(intent.duration, seniority);
+  const depth = calibration.depth ?? intent.depth;
 
   const draft = {
     schemaVersion: AI_EVALUATION_PLAN_SCHEMA_VERSION,
@@ -377,11 +403,23 @@ export function buildManualEvaluationPlanDraft({
       reason: reasonForApproach(id, input),
       recommended: index === 0,
     })),
-    suggestedDurationMinutes: durationForSeniority(intent.duration, seniority),
-    suggestedDepth: intent.depth,
+    suggestedDurationMinutes: durationMinutes,
+    suggestedDepth: depth,
     expectedEvidence: expectedEvidenceFor(input),
     avoidAsPrimary: avoidFor(input),
     clarificationWarnings: clarificationWarningsFor(input),
+    decisionTrace: {
+      roleFamily: input.role.canonicalRoleFamily,
+      seniority: input.role.seniority,
+      evaluationPurpose: input.evaluationIntent,
+      approach: approachIds[0] ?? "",
+      selectedMeasurementAreas: areaIds.slice(0, selectedAreaLimit),
+      selectedPriorities: priorityIds.slice(0, selectedPriorityLimit),
+      suppressedAreas: calibration.suppressedAreas,
+      guardWarnings: calibration.guardWarnings,
+      durationMinutes,
+      depth,
+    },
     requiresCompanyApproval: true,
   } satisfies AiEvaluationPlanDraft;
 
@@ -472,8 +510,139 @@ export function isEvaluationPlanStale({
   return plan.planInputHash !== buildEvaluationPlanInputHash(input, model);
 }
 
+function planCalibrationFor(input: EvaluationPlanInput): PlanCalibration {
+  if (!isNonTechnicalAiEvaluationPlan(input)) {
+    return { suppressedAreas: [], guardWarnings: [] };
+  }
+
+  const suppressedAreas = [
+    {
+      id: "api_service_behavior",
+      reason: "Non-technical AI Evaluation rolünde backend/API implementation ana ölçüm yapılmamalı.",
+    },
+    {
+      id: "architecture_maintainability",
+      reason: "Junior ve teknik olmayan değerlendirme rolünde mimari/sistem tasarımı primary sinyal değildir.",
+    },
+    {
+      id: "performance_scalability",
+      reason: "Ölçeklenebilirlik beklentisi AI chatbot yanıt değerlendirme iş tanımında açık değil.",
+    },
+    {
+      id: "data_modeling_persistence",
+      reason: "Veri modeli/persistence bu ilan için uygulama geliştirme kanıtı gerektirir; ilanda böyle bir görev yok.",
+    },
+  ];
+  const guardWarnings = aiEvaluationGuardWarnings();
+
+  if (input.evaluationIntent === "quick_screening") {
+    return {
+      measurementAreas: [
+        "llm_output_evaluation",
+        "ai_failure_mode_reasoning",
+        "evidence_based_reasoning",
+        "technical_business_communication",
+        "validation_quality",
+        "security_privacy_reasoning",
+      ],
+      priorities: [
+        "correctness_quality",
+        "validation_testing",
+        "technical_communication",
+        "security_privacy",
+        "speed_pragmatism",
+      ],
+      approaches: [
+        "ai_llm_workflow_evaluation",
+        "live_followup_validation",
+        "product_technical_case",
+      ],
+      selectedAreaLimit: 4,
+      selectedPriorityLimit: 3,
+      duration: 25,
+      depth: "short",
+      suppressedAreas,
+      guardWarnings,
+    };
+  }
+
+  return {
+    measurementAreas: [
+      "llm_output_evaluation",
+      "ai_failure_mode_reasoning",
+      "evidence_based_reasoning",
+      "validation_quality",
+      "technical_business_communication",
+      "security_privacy_reasoning",
+    ],
+    priorities: [
+      "correctness_quality",
+      "validation_testing",
+      "technical_communication",
+      "security_privacy",
+    ],
+    approaches: [
+      "ai_llm_workflow_evaluation",
+      "live_followup_validation",
+      "product_technical_case",
+    ],
+    selectedAreaLimit: 4,
+    selectedPriorityLimit: 4,
+    suppressedAreas,
+    guardWarnings,
+  };
+}
+
+function isNonTechnicalAiEvaluationPlan(input: EvaluationPlanInput) {
+  const text = [
+    input.role.title,
+    input.role.roleFamily,
+    input.role.specialization,
+    input.realJobProblem,
+    ...input.responsibilities,
+    ...input.skills.core,
+    ...input.skills.supporting,
+    ...input.skills.preferred,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLocaleLowerCase("en-US");
+  const aiEvaluationSignal =
+    input.role.canonicalRoleFamily === "applied_ai_ml_llm" &&
+    /\b(ai evaluation|llm evaluation|chatbot tester|chatbot response|response evaluation|response quality|structured feedback|bias|safety|no technical background)\b/.test(
+      text
+    );
+  const engineeringSignal =
+    /\b(python|pytorch|tensorflow|train|fine tune|fine-tune|deploy|backend api|system architecture|mlops|feature implementation|rag implementation)\b/.test(
+      text
+    );
+  const noTechSignal = /\b(no technical background|required not|no coding|technical background is not required)\b/.test(text);
+  return aiEvaluationSignal && (noTechSignal || !engineeringSignal);
+}
+
+function aiEvaluationGuardWarnings() {
+  return [
+    "Destekleyici veya tercih edilen beceriler, firma açıkça onaylamadıkça ana skor alanı yapılmamalı.",
+    "Güvenlik/gizlilik başlığı genel siber güvenlik gibi değil; chatbot yanıtlarında kullanıcıya zarar verebilecek safety, bias, abuse ve gizlilik risklerini fark etme bağlamında ele alınmalı.",
+    "Rol junior ve teknik olmayan bir değerlendirme rolü olduğu için mimari, backend veya ölçeklenebilirlik beklentileri ana ölçüm olmamalı.",
+    "AI tools veya language models deneyimi avantaj sinyalidir; AI Engineering kanıtı değildir.",
+    "Değerlendirme, model çıktısı kalitesi ve structured feedback odağında kalmalıdır.",
+  ];
+}
+
 function reasonForMeasurement(id: string, input: EvaluationPlanInput) {
   const item = measurementAreaById(id);
+  if (isNonTechnicalAiEvaluationPlan(input)) {
+    if (id === "ai_failure_mode_reasoning") {
+      return "AI failure mode reasoning, chatbot yanıtlarında hallucination, safety, bias, abuse ve zayıf ifade risklerini ayırmak için primary sinyal olarak seçildi.";
+    }
+    if (id === "security_privacy_reasoning") {
+      return "Güvenlik ve gizlilik, genel siber güvenlik değil; chatbot yanıtında kullanıcıya zarar, abuse, bias ve privacy risklerini fark etme bağlamında supporting sinyal olarak izlenir.";
+    }
+    if (id === "technical_business_communication") {
+      return "Teknik ve iş iletişimi, adayın yapılandırılmış ve gerekçeli feedback yazabilmesini ölçmek için seçildi.";
+    }
+  }
   return `${item?.labels.tr ?? id}, ${input.role.title || input.role.roleFamily} rolünün ${input.role.seniority} seviyesi ve ${EVALUATION_INTENT_LABELS[input.evaluationIntent]} amacıyla uyumlu.`;
 }
 
@@ -494,6 +663,14 @@ function durationForSeniority(base: number, seniority: string) {
 }
 
 function expectedEvidenceFor(input: EvaluationPlanInput) {
+  if (isNonTechnicalAiEvaluationPlan(input)) {
+    return unique([
+      "Aday chatbot yanıtındaki doğruluk, faydalılık, ton, safety ve bias sinyallerini açık kanıtla ayırır.",
+      "Aday model çıktısındaki yanlış bilgi, mantık hatası veya zayıf ifade problemini gerekçelendirir.",
+      "Aday kısa ve yapılandırılmış feedback yazar; sadece beğeni değil gözlenebilir değerlendirme sunar.",
+      "Aday AI tools veya language models deneyimini AI Engineering kanıtına dönüştürmeden role uygun bağlamda kullanır.",
+    ]);
+  }
   return unique([
     "Aday kararını açık kanıt, edge-case veya doğrulama adımıyla destekler.",
     "Aday teknik trade-off'u rol ve ürün bağlamıyla ilişkilendirir.",
@@ -511,6 +688,13 @@ function avoidFor(input: EvaluationPlanInput) {
     "İlanda veya onaylı planda olmayan benchmark beceriyi primary konu yapma.",
     "Firma onayı olmayan Role Intelligence, ESCO veya eski scenarioBrief önerilerini primary scope yapma.",
   ];
+  if (isNonTechnicalAiEvaluationPlan(input)) {
+    common.push(
+      "Backend/API/system architecture, model training veya deployment beklentisini primary ölçüm yapma.",
+      "AI tools veya language models deneyimini AI Engineering kanıtı gibi puanlama.",
+      "Safety/bias değerlendirmesini genel cybersecurity veya altyapı güvenliği vakasına çevirme."
+    );
+  }
   if (input.role.canonicalRoleFamily !== "cloud_devops_sre") {
     common.push("Onaylanmamış incident/on-call/DevOps ownership senaryosu kurma.");
   }
@@ -522,6 +706,9 @@ function avoidFor(input: EvaluationPlanInput) {
 
 function clarificationWarningsFor(input: EvaluationPlanInput) {
   const warnings: string[] = [];
+  if (isNonTechnicalAiEvaluationPlan(input)) {
+    warnings.push(...aiEvaluationGuardWarnings());
+  }
   if (!input.realJobProblem) {
     warnings.push("Gerçek iş problemi belirsiz; senaryo üretiminden önce firma odağı netleştirilmeli.");
   }

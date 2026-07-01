@@ -56,6 +56,13 @@ export default async function CompanyJobDetailPage({
           initialStatus={job.publicationStatus}
           initialPublishedAt={job.publishedAt}
           publicJobPath={buildPublicJobPath(job.id)}
+          aiProcessingContext={{
+            scenarioTitle: job.scenarioPackageDetail?.title,
+            roleTitle: job.jobTitle,
+            roleFamily: job.roleFamily,
+            seniority: job.seniority,
+            technologies: job.scenarioPackageDetail?.testedSkillsJson ?? [],
+          }}
         />
 
         <div className="grid gap-3 md:grid-cols-3">

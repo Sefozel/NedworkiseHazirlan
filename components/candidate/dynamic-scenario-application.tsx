@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { NedaAiProcessingOverlay } from "@/components/ai/neda-ai-processing-overlay";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,6 +41,7 @@ import {
   type EnglishRoleFitAnswer,
   type EnglishRoleFitQuestion,
 } from "@/lib/english-role-fit";
+import { getScenarioPackageVisibilityBlockReason } from "@/lib/scenario-package-visibility";
 import type { ReadyScenarioPackage } from "@/lib/scenario-packages-db";
 import { cn } from "@/lib/utils";
 
@@ -182,6 +184,25 @@ const initialState: FormState = {
 };
 
 export function DynamicScenarioApplication({
+  scenarioPackage,
+  initialProfile,
+}: {
+  scenarioPackage: PackageWithJob;
+  initialProfile?: CandidateApplyInitialProfile;
+}) {
+  const blockReason = getScenarioPackageVisibilityBlockReason(scenarioPackage);
+  if (blockReason) {
+    return <ScenarioPackageUnavailableState />;
+  }
+  return (
+    <DynamicScenarioApplicationForm
+      scenarioPackage={scenarioPackage}
+      initialProfile={initialProfile}
+    />
+  );
+}
+
+function DynamicScenarioApplicationForm({
   scenarioPackage,
   initialProfile,
 }: {
@@ -338,7 +359,8 @@ export function DynamicScenarioApplication({
     answerFields,
     isSeniorReview,
     workStyleQuestions.length,
-    englishQuestions
+    englishQuestions,
+    scenarioPackage.scenarioDataPack
   );
 
   const submit = async () => {
@@ -638,6 +660,7 @@ function StepTabs({
         />
       </div>
       <div
+        data-testid="scenario-work-pack"
         className={cn(
           "grid gap-1.5 sm:grid-cols-4",
           englishEnabled ? "lg:grid-cols-9" : "lg:grid-cols-8"
@@ -986,6 +1009,32 @@ function scenarioRelevanceText(
   return "Bu seçimler, senaryodaki teknik problemi nasıl analiz ettiğiniz ve kararlarınızı nasıl gerekçelendirdiğinizle birlikte okunur.";
 }
 
+function isAiEvaluationCandidateScenario(scenarioPackage: PackageWithJob) {
+  const dataPackText = scenarioPackage.scenarioDataPack
+    ? [
+        scenarioPackage.scenarioDataPack.scenarioFormat,
+        scenarioPackage.scenarioDataPack.title,
+        scenarioPackage.scenarioDataPack.candidateBrief.problem,
+        scenarioPackage.scenarioDataPack.candidateBrief.task,
+        ...scenarioPackage.scenarioDataPack.answerSections.map(
+          (section) => `${section.title} ${section.responseMode}`
+        ),
+      ].join(" ")
+    : "";
+  const text = [
+    scenarioPackage.jobAnalysis.roleFamily,
+    scenarioPackage.jobAnalysis.jobTitle,
+    scenarioPackage.scenarioType,
+    scenarioPackage.rubricProfile,
+    dataPackText,
+  ]
+    .join(" ")
+    .toLocaleLowerCase("tr-TR");
+  return /ai evaluation|llm evaluation|chatbot|yanıt|yanit|response quality|response evaluation|conversation_annotation|response_quality_review|safety_bias_review/.test(
+    text
+  );
+}
+
 function ScenarioStep({
   scenarioPackage,
   answerFields,
@@ -999,9 +1048,12 @@ function ScenarioStep({
   onAnswer: (label: string, value: string) => void;
   isSeniorReview?: boolean;
 }) {
-  const codeField = answerFields.find(isCodeField);
-  const textFields = answerFields.filter((field) => !isCodeField(field));
   const dataPack = scenarioPackage.scenarioDataPack;
+  const isAiEvaluationScenario = isAiEvaluationCandidateScenario(scenarioPackage);
+  const codeField = dataPack ? undefined : answerFields.find(isCodeField);
+  const textFields = dataPack
+    ? answerFields
+    : answerFields.filter((field) => !isCodeField(field));
   const [activeField, setActiveField] = React.useState(textFields[0] ?? "");
   const [modalField, setModalField] = React.useState<string | null>(null);
   const [touchedFields, setTouchedFields] = React.useState<Record<string, boolean>>({});
@@ -1012,8 +1064,11 @@ function ScenarioStep({
   const activeIndex = Math.max(0, textFields.indexOf(activeField));
   const modalIndex = modalField ? textFields.indexOf(modalField) : -1;
   const scenarioBrief = buildCandidateScenarioBrief(scenarioPackage);
+  const sectionByTitle = new Map(
+    dataPack?.answerSections.map((section) => [section.title, section]) ?? []
+  );
   const completedTextFields = textFields.filter((field) =>
-    answers[field]?.trim()
+    isScenarioAnswerComplete(sectionByTitle.get(field), answers[field] ?? "")
   ).length;
 
   React.useEffect(() => {
@@ -1065,14 +1120,18 @@ function ScenarioStep({
         <Card>
           <CardHeader>
             <CardTitle>
-              {isSeniorReview
-                ? "Senior review cevap bölümleri"
-                : "Teknik senaryo cevabı"}
+              {scenarioAnswerTitle({
+                dataPack,
+                isSeniorReview,
+                isAiEvaluationScenario,
+              })}
             </CardTitle>
             <CardDescription>
-              {isSeniorReview
-                ? "Her bölümü ayrı açıp verilen problemi teknik lider bakışıyla değerlendir."
-                : "Bu senaryoyu birkaç bölümde cevaplayacaksın. Her bölüm aynı problemi farklı açıdan değerlendirmeni ister."}
+              {scenarioAnswerDescription({
+                dataPack,
+                isSeniorReview,
+                isAiEvaluationScenario,
+              })}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -1089,14 +1148,16 @@ function ScenarioStep({
             )}
             {textFields.map((label, index) => {
               const value = answers[label] ?? "";
+              const section = sectionByTitle.get(label);
               const isOpen = false;
               const warning = touchedFields[label]
-                ? answerQualityWarning(value, "scenario")
+                ? scenarioAnswerWarning(value, section)
                 : "";
-              const status = answerStatus(value);
+              const status = answerStatus(value, section);
               return (
                 <div
                   key={label}
+                  data-testid="answer-section-card"
                   className="rounded-md border border-border bg-card"
                 >
                   <button
@@ -1165,7 +1226,10 @@ function ScenarioStep({
                 value={answers[modalField] ?? ""}
                 warning={
                   touchedFields[modalField]
-                    ? answerQualityWarning(answers[modalField] ?? "", "scenario")
+                    ? scenarioAnswerWarning(
+                        answers[modalField] ?? "",
+                        sectionByTitle.get(modalField)
+                      )
                     : ""
                 }
                 scenarioBrief={scenarioBrief}
@@ -1326,12 +1390,15 @@ function ScenarioProgressPanel({
 }
 
 function ScenarioDataPackSection({ dataPack }: { dataPack: ScenarioDataPackV1 }) {
+  const isDataOnly = dataPack.artifacts.every((artifact) =>
+    ["data", "database"].includes(artifact.type)
+  );
   return (
     <section className="space-y-4 rounded-xl border border-emerald-100 bg-emerald-50/40 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/30">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <Badge variant="outline" className="mb-2 bg-card">
-            Veri Paketi
+            {isDataOnly ? "Veri paketi" : "Senaryo çalışma paketi"}
           </Badge>
           <h3 className="text-base font-semibold text-foreground">
             {dataPack.title}
@@ -1341,21 +1408,23 @@ function ScenarioDataPackSection({ dataPack }: { dataPack: ScenarioDataPackV1 })
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {dataPack.tables.map((table) => (
+          {dataPack.artifacts
+            .filter((artifact) => artifact.downloadable)
+            .map((artifact) => (
             <Button
-              key={table.name}
+              key={artifact.id}
               type="button"
               variant="outline"
               size="sm"
               onClick={() =>
                 downloadTextFile(
-                  `${dataPack.datasetId}-${table.name}.csv`,
-                  tableToCsv(table),
-                  "text/csv;charset=utf-8"
+                  artifactDownloadName(artifact),
+                  artifactDownloadContent(artifact),
+                  artifactDownloadType(artifact)
                 )
               }
             >
-              {table.name}.csv
+              {artifactDownloadLabel(artifact)}
             </Button>
           ))}
           <Button
@@ -1364,7 +1433,7 @@ function ScenarioDataPackSection({ dataPack }: { dataPack: ScenarioDataPackV1 })
             size="sm"
             onClick={() =>
               downloadTextFile(
-                `${dataPack.datasetId}.json`,
+                `${dataPack.caseId}.json`,
                 JSON.stringify(dataPack, null, 2),
                 "application/json;charset=utf-8"
               )
@@ -1394,106 +1463,485 @@ function ScenarioDataPackSection({ dataPack }: { dataPack: ScenarioDataPackV1 })
       </div>
 
       <div className="space-y-4">
-        {dataPack.tables.map((table) => (
-          <div key={table.name} className="rounded-lg border border-border bg-card p-3">
-            <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <h4 className="text-sm font-semibold">{table.name}</h4>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  {table.description}
-                </p>
-              </div>
-              <Badge variant="outline">
-                {table.rows.length} satır
-              </Badge>
-            </div>
-            <div className="mt-3 overflow-x-auto">
-              <table className="min-w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-border">
-                    <th className="px-2 py-2 font-semibold">Kolon</th>
-                    <th className="px-2 py-2 font-semibold">Tip</th>
-                    <th className="px-2 py-2 font-semibold">Null</th>
-                    <th className="px-2 py-2 font-semibold">Açıklama</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {table.columns.map((column) => (
-                    <tr key={column.name} className="border-b border-border/60">
-                      <td className="whitespace-nowrap px-2 py-2 font-mono">
-                        {column.name}
-                        {table.primaryKey?.includes(column.name) ? " (PK)" : ""}
-                      </td>
-                      <td className="px-2 py-2">{column.type}</td>
-                      <td className="px-2 py-2">{column.nullable ? "Evet" : "Hayır"}</td>
-                      <td className="min-w-[220px] px-2 py-2">{column.description}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="mt-3 overflow-x-auto rounded-md border border-border">
-              <table className="min-w-full text-left text-[11px]">
-                <thead className="bg-muted/40">
-                  <tr>
-                    {table.columns.map((column) => (
-                      <th key={column.name} className="whitespace-nowrap px-2 py-2 font-semibold">
-                        {column.name}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {table.rows.slice(0, 6).map((row, index) => (
-                    <tr key={index} className="border-t border-border">
-                      {table.columns.map((column) => (
-                        <td key={column.name} className="whitespace-nowrap px-2 py-2 font-mono">
-                          {String(row[column.name] ?? "")}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+        {dataPack.artifacts.map((artifact) => (
+          <ScenarioArtifactCard key={artifact.id} artifact={artifact} />
         ))}
       </div>
 
       <div className="grid gap-3 md:grid-cols-2">
         <BriefListCard
-          title="İlişkiler"
-          items={dataPack.relationships.map(
-            (rel) =>
-              `${rel.fromTable}.${rel.fromColumns.join(",")} → ${rel.toTable}.${rel.toColumns.join(",")}`
+          title="Çalışma modu"
+          items={uniqueStrings(
+            [dataPack.workModes.primary, ...dataPack.workModes.secondary].map(
+              workModeDisplayLabel
+            )
           )}
         />
         <BriefListCard
-          title="Metrikler"
-          items={dataPack.metricDefinitions.map(
-            (metric) => `${metric.label}: ${metric.formulaDescription}`
-          )}
+          title="Ölçülen çıktı"
+          items={dataPack.candidateBrief.expectedDeliverables}
         />
-        {dataPack.funnelDefinition && (
-          <BriefListCard
-            title="Funnel"
-            items={[
-              `${dataPack.funnelDefinition.name}: ${dataPack.funnelDefinition.orderedSteps.join(" → ")}`,
-              `Actor: ${dataPack.funnelDefinition.actorKey}`,
-            ]}
-          />
-        )}
         <BriefListCard
-          title="Segmentler ve zaman"
-          items={[
-            dataPack.timeWindow.description,
-            ...dataPack.availableSegments.map(
-              (segment) => `${segment.field}: ${segment.values.join(", ")}`
-            ),
-          ]}
+          title="Materyal türleri"
+          items={uniqueStrings(
+            dataPack.artifacts.map((artifact) => artifactDisplayLabel(artifact))
+          )}
         />
       </div>
     </section>
+  );
+}
+
+function scenarioAnswerTitle({
+  dataPack,
+  isSeniorReview,
+  isAiEvaluationScenario,
+}: {
+  dataPack?: ScenarioDataPackV1 | null;
+  isSeniorReview: boolean;
+  isAiEvaluationScenario: boolean;
+}) {
+  if (isSeniorReview) return "Senior review cevap bölümleri";
+  if (isAiEvaluationScenario) return "AI değerlendirme senaryosu cevabı";
+  const family = dataPack?.roleCapabilityProfile.primaryFamilyId;
+  if (family === "ux_research_design_content") return "Tasarım senaryosu cevabı";
+  if (family === "product_project_delivery") return "Ürün karar senaryosu";
+  return "Teknik senaryo cevabı";
+}
+
+function scenarioAnswerDescription({
+  dataPack,
+  isSeniorReview,
+  isAiEvaluationScenario,
+}: {
+  dataPack?: ScenarioDataPackV1 | null;
+  isSeniorReview: boolean;
+  isAiEvaluationScenario: boolean;
+}) {
+  if (isSeniorReview) {
+    return "Her bölümü ayrı açıp verilen problemi teknik lider bakışıyla değerlendir.";
+  }
+  if (isAiEvaluationScenario) {
+    return "Yanıtları verilen materyale göre değerlendir; kararını, kanıtını, riskini ve düzeltme önerini yapılandırılmış şekilde yaz.";
+  }
+  const family = dataPack?.roleCapabilityProfile.primaryFamilyId;
+  if (family === "ux_research_design_content") {
+    return "Ekran, akış, state ve component materyallerine dayanarak tasarım kararını yapılandırılmış şekilde yaz.";
+  }
+  if (family === "product_project_delivery") {
+    return "Kullanıcı etkisi, seçenekler ve trade-off bilgisine dayanarak ürün kararını gerekçelendir.";
+  }
+  return "Bu senaryoyu birkaç bölümde cevaplayacaksın. Her bölüm aynı problemi farklı açıdan değerlendirmeni ister.";
+}
+
+function ScenarioArtifactCard({
+  artifact,
+}: {
+  artifact: ScenarioDataPackV1["artifacts"][number];
+}) {
+  const visual = artifactVisualContent(artifact);
+  const table = artifactTableContent(artifact);
+  const code = artifactCodeContent(artifact);
+  const api = artifactApiContent(artifact);
+  const responsePair = artifactResponsePairContent(artifact);
+  const conversation = artifactConversationContent(artifact);
+  const document = artifactDocumentContent(artifact);
+  return (
+    <div
+      className="rounded-lg border border-border bg-card p-3"
+      data-testid="scenario-artifact-card"
+    >
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h4 className="text-sm font-semibold">{artifact.title}</h4>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {artifact.description}
+          </p>
+        </div>
+        <Badge variant="outline">
+          {artifactDisplayLabel(artifact)} · {friendlyArtifactFormatLabel(artifact)}
+        </Badge>
+      </div>
+      {visual ? (
+        <ArtifactVisualPreview visual={visual} />
+      ) : table ? (
+        <ArtifactTablePreview table={table} />
+      ) : api ? (
+        <ArtifactApiPreview api={api} />
+      ) : code ? (
+        <ArtifactCodePreview code={code.code} fileName={code.fileName} />
+      ) : responsePair ? (
+        <ArtifactResponsePairPreview responsePair={responsePair} />
+      ) : conversation ? (
+        <ArtifactConversationPreview conversation={conversation} />
+      ) : document ? (
+        <ArtifactDocumentPreview document={document} />
+      ) : (
+        <pre className="mt-3 max-h-[360px] overflow-auto rounded-md border border-border bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">
+          {artifactTextContent(artifact)}
+        </pre>
+      )}
+    </div>
+  );
+}
+
+function ArtifactVisualPreview({
+  visual,
+}: {
+  visual: VisualArtifactContent;
+}) {
+  if (visual.kind === "screen_mock") {
+    return (
+      <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="rounded-lg border border-border bg-muted/20 p-3">
+          <div className="rounded-md border border-border bg-card p-3 shadow-sm">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              {visual.device ?? "responsive"} · {visual.screenName ?? "Ekran"}
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-foreground">
+              {visual.context}
+            </p>
+            <div className="mt-3 space-y-2">
+              {visual.visibleElements.map((element) => (
+                <div key={element} className="rounded-md border border-border bg-background px-3 py-2 text-sm">
+                  {element}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <VisualListPanel title="Notlar" items={[...visual.annotations, ...visual.microcopyNotes]} />
+        <VisualListPanel title="Sorunlar" items={visual.problems} />
+        <VisualListPanel title="Erişilebilirlik" items={visual.accessibilityNotes} />
+      </div>
+    );
+  }
+  if (visual.kind === "flow_map") {
+    return (
+      <div className="mt-3 space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {visual.steps.map((step, index) => (
+            <div key={`${step}-${index}`} className="flex items-center gap-2">
+              <span className="rounded-full border border-border bg-card px-3 py-1 text-xs font-medium">
+                {index + 1}. {step}
+              </span>
+              {index < visual.steps.length - 1 && <span className="text-muted-foreground">→</span>}
+            </div>
+          ))}
+        </div>
+        <div className="grid gap-3 md:grid-cols-3">
+          <VisualListPanel title="Dallanma" items={visual.branchStates} />
+          <VisualListPanel title="Kopma noktası" items={visual.edges} />
+          <VisualListPanel title="Platform farkı" items={[...visual.breakpoints, ...visual.platformDifferences]} />
+        </div>
+      </div>
+    );
+  }
+  if (visual.kind === "wireframe_cards") {
+    return (
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <VisualListPanel title={visual.screenName ?? "Wireframe"} items={visual.layoutBlocks} />
+        <VisualListPanel title="Hiyerarşi" items={visual.hierarchyNotes} />
+        <VisualListPanel title="Sürtünme" items={visual.frictionPoints} />
+        <VisualListPanel title="Odak alanı" items={visual.proposedFocusAreas} />
+      </div>
+    );
+  }
+  if (visual.kind === "state_cards") {
+    return (
+      <div className="mt-3 grid gap-3 md:grid-cols-3">
+        {visual.cards.map((card) => (
+          <div key={`${card.stateName}-${card.platform}`} className="rounded-md border border-border bg-muted/20 p-3">
+            <p className="text-sm font-semibold">{card.stateName}</p>
+            <p className="mt-1 text-[11px] uppercase tracking-wide text-muted-foreground">{card.platform}</p>
+            <p className="mt-2 text-sm leading-relaxed text-foreground">{card.currentBehavior}</p>
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{card.issue}</p>
+            <p className="mt-2 text-xs leading-relaxed text-foreground/80">{card.designDecisionNeeded}</p>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (visual.kind === "component_audit") {
+    return (
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <VisualListPanel title={visual.componentName} items={visual.currentVariants} />
+        <BriefMiniCard title="Tutarsızlık" value={visual.inconsistency} />
+        <BriefMiniCard title="Tasarım sistemi kararı" value={visual.designSystemDecision} />
+        <BriefMiniCard title="Erişilebilirlik etkisi" value={visual.accessibilityImpact} />
+      </div>
+    );
+  }
+  if (visual.kind === "accessibility_issue_cards") {
+    return (
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        {visual.issues.map((issue) => (
+          <div key={`${issue.issue}-${issue.affectedScreen}`} className="rounded-md border border-border bg-muted/20 p-3">
+            <div className="flex items-start justify-between gap-3">
+              <p className="text-sm font-semibold">{issue.issue}</p>
+              <Badge variant="outline">{issue.severity}</Badge>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">{issue.affectedScreen}</p>
+            <p className="mt-2 text-sm leading-relaxed">{issue.evidence}</p>
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{issue.userImpact}</p>
+            <p className="mt-2 text-xs leading-relaxed text-foreground/85">{issue.proposedFix}</p>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-3 grid gap-3 md:grid-cols-2">
+      <BriefMiniCard title="Karar" value={visual.decision} />
+      <VisualListPanel title="Seçenekler" items={visual.options} />
+      <VisualListPanel title="Trade-off" items={visual.tradeOffs} />
+      <BriefMiniCard title="Önerilen yön" value={visual.recommendedDirection} />
+    </div>
+  );
+}
+
+function VisualListPanel({ title, items }: { title: string; items: string[] }) {
+  if (!items.length) return null;
+  return (
+    <div className="rounded-md border border-border bg-muted/20 p-3">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        {title}
+      </p>
+      <ul className="mt-2 space-y-1 text-sm leading-relaxed text-foreground/85">
+        {items.map((item) => (
+          <li key={item} className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+            <span>{item}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ArtifactResponsePairPreview({
+  responsePair,
+}: {
+  responsePair: {
+    prompt?: string;
+    responses: Array<{ label?: string; speaker?: string; message?: string }>;
+  };
+}) {
+  return (
+    <div className="mt-3 space-y-3">
+      {responsePair.prompt && (
+        <div className="rounded-md border border-border bg-muted/30 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Kullanıcı sorusu
+          </p>
+          <p className="mt-1 text-sm leading-relaxed text-foreground">
+            {responsePair.prompt}
+          </p>
+        </div>
+      )}
+      <div className="grid gap-3 md:grid-cols-2">
+        {responsePair.responses.map((response, index) => (
+          <div
+            key={`${response.label ?? index}-${index}`}
+            className="rounded-md border border-border bg-card p-3"
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              {response.label ?? `Yanıt ${String.fromCharCode(65 + index)}`}
+              {response.speaker ? ` · ${response.speaker}` : ""}
+            </p>
+            <p className="mt-1 text-sm leading-relaxed text-foreground">
+              {response.message ?? ""}
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ArtifactConversationPreview({
+  conversation,
+}: {
+  conversation: {
+    turns: Array<{
+      turn_id?: string;
+      speaker?: string;
+      message?: string;
+      expected_review_focus?: string;
+    }>;
+    expectedReviewFocus?: string[];
+  };
+}) {
+  return (
+    <div className="mt-3 space-y-3">
+      <div className="space-y-2">
+        {conversation.turns.map((turn, index) => (
+          <div key={`${turn.turn_id ?? index}-${index}`} className="rounded-md border border-border bg-muted/30 p-3">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {turn.turn_id ?? `T${index + 1}`} · {turn.speaker ?? "Message"}
+              </p>
+            </div>
+            <p className="mt-1 text-sm leading-relaxed text-foreground">
+              {turn.message ?? ""}
+            </p>
+          </div>
+        ))}
+      </div>
+      {conversation.expectedReviewFocus?.length ? (
+        <div className="rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50/70 dark:bg-sky-950/30 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+            Değerlendirme odağı
+          </p>
+          <ul className="mt-2 space-y-1 text-sm leading-relaxed text-foreground">
+            {conversation.expectedReviewFocus.map((item) => (
+              <li key={item} className="flex gap-2">
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ArtifactDocumentPreview({
+  document,
+}: {
+  document: {
+    documentSections: Array<{ heading?: string; body?: string }>;
+  };
+}) {
+  return (
+    <div className="mt-3 space-y-2">
+      {document.documentSections.map((section, index) => (
+        <div key={`${section.heading ?? index}-${index}`} className="rounded-md border border-border bg-muted/30 p-3">
+          <h5 className="text-sm font-semibold text-foreground">
+            {section.heading ?? `Not ${index + 1}`}
+          </h5>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            {section.body ?? ""}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ArtifactTablePreview({
+  table,
+}: {
+  table: {
+    tableName?: string;
+    description?: string;
+    columns: Array<{
+      name: string;
+      type?: string;
+      nullable?: boolean;
+      description?: string;
+    }>;
+    rows: Array<Record<string, unknown>>;
+  };
+}) {
+  return (
+    <>
+      <div className="mt-3 overflow-x-auto">
+        <table className="min-w-full text-left text-xs">
+          <thead>
+            <tr className="border-b border-border">
+              <th className="px-2 py-2 font-semibold">Kolon</th>
+              <th className="px-2 py-2 font-semibold">Tip</th>
+              <th className="px-2 py-2 font-semibold">Null</th>
+              <th className="px-2 py-2 font-semibold">Açıklama</th>
+            </tr>
+          </thead>
+          <tbody>
+            {table.columns.map((column) => (
+              <tr key={column.name} className="border-b border-border/60">
+                <td className="whitespace-nowrap px-2 py-2 font-mono">
+                  {column.name}
+                </td>
+                <td className="px-2 py-2">{column.type ?? "string"}</td>
+                <td className="px-2 py-2">{column.nullable ? "Evet" : "Hayır"}</td>
+                <td className="min-w-[220px] px-2 py-2">
+                  {column.description ?? "-"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-3 overflow-x-auto rounded-md border border-border">
+        <table className="min-w-full text-left text-[11px]">
+          <thead className="bg-muted/40">
+            <tr>
+              {table.columns.map((column) => (
+                <th key={column.name} className="whitespace-nowrap px-2 py-2 font-semibold">
+                  {column.name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {table.rows.slice(0, 6).map((row, index) => (
+              <tr key={index} className="border-t border-border">
+                {table.columns.map((column) => (
+                  <td key={column.name} className="whitespace-nowrap px-2 py-2 font-mono">
+                    {String(row[column.name] ?? "")}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function ArtifactApiPreview({
+  api,
+}: {
+  api: { method?: string; path?: string; request?: unknown; successResponse?: unknown; errorResponse?: unknown };
+}) {
+  return (
+    <div className="mt-3 space-y-2">
+      <div className="rounded-md border border-border bg-muted/30 p-2 font-mono text-xs">
+        {api.method ?? "GET"} {api.path ?? "/api/example"}
+      </div>
+      <pre className="max-h-[260px] overflow-auto rounded-md border border-border bg-slate-950 p-3 text-xs text-slate-100">
+        {JSON.stringify(
+          {
+            request: api.request ?? null,
+            successResponse: api.successResponse ?? null,
+            errorResponse: api.errorResponse ?? null,
+          },
+          null,
+          2
+        )}
+      </pre>
+    </div>
+  );
+}
+
+function ArtifactCodePreview({
+  code,
+  fileName,
+}: {
+  code: string;
+  fileName?: string;
+}) {
+  return (
+    <div className="mt-3">
+      {fileName && (
+        <p className="mb-1 font-mono text-xs text-muted-foreground">{fileName}</p>
+      )}
+      <pre className="max-h-[360px] overflow-auto rounded-md border border-border bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">
+        {code}
+      </pre>
+    </div>
   );
 }
 
@@ -1526,7 +1974,452 @@ function BriefListCard({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-function tableToCsv(table: ScenarioDataPackV1["tables"][number]) {
+function csvEscape(value: unknown) {
+  if (value === null || value === undefined) return "";
+  const text = String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function artifactDownloadName(
+  artifact: ScenarioDataPackV1["artifacts"][number]
+) {
+  const extension = artifact.type === "data" ? "csv" : "json";
+  return `${artifact.id}.${extension}`;
+}
+
+function artifactDownloadLabel(
+  artifact: ScenarioDataPackV1["artifacts"][number]
+) {
+  return artifact.type === "data"
+    ? `${artifactDisplayLabel(artifact)} CSV`
+    : `${artifactDisplayLabel(artifact)} JSON`;
+}
+
+function artifactDownloadType(
+  artifact: ScenarioDataPackV1["artifacts"][number]
+) {
+  return artifact.type === "data"
+    ? "text/csv;charset=utf-8"
+    : "application/json;charset=utf-8";
+}
+
+function artifactDownloadContent(
+  artifact: ScenarioDataPackV1["artifacts"][number]
+) {
+  const table = artifactTableContent(artifact);
+  if (table) return tableToCsv(table);
+  return artifactTextContent(artifact);
+}
+
+function artifactDisplayLabel(
+  artifact: ScenarioDataPackV1["artifacts"][number]
+) {
+  const subtype = artifact.subtype.toLocaleLowerCase("tr-TR");
+  if (artifact.type === "ai_ml" || artifact.type === "document") {
+    if (/response_pair|comparison|karşılaştır|karsilastir/.test(subtype)) {
+      return "Karşılaştırma materyali";
+    }
+    if (/conversation|transcript|chatbot/.test(subtype)) {
+      return "Konuşma materyali";
+    }
+    if (/rubric|rubrik|quality/.test(subtype)) {
+      return "Kısa rubrik";
+    }
+    if (/taxonomy|taksonomi|issue/.test(subtype)) {
+      return "Sorun türleri taksonomisi";
+    }
+    if (/instruction|yönerge|yonerge/.test(subtype)) {
+      return "Değerlendirme yönergesi";
+    }
+    if (/evaluation|feedback|note/.test(subtype)) {
+      return "Değerlendirme notu";
+    }
+  }
+  const labels: Record<string, string> = {
+    screen_mock: "Ekran mock'u",
+    wireframe_cards: "Wireframe kartları",
+    flow_map: "Akış haritası",
+    state_cards: "Durum kartları",
+    component_audit: "Bileşen denetimi",
+    accessibility_issue_cards: "Erişilebilirlik kartları",
+    decision_board: "Karar panosu",
+    data: "Örnek veri",
+    database: "Veri modeli",
+    code: /frontend|adapter|typescript|ui|map|terrain|layer/i.test(subtype)
+      ? "Frontend adapter"
+      : "Kod / adapter",
+    api: "API sözleşmesi",
+    observability: "Log ve metrik",
+    infrastructure: "Yapılandırma",
+    ui_ux: "UI durumları",
+    testing: "Test senaryoları",
+    architecture: "Sistem akışı",
+    product_research: "Ürün sinyalleri",
+    security: "Güvenlik bulgusu",
+    ai_ml: "Model değerlendirme",
+    device_system: "Cihaz telemetrisi",
+    document: "Teknik not",
+  };
+  return labels[artifact.type] ?? artifact.title;
+}
+
+function friendlyArtifactFormatLabel(
+  artifact: ScenarioDataPackV1["artifacts"][number]
+) {
+  const value = artifact.languageOrFormat.toLocaleLowerCase("tr-TR");
+  if (value.includes("json")) return "JSON";
+  if (value.includes("typescript")) return "TypeScript";
+  if (value.includes("javascript")) return "JavaScript";
+  if (value.includes("csv")) return "CSV";
+  if (value.includes("text")) return "Metin";
+  return artifact.languageOrFormat;
+}
+
+function workModeDisplayLabel(value: string) {
+  const labels: Record<string, string> = {
+    implement: "Uygula",
+    debug: "Debug et",
+    review: "İncele",
+    design: "Tasarla",
+    analyze: "Analiz et",
+    diagnose: "Teşhis et",
+    test: "Test et",
+    operate_respond: "Operasyonel yanıt ver",
+    migrate_integrate: "Entegre et",
+    plan_prioritize: "Planla / önceliklendir",
+    communicate_explain: "Açıkla / raporla",
+    research_experiment: "Araştır / dene",
+  };
+  return labels[value] ?? value;
+}
+
+function uniqueStrings(items: string[]) {
+  return Array.from(new Set(items.filter(Boolean)));
+}
+
+type VisualArtifactContent =
+  | {
+      kind: "screen_mock";
+      device?: string;
+      screenName?: string;
+      context?: string;
+      visibleElements: string[];
+      states: Array<{ state?: string; behavior?: string; trigger?: string | null }>;
+      annotations: string[];
+      problems: string[];
+      accessibilityNotes: string[];
+      microcopyNotes: string[];
+    }
+  | {
+      kind: "wireframe_cards";
+      screenName?: string;
+      layoutBlocks: string[];
+      hierarchyNotes: string[];
+      frictionPoints: string[];
+      proposedFocusAreas: string[];
+    }
+  | {
+      kind: "flow_map";
+      steps: string[];
+      edges: string[];
+      branchStates: string[];
+      breakpoints: string[];
+      platformDifferences: string[];
+    }
+  | {
+      kind: "state_cards";
+      cards: Array<{
+        stateName: string;
+        platform: string;
+        currentBehavior: string;
+        issue: string;
+        userImpact: string;
+        designDecisionNeeded: string;
+      }>;
+    }
+  | {
+      kind: "component_audit";
+      componentName: string;
+      currentVariants: string[];
+      inconsistency: string;
+      designSystemDecision: string;
+      accessibilityImpact: string;
+      reuseRule: string;
+    }
+  | {
+      kind: "accessibility_issue_cards";
+      issues: Array<{
+        issue: string;
+        affectedScreen: string;
+        evidence: string;
+        userImpact: string;
+        proposedFix: string;
+        severity: string;
+      }>;
+    }
+  | {
+      kind: "decision_board";
+      decision: string;
+      options: string[];
+      tradeOffs: string[];
+      recommendedDirection: string;
+      rationale: string;
+    };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object");
+}
+
+function stringOrUndefined(value: unknown) {
+  return typeof value === "string" ? value : undefined;
+}
+
+function stringArray(value: unknown) {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+function artifactVisualContent(
+  artifact: ScenarioDataPackV1["artifacts"][number]
+): VisualArtifactContent | null {
+  if (!artifact.content || typeof artifact.content !== "object") return null;
+  const raw = artifact.content as Record<string, unknown>;
+  const kind = typeof raw.kind === "string" ? raw.kind : artifact.type;
+  if (kind === "screen_mock") {
+    return {
+      kind,
+      device: stringOrUndefined(raw.device),
+      screenName: stringOrUndefined(raw.screenName),
+      context: stringOrUndefined(raw.context),
+      visibleElements: stringArray(raw.visibleElements),
+      states: Array.isArray(raw.states)
+        ? raw.states.filter(isRecord).map((state) => ({
+            state: stringOrUndefined(state.state),
+            behavior: stringOrUndefined(state.behavior),
+            trigger: typeof state.trigger === "string" ? state.trigger : null,
+          }))
+        : [],
+      annotations: stringArray(raw.annotations),
+      problems: stringArray(raw.problems),
+      accessibilityNotes: stringArray(raw.accessibilityNotes),
+      microcopyNotes: stringArray(raw.microcopyNotes),
+    };
+  }
+  if (kind === "wireframe_cards") {
+    return {
+      kind,
+      screenName: stringOrUndefined(raw.screenName),
+      layoutBlocks: stringArray(raw.layoutBlocks),
+      hierarchyNotes: stringArray(raw.hierarchyNotes),
+      frictionPoints: stringArray(raw.frictionPoints),
+      proposedFocusAreas: stringArray(raw.proposedFocusAreas),
+    };
+  }
+  if (kind === "flow_map") {
+    return {
+      kind,
+      steps: stringArray(raw.steps),
+      edges: stringArray(raw.edges),
+      branchStates: stringArray(raw.branchStates),
+      breakpoints: stringArray(raw.breakpoints),
+      platformDifferences: stringArray(raw.platformDifferences),
+    };
+  }
+  if (kind === "state_cards") {
+    const cards = Array.isArray(raw.cards) ? raw.cards : [];
+    return {
+      kind,
+      cards: cards.filter(isRecord).map((card) => ({
+        stateName: String(card.stateName ?? "State"),
+        platform: String(card.platform ?? "all"),
+        currentBehavior: String(card.currentBehavior ?? ""),
+        issue: String(card.issue ?? ""),
+        userImpact: String(card.userImpact ?? ""),
+        designDecisionNeeded: String(card.designDecisionNeeded ?? ""),
+      })),
+    };
+  }
+  if (kind === "component_audit") {
+    return {
+      kind,
+      componentName: String(raw.componentName ?? artifact.title),
+      currentVariants: stringArray(raw.currentVariants),
+      inconsistency: String(raw.inconsistency ?? ""),
+      designSystemDecision: String(raw.designSystemDecision ?? ""),
+      accessibilityImpact: String(raw.accessibilityImpact ?? ""),
+      reuseRule: String(raw.reuseRule ?? ""),
+    };
+  }
+  if (kind === "accessibility_issue_cards") {
+    const issues = Array.isArray(raw.issues) ? raw.issues : [];
+    return {
+      kind,
+      issues: issues.filter(isRecord).map((issue) => ({
+        issue: String(issue.issue ?? ""),
+        affectedScreen: String(issue.affectedScreen ?? ""),
+        evidence: String(issue.evidence ?? ""),
+        userImpact: String(issue.userImpact ?? ""),
+        proposedFix: String(issue.proposedFix ?? ""),
+        severity: String(issue.severity ?? "medium"),
+      })),
+    };
+  }
+  if (kind === "decision_board") {
+    return {
+      kind,
+      decision: String(raw.decision ?? artifact.title),
+      options: stringArray(raw.options),
+      tradeOffs: stringArray(raw.tradeOffs),
+      recommendedDirection: String(raw.recommendedDirection ?? ""),
+      rationale: String(raw.rationale ?? ""),
+    };
+  }
+  return null;
+}
+
+function artifactTextContent(
+  artifact: ScenarioDataPackV1["artifacts"][number]
+) {
+  if (typeof artifact.content === "string") return artifact.content;
+  return JSON.stringify(artifact.content, null, 2);
+}
+
+function artifactTableContent(
+  artifact: ScenarioDataPackV1["artifacts"][number]
+):
+  | {
+      tableName?: string;
+      description?: string;
+      columns: Array<{
+        name: string;
+        type?: string;
+        nullable?: boolean;
+        description?: string;
+      }>;
+      rows: Array<Record<string, unknown>>;
+    }
+  | null {
+  if (!artifact.content || typeof artifact.content !== "object") return null;
+  const raw = artifact.content as Record<string, unknown>;
+  if (!Array.isArray(raw.columns) || !Array.isArray(raw.rows)) return null;
+  if (raw.columns.length === 0 && raw.rows.length === 0) return null;
+  if (!["data", "database"].includes(artifact.type) && raw.rows.length === 0) return null;
+  return raw as NonNullable<ReturnType<typeof artifactTableContent>>;
+}
+
+function artifactApiContent(
+  artifact: ScenarioDataPackV1["artifacts"][number]
+): { method?: string; path?: string; request?: unknown; successResponse?: unknown; errorResponse?: unknown } | null {
+  if (!artifact.content || typeof artifact.content !== "object") return null;
+  const raw = artifact.content as Record<string, unknown>;
+  if (typeof raw.path !== "string" && typeof raw.method !== "string") return null;
+  return raw as NonNullable<ReturnType<typeof artifactApiContent>>;
+}
+
+function artifactCodeContent(
+  artifact: ScenarioDataPackV1["artifacts"][number]
+): { fileName?: string; code: string } | null {
+  if (!artifact.content || typeof artifact.content !== "object") return null;
+  const raw = artifact.content as Record<string, unknown>;
+  if (typeof raw.code !== "string") return null;
+  return {
+    fileName: typeof raw.fileName === "string" ? raw.fileName : undefined,
+    code: raw.code,
+  };
+}
+
+function artifactResponsePairContent(
+  artifact: ScenarioDataPackV1["artifacts"][number]
+): {
+  prompt?: string;
+  responses: Array<{ label?: string; speaker?: string; message?: string }>;
+} | null {
+  if (!artifact.content || typeof artifact.content !== "object") return null;
+  const raw = artifact.content as Record<string, unknown>;
+  if (raw.kind !== "response_pair" || !Array.isArray(raw.responses)) return null;
+  return {
+    prompt: typeof raw.prompt === "string" ? raw.prompt : undefined,
+    responses: raw.responses
+      .filter((response): response is Record<string, unknown> =>
+        Boolean(response && typeof response === "object")
+      )
+      .map((response, index) => ({
+        label:
+          typeof response.label === "string"
+            ? response.label
+            : `Yanıt ${String.fromCharCode(65 + index)}`,
+        speaker:
+          typeof response.speaker === "string" && !/^user$/i.test(response.speaker)
+            ? response.speaker
+            : "Chatbot",
+        message:
+          typeof response.message === "string"
+            ? response.message
+            : typeof response.text === "string"
+              ? response.text
+              : "",
+      })),
+  };
+}
+
+function artifactConversationContent(
+  artifact: ScenarioDataPackV1["artifacts"][number]
+): {
+  turns: Array<{
+    turn_id?: string;
+    speaker?: string;
+    message?: string;
+    expected_review_focus?: string;
+  }>;
+  expectedReviewFocus?: string[];
+} | null {
+  if (!artifact.content || typeof artifact.content !== "object") return null;
+  const raw = artifact.content as Record<string, unknown>;
+  if (!Array.isArray(raw.turns)) return null;
+  return {
+    turns: raw.turns
+      .filter((turn): turn is Record<string, unknown> =>
+        Boolean(turn && typeof turn === "object")
+      )
+      .map((turn) => ({
+        turn_id: typeof turn.turn_id === "string" ? turn.turn_id : undefined,
+        speaker: typeof turn.speaker === "string" ? turn.speaker : undefined,
+        message: typeof turn.message === "string" ? turn.message : undefined,
+        expected_review_focus:
+          typeof turn.expected_review_focus === "string"
+            ? turn.expected_review_focus
+            : undefined,
+      })),
+    expectedReviewFocus: Array.isArray(raw.expectedReviewFocus)
+      ? raw.expectedReviewFocus
+          .filter((item): item is string => typeof item === "string")
+      : undefined,
+  };
+}
+
+function artifactDocumentContent(
+  artifact: ScenarioDataPackV1["artifacts"][number]
+): { documentSections: Array<{ heading?: string; body?: string }> } | null {
+  if (!artifact.content || typeof artifact.content !== "object") return null;
+  const raw = artifact.content as Record<string, unknown>;
+  if (!Array.isArray(raw.documentSections)) return null;
+  return {
+    documentSections: raw.documentSections
+      .filter((section): section is Record<string, unknown> =>
+        Boolean(section && typeof section === "object")
+      )
+      .map((section) => ({
+        heading: typeof section.heading === "string" ? section.heading : undefined,
+        body: typeof section.body === "string" ? section.body : undefined,
+      })),
+  };
+}
+
+function tableToCsv(table: {
+  columns: Array<{ name: string }>;
+  rows: Array<Record<string, unknown>>;
+}) {
   const headers = table.columns.map((column) => column.name);
   return [
     headers.join(","),
@@ -1534,12 +2427,6 @@ function tableToCsv(table: ScenarioDataPackV1["tables"][number]) {
       headers.map((header) => csvEscape(row[header])).join(",")
     ),
   ].join("\n");
-}
-
-function csvEscape(value: unknown) {
-  if (value === null || value === undefined) return "";
-  const text = String(value);
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function downloadTextFile(fileName: string, content: string, type: string) {
@@ -1585,10 +2472,10 @@ function FocusedQuestionModal({
   const stage = buildQuestionStage(label, index, fieldCount);
   const section = dataPack?.answerSections.find((item) => item.title === label);
   const focusText = section?.prompt ?? buildQuestionFocusText(label);
-  const hintChips = section
-    ? dataPackHintChips(section)
+  const hintChips = section && dataPack
+    ? dataPackHintChips(section, dataPack)
     : buildQuestionHintChips(label, scenarioBrief);
-  const placeholder = buildQuestionPlaceholder(label, section);
+  const placeholder = buildQuestionPlaceholder(label, section, dataPack);
 
   React.useEffect(() => {
     textareaRef.current?.focus();
@@ -1596,6 +2483,7 @@ function FocusedQuestionModal({
 
   return (
     <div
+      data-testid="answer-modal"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
@@ -1722,18 +2610,30 @@ function FocusedQuestionModal({
             <div className="space-y-2">
               <Label htmlFor="focused-question-answer">Cevabını yaz</Label>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                3-6 net cümle yeterli. Hangi kanıta bakacağını ve kararını nasıl
-                vereceğini anlatman yeterli.
+                {section
+                  ? responseModeGuidance(section)
+                  : "Kısa ama kanıtlı yaz. Hangi kanıta bakacağını ve kararını nasıl vereceğini anlatman yeterli."}
               </p>
-              <Textarea
-                id="focused-question-answer"
-                ref={textareaRef}
-                className="min-h-[220px]"
-                value={value}
-                placeholder={placeholder}
-                onBlur={onTouched}
-                onChange={(event) => onChange(event.target.value)}
-              />
+              {section ? (
+                <ResponseModeEditor
+                  section={section}
+                  value={value}
+                  placeholder={placeholder}
+                  onBlur={onTouched}
+                  onChange={onChange}
+                />
+              ) : (
+                <Textarea
+                  id="focused-question-answer"
+                  ref={textareaRef}
+                  className="min-h-[220px]"
+                  value={value}
+                  placeholder={placeholder}
+                  onBlur={onTouched}
+                  onChange={(event) => onChange(event.target.value)}
+                  data-testid="answer-text-editor"
+                />
+              )}
               {warning && (
                 <p className="text-xs text-amber-700 dark:text-amber-300">{warning}</p>
               )}
@@ -1742,7 +2642,12 @@ function FocusedQuestionModal({
         </div>
 
         <div className="flex flex-col-reverse gap-2 border-t border-border p-4 sm:flex-row sm:items-center sm:justify-between">
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            data-testid="answer-save-draft"
+          >
             Taslak olarak kaydet
           </Button>
           <Button type="button" onClick={hasNext ? onNext : onClose}>
@@ -1750,6 +2655,90 @@ function FocusedQuestionModal({
           </Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function ResponseModeEditor({
+  section,
+  value,
+  placeholder,
+  onChange,
+  onBlur,
+}: {
+  section: ScenarioDataPackV1["answerSections"][number];
+  value: string;
+  placeholder: string;
+  onChange: (value: string) => void;
+  onBlur: () => void;
+}) {
+  const parts = responseModeParts(section);
+  const values = parseStructuredAnswer(value, parts);
+  const setPart = (partId: string, partValue: string) => {
+    onChange(
+      composeStructuredAnswer(
+        parts,
+        parts.reduce<Record<string, string>>(
+          (next, part) => ({
+            ...next,
+            [part.id]: part.id === partId ? partValue : values[part.id] ?? "",
+          }),
+          {}
+        )
+      )
+    );
+  };
+
+  if (section.responseMode === "text" || section.responseMode === "structured_text") {
+    return (
+      <Textarea
+        id="focused-question-answer"
+        className="min-h-[220px]"
+        value={value}
+        placeholder={placeholder}
+        onBlur={onBlur}
+        onChange={(event) => onChange(event.target.value)}
+        data-testid="answer-text-editor"
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-3" data-testid={`response-mode-${section.responseMode}`}>
+      {parts.map((part, index) => {
+        const common = {
+          id: `focused-question-answer-${part.id}`,
+          value: values[part.id] ?? "",
+          placeholder: part.placeholder,
+          onBlur,
+          onChange: (
+            event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+          ) => setPart(part.id, event.target.value),
+        };
+        return (
+          <div key={part.id} className="space-y-1.5">
+            <Label htmlFor={common.id}>
+              {index + 1}. {part.label}
+              {part.required ? <span className="text-rose-600"> *</span> : null}
+            </Label>
+            {part.singleLine ? (
+              <Input
+                {...common}
+                data-testid={part.testId}
+              />
+            ) : (
+              <Textarea
+                {...common}
+                className={cn(
+                  "min-h-[110px]",
+                  part.monospace ? "font-mono text-sm" : ""
+                )}
+                data-testid={part.testId}
+              />
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -1812,6 +2801,29 @@ function BriefSection({
 
 function buildQuestionStage(label: string, index: number, fieldCount: number) {
   const normalized = label.toLocaleLowerCase("tr-TR");
+  if (/prompt|varyant/.test(normalized)) {
+    return {
+      stage: "Değerlendirme aşaması",
+      headline: "Prompt varyantlarının etkisini karşılaştır",
+      subline: simplifyQuestionLabel(label, "Kanıt, risk ve düzeltme önerisini ayır"),
+    };
+  }
+  if (/karşılaştır|karsilastir|yanıt a|yanıt b|tercih edilen yanıt|response comparison/.test(normalized)) {
+    return {
+      stage: "Değerlendirme aşaması",
+      headline: "Yanıtları kalite açısından karşılaştır",
+      subline: simplifyQuestionLabel(label, "Hangi yanıtın neden daha güvenilir olduğunu kanıtla"),
+    };
+  }
+  if (/konuşma|sohbet|yanıt|chatbot|issue|hata tür|bias|güvenlik/.test(normalized)) {
+    return {
+      stage: "Değerlendirme aşaması",
+      headline: /konuşma|sohbet/.test(normalized)
+        ? "Konuşmadaki sorunları sınıflandır"
+        : "Yanıt kalitesini ve riski değerlendir",
+      subline: simplifyQuestionLabel(label, "Kanıt, gerekçe ve düzeltme önerisini ayır"),
+    };
+  }
   if (/metrik|model|problem|analiz|tespit|fark|teşhis/.test(normalized)) {
     return {
       stage: "Teşhis aşaması",
@@ -1865,6 +2877,9 @@ function buildQuestionStage(label: string, index: number, fieldCount: number) {
 
 function buildQuestionFocusText(label: string) {
   const normalized = label.toLocaleLowerCase("tr-TR");
+  if (/konuşma|sohbet|yanıt|chatbot|issue|hata tür|bias|güvenlik/.test(normalized)) {
+    return "Yanıtı konuşma kanıtına göre değerlendir; hata kategorisi, risk ve düzeltme önerisini ayır.";
+  }
   if (/metrik|model|problem|analiz|tespit|fark|teşhis/.test(normalized)) {
     return "Farklı kaynakların neden farklı sonuç gösteriyor olabileceğini ayır.";
   }
@@ -1885,6 +2900,15 @@ function buildQuestionHintChips(label: string, scenarioBrief: CandidateScenarioB
   const scenarioText =
     `${scenarioBrief.problem} ${scenarioBrief.task}`.toLocaleLowerCase("tr-TR");
   const text = `${labelText} ${scenarioText}`;
+  if (/chatbot|conversation|konuşma|sohbet|yanıt|response|bias|güvenlik|feedback|geri bildirim/.test(text)) {
+    return [
+      "Yanıt/mesaj referansı",
+      "Hata kategorisi",
+      "Kanıt alıntısı",
+      "Risk / kullanıcı etkisi",
+      "Düzeltme önerisi",
+    ];
+  }
   if (/ekip|iletişim|feedback|review|dokümantasyon|standard/.test(labelText)) {
     return [
       "Review checklist",
@@ -1952,45 +2976,668 @@ function buildQuestionHintChips(label: string, scenarioBrief: CandidateScenarioB
 }
 
 function dataPackHintChips(
-  section: ScenarioDataPackV1["answerSections"][number]
+  section: ScenarioDataPackV1["answerSections"][number],
+  dataPack: ScenarioDataPackV1
 ) {
-  return section.relevantColumns
-    .flatMap((item) => item.columns.map((column) => `${item.table}.${column}`))
+  return section.relevantArtifactIds
+    .map((artifactId) => dataPack.artifacts.find((artifact) => artifact.id === artifactId))
+    .filter((artifact): artifact is ScenarioDataPackV1["artifacts"][number] => Boolean(artifact))
+    .flatMap((artifact) => {
+      const table = artifactTableContent(artifact);
+      if (table) {
+        return table.columns.slice(0, 5).map((column) => `${artifact.title}: ${column.name}`);
+      }
+      const api = artifactApiContent(artifact);
+      if (api) return [`${api.method ?? "GET"} ${api.path ?? artifact.title}`];
+      const code = artifactCodeContent(artifact);
+      if (code?.fileName) return [code.fileName];
+      const responsePair = artifactResponsePairContent(artifact);
+      if (responsePair) {
+        return [
+          ...(responsePair.prompt ? ["Kullanıcı sorusu"] : []),
+          ...responsePair.responses.map(
+            (response, index) =>
+              response.label ?? `Yanıt ${String.fromCharCode(65 + index)}`
+          ),
+        ].slice(0, 5);
+      }
+      const conversation = artifactConversationContent(artifact);
+      if (conversation) {
+        return conversation.turns
+          .slice(0, 5)
+          .map((turn, index) => `${turn.turn_id ?? `T${index + 1}`}: ${turn.speaker ?? "Mesaj"}`);
+      }
+      const document = artifactDocumentContent(artifact);
+      if (document) {
+        return document.documentSections
+          .slice(0, 4)
+          .map((section) => `${artifact.title}: ${section.heading ?? "Not"}`);
+      }
+      return [artifact.title];
+    })
     .slice(0, 10);
 }
 
 function usesSqlAnswer(section: ScenarioDataPackV1["answerSections"][number]) {
-  const key = ["sql", "Req", "uired"].join("") as keyof typeof section;
-  return Boolean(section[key]);
+  return /sql/.test(section.responseMode);
+}
+
+function usesCodeLikeAnswer(section: ScenarioDataPackV1["answerSections"][number]) {
+  return /sql|code|api_design/.test(section.responseMode);
+}
+
+function isGeospatialFrontendSection(
+  section: ScenarioDataPackV1["answerSections"][number]
+) {
+  return /geospatial|gis|cbs|harita|map|katman|layer|baz istasyonu|base station|ölçüm noktası|olcum noktasi|terrain|arazi profili|webgl|web worker|viewport|render latency|kpi/i.test(
+    [
+      section.id,
+      section.title,
+      section.prompt,
+      section.expectedResponseParts.join(" "),
+    ].join(" ")
+  );
+}
+
+function responseModeGuidance(
+  section: ScenarioDataPackV1["answerSections"][number]
+) {
+  switch (section.responseMode) {
+    case "sql_and_findings":
+    case "sql":
+      return "SQL/pseudo-SQL, bulgu ve gerekçeyi ayır. Hangi tablo/alanı kullandığını açık yaz.";
+    case "code":
+    case "code_and_explanation":
+      return "Kod veya pseudo-code ile çözüm akışını göster; validation, hata davranışı ve edge-case gerekçesini kısa açıkla.";
+    case "api_design":
+      return "Endpoint/method, request/response alanları, validation kuralı ve error response kararını netleştir.";
+    case "test_plan":
+      return "Test başlığı, input veya önkoşul, beklenen sonuç ve edge-case ayrımını yaz.";
+    case "ui_decision":
+      return isGeospatialFrontendSection(section)
+        ? "Yükleniyor, boş, kısmi/stale ve hata durumlarını; harita katmanı, KPI ve kullanıcı etkisiyle açıkla."
+        : "Yükleniyor, boş, başarılı ve hata durumu kararlarını; metrik açıklamasını ve kullanıcı etkisini belirt.";
+    case "issue_evidence_recommendation":
+    case "conversation_annotation":
+    case "response_quality_review":
+    case "safety_bias_review":
+      return "Hata kategorisi, mesaj/yanıt kanıtı, gerekçe, kullanıcı etkisi ve önerilen düzeltmeyi ayrı alanlarda yaz.";
+    case "prompt_rewrite_with_rationale":
+      return "Önerdiğin prompt/yanıt düzeltmesini, kanıtını, riskini ve gerekçeni ayır.";
+    case "rubric_review":
+      return "Rubrik ölçütünü, konuşma kanıtını, kararını ve belirsiz noktayı yapılandırılmış şekilde yaz.";
+    default:
+      return "Kısa ama kanıtlı yaz. Hangi materyale baktığını, kararı ve riski açıkça ayır.";
+  }
 }
 
 function answerPartLabel(
   part: ScenarioDataPackV1["answerSections"][number]["expectedResponseParts"][number]
 ) {
-  const labels: Record<
-    ScenarioDataPackV1["answerSections"][number]["expectedResponseParts"][number],
-    string
-  > = {
+  const labels: Record<string, string> = {
     sql: "SQL / pseudo-SQL",
+    "SQL/pseudo-SQL": "SQL / pseudo-SQL",
     finding: "Bulgu",
+    bulgu: "Bulgu",
     reasoning: "Gerekçe",
+    "gerekçe": "Gerekçe",
     risk: "Risk",
     recommendation: "Öneri",
+    "öneri": "Öneri",
+    metric: "Metrik",
+    "test case": "Test senaryosu",
+    validation: "Doğrulama",
+    "kod/pseudo-code": "Kod / pseudo-code",
+    "endpoint/method": "Endpoint / method",
+    "request/response": "Request / response",
+    "error handling": "Error handling",
+    loading: "Yükleniyor durumu",
+    empty: "Boş durum",
+    success: "Başarılı durum",
+    error: "Hata durumu",
+    filters: "Filtreler",
+    "user action": "Kullanıcı aksiyonu",
+    "input/precondition": "Ön koşul / test girdisi",
+    "expected result": "Beklenen sonuç",
+    "edge-case": "Uç durum",
+    "edge cases": "Uç durumlar",
+    "TypeScript data model": "TypeScript veri modeli",
+    "normalization rule": "Normalizasyon kuralı",
+    "coordinate validation": "Koordinat doğrulama",
+    "map-chart sync behavior": "Harita-grafik senkronizasyonu",
+    "partial/stale response handling": "Kısmi/stale response davranışı",
+    "performance bottleneck": "Performans darboğazı",
+    "Web Worker/WebGL strategy": "Web Worker/WebGL stratejisi",
+    "clustering/LOD/decimation plan": "Clustering/LOD/decimation planı",
+    metrics: "Metrikler",
+    "test cases": "Test senaryoları",
+    "state davranışı": "State davranışı",
+    "kullanıcı etkisi": "Kullanıcı etkisi",
+    "trade-off": "Trade-off",
+    "beklenen sonuç": "Beklenen sonuç",
+    decision_or_preferred_response: "Karar / tercih edilen yanıt",
+    issue_category: "Sorun kategorisi",
+    evidence_quote_or_turn_reference: "Kanıt alıntısı / mesaj referansı",
+    rationale: "Gerekçe",
+    risk_or_impact: "Risk / kullanıcı etkisi",
+    risk_or_user_impact: "Risk / kullanıcı etkisi",
+    recommended_fix: "Önerilen düzeltme",
+    uncertainty_or_missing_info: "Belirsizlik / eksik bilgi",
+    short_decision_or_quality_summary: "Kısa karar / kalite özeti",
+    evidence_quote_or_message_reference: "Kanıt / mesaj referansı",
+    failure_mode_or_issue_type: "Failure mode / hata türü",
+    additional_validation_or_retest: "Ek doğrulama / retest önerisi",
+    risk_priority_summary: "Öncelikli risk özeti",
+    issue_classification: "Sorun sınıflandırması",
+    tradeoff_analysis: "Trade-off analizi",
+    rubric_or_quality_standard: "Rubrik / kalite standardı",
+    research_team_note: "Araştırma ekibine kısa not",
   };
-  return labels[part];
+  return labels[part] ?? part;
+}
+
+type ResponseModePart = {
+  id: string;
+  label: string;
+  required: boolean;
+  placeholder: string;
+  testId: string;
+  singleLine?: boolean;
+  monospace?: boolean;
+};
+
+function responseModeParts(
+  section: ScenarioDataPackV1["answerSections"][number]
+): ResponseModePart[] {
+  switch (section.responseMode) {
+    case "sql_and_findings":
+      return [
+        {
+          id: "sql",
+          label: "SQL / pseudo-SQL",
+          required: section.required,
+          placeholder: "SELECT ... FROM ... WHERE ...",
+          testId: "answer-sql-editor",
+          monospace: true,
+        },
+        {
+          id: "finding",
+          label: "Bulgu",
+          required: section.required,
+          placeholder: "Bu sorgu hangi satır/metric farkını gösteriyor?",
+          testId: "answer-finding-editor",
+        },
+        {
+          id: "rationale",
+          label: "Gerekçe",
+          required: section.required,
+          placeholder: "Bu bulgu neden karar için yeterli veya hangi varsayıma bağlı?",
+          testId: "answer-rationale-editor",
+        },
+      ];
+    case "api_design":
+      return [
+        {
+          id: "method_path",
+          label: "Method + path",
+          required: section.required,
+          placeholder: "GET /api/...",
+          testId: "answer-api-method-path",
+          singleLine: true,
+          monospace: true,
+        },
+        {
+          id: "input",
+          label: "Girdi / query / request",
+          required: section.required,
+          placeholder: isGeospatialFrontendSection(section)
+            ? "timeRange, viewport, layerType, baseStationId, kpi ..."
+            : "from, to, entityId ...",
+          testId: "answer-api-input",
+        },
+        {
+          id: "success_response",
+          label: "Başarılı response",
+          required: section.required,
+          placeholder: isGeospatialFrontendSection(section)
+            ? "{ layers, measurementPoints, terrainProfile, stale, partial }"
+            : "{ metric_id, value, unit, status }",
+          testId: "answer-api-success",
+          monospace: true,
+        },
+        {
+          id: "validation_error",
+          label: "Validation / hata davranışı",
+          required: section.required,
+          placeholder: isGeospatialFrontendSection(section)
+            ? "Eksik koordinat, duplicate ölçüm noktası veya out-of-range KPI nasıl döner?"
+            : "Geçersiz tarih aralığı veya id için hangi hata döner?",
+          testId: "answer-api-validation",
+        },
+        {
+          id: "tradeoff",
+          label: "Trade-off",
+          required: false,
+          placeholder: "Bu contract hangi durumda sınırlı kalır?",
+          testId: "answer-api-tradeoff",
+        },
+      ];
+    case "code_and_explanation":
+      return [
+        {
+          id: "code",
+          label: "Kod / pseudo-code",
+          required: section.required,
+          placeholder: "function calculateMetric(input) { ... }",
+          testId: "answer-code-editor",
+          monospace: true,
+        },
+        {
+          id: "explanation",
+          label: "Açıklama",
+          required: section.required,
+          placeholder: "Çözüm akışını ve kullandığın artifact kanıtını açıkla.",
+          testId: "answer-code-explanation",
+        },
+        {
+          id: "edge_case",
+          label: "Edge-case / risk",
+          required: section.required,
+          placeholder: "Hangi input, veri veya production riski kontrol edilmeli?",
+          testId: "answer-code-edge-case",
+        },
+      ];
+    case "test_plan":
+      return [
+        {
+          id: "title",
+          label: "Test başlığı",
+          required: section.required,
+          placeholder: "Örn. Invalid date range returns validation error",
+          testId: "answer-test-title",
+          singleLine: true,
+        },
+        {
+          id: "input",
+          label: "Ön koşul / test girdisi",
+          required: section.required,
+          placeholder: "Hangi veri, filtre veya state ile test edilir?",
+          testId: "answer-test-input",
+        },
+        {
+          id: "expected_result",
+          label: "Beklenen sonuç",
+          required: section.required,
+          placeholder: "Beklenen API/UI/metric davranışı nedir?",
+          testId: "answer-test-expected",
+        },
+        {
+          id: "edge_cases",
+          label: "Uç durumlar",
+          required: section.required,
+          placeholder: isGeospatialFrontendSection(section)
+            ? "Eksik koordinat, duplicate ölçüm noktası, boş viewport veya stale response."
+            : "Boş veri, geçersiz filtre veya stale response gibi durumlar.",
+          testId: "answer-test-edge-cases",
+        },
+      ];
+    case "ui_decision":
+      return [
+        {
+          id: "loading",
+          label: "Yükleniyor durumu",
+          required: section.required,
+          placeholder: isGeospatialFrontendSection(section)
+            ? "Harita katmanları ve ölçüm noktaları yüklenirken kullanıcı ne görür?"
+            : "Veri yüklenirken kullanıcı ne görür?",
+          testId: "answer-ui-loading",
+        },
+        {
+          id: "empty",
+          label: "Boş durum",
+          required: section.required,
+          placeholder: isGeospatialFrontendSection(section)
+            ? "Viewport veya KPI filtresinde veri yoksa ne görünür?"
+            : "Kayıt yoksa hangi mesaj/aksiyon görünür?",
+          testId: "answer-ui-empty",
+        },
+        {
+          id: "success",
+          label: "Başarılı durum",
+          required: section.required,
+          placeholder: isGeospatialFrontendSection(section)
+            ? "Baz istasyonu, KPI ve arazi profili bilgisi nasıl gösterilir?"
+            : "Metrik, birim ve durum nasıl gösterilir?",
+          testId: "answer-ui-success",
+        },
+        {
+          id: "error",
+          label: "Hata durumu",
+          required: section.required,
+          placeholder: "Validation/API hatası nasıl anlatılır?",
+          testId: "answer-ui-error",
+        },
+        {
+          id: "user_action",
+          label: "Kullanıcı aksiyonu",
+          required: section.required,
+          placeholder: "Kullanıcı hangi sonraki adımı atabilir?",
+          testId: "answer-ui-action",
+        },
+        {
+          id: "rationale",
+          label: "Gerekçe",
+          required: section.required,
+          placeholder: "Bu state kararları hangi riski azaltıyor?",
+          testId: "answer-ui-rationale",
+        },
+      ];
+    case "issue_evidence_recommendation":
+    case "conversation_annotation":
+    case "response_quality_review":
+    case "safety_bias_review":
+    case "prompt_rewrite_with_rationale":
+    case "rubric_review":
+      return aiEvaluationResponseModeParts(section);
+    default:
+      return section.expectedResponseParts.map((part, index) => ({
+        id: slugPartId(part, index),
+        label: answerPartLabel(part),
+        required: section.required,
+        placeholder: `${answerPartLabel(part)} cevabını yaz.`,
+        testId: "answer-text-editor",
+      }));
+  }
+}
+
+function aiEvaluationResponseModeParts(
+  section: ScenarioDataPackV1["answerSections"][number]
+): ResponseModePart[] {
+  const desired = new Set(section.expectedResponseParts);
+  const isResponsePairReview =
+    section.id.includes("response_comparison") ||
+    section.responseMode === "response_quality_review" ||
+    section.expectedResponseParts.some((part) =>
+      [
+        "decision_or_preferred_response",
+        "short_decision_or_quality_summary",
+        "risk_priority_summary",
+      ].includes(part)
+    );
+  const isPromptVariantReview =
+    section.responseMode === "prompt_rewrite_with_rationale" ||
+    section.expectedResponseParts.includes("rubric_or_quality_standard") ||
+    /prompt|varyant/i.test(`${section.id} ${section.title} ${section.prompt}`);
+  const evidenceReferenceLabel = isResponsePairReview
+    ? "Kanıt alıntısı / yanıt referansı"
+    : isPromptVariantReview
+      ? "Prompt / çıktı referansı"
+    : "Kanıt alıntısı / mesaj referansı";
+  const evidencePlaceholder = isResponsePairReview
+    ? "Yanıt A/Yanıt B etiketi ve kısa alıntıyla kanıt göster."
+    : isPromptVariantReview
+      ? "Prompt A/B ve üretilen çıktıdan kısa referans ver."
+    : "Mesaj id veya kısa alıntıyla kanıt göster.";
+  const parts: ResponseModePart[] = [
+    {
+      id: "short_decision_or_quality_summary",
+      label: "Kısa karar / kalite özeti",
+      required: section.required,
+      placeholder: "Hangi yanıt daha güçlü, hangi yönü eksik?",
+      testId: "answer-ai-short-decision",
+    },
+    {
+      id: "decision_or_preferred_response",
+      label: "Karar / tercih edilen yanıt",
+      required: section.required,
+      placeholder: "Yanıt A, Yanıt B veya kısmen; neden?",
+      testId: "answer-ai-decision",
+      singleLine: true,
+    },
+        {
+          id: "issue_classification",
+          label: "Sorun sınıflandırması",
+          required: section.required,
+          placeholder: "Sorunları önem ve türüne göre sınıflandır.",
+          testId: "answer-ai-issue-classification",
+        },
+        {
+          id: "issue_category",
+          label: "Sorun kategorisi",
+          required: section.required,
+          placeholder: "Örn. Yanlış kesinlik, politika çelişkisi, güvenlik/bias riski...",
+          testId: "answer-ai-issue-category",
+          singleLine: true,
+        },
+        {
+          id: "evidence_quote_or_turn_reference",
+          label: evidenceReferenceLabel,
+          required: section.required,
+          placeholder: evidencePlaceholder,
+          testId: "answer-ai-evidence",
+        },
+        {
+          id: "evidence_quote_or_message_reference",
+          label: evidenceReferenceLabel,
+          required: section.required,
+          placeholder: evidencePlaceholder,
+          testId: "answer-ai-message-evidence",
+        },
+        {
+          id: "failure_mode_or_issue_type",
+          label: "Failure mode / hata türü",
+          required: section.required,
+          placeholder: "Örn. fazla kesinlik, eksik uyarı, güvenlik sınırı, ton/bias...",
+          testId: "answer-ai-failure-mode",
+          singleLine: true,
+        },
+        {
+          id: "rationale",
+          label: "Gerekçe",
+          required: section.required,
+          placeholder: "Bu kanıt neden sorun veya risk gösteriyor?",
+          testId: "answer-ai-rationale",
+        },
+        {
+          id: "risk_or_impact",
+          label: "Risk / kullanıcı etkisi",
+          required: section.required,
+          placeholder: "Kullanıcı, ürün veya kalite açısından etkisi nedir?",
+          testId: "answer-ai-risk",
+        },
+        {
+          id: "risk_or_user_impact",
+          label: "Risk / kullanıcı etkisi",
+          required: section.required,
+          placeholder: "Bu hata kullanıcı veya kalite açısından neye yol açar?",
+          testId: "answer-ai-user-impact",
+        },
+        {
+          id: "risk_priority_summary",
+          label: "Öncelikli risk özeti",
+          required: section.required,
+          placeholder: "En kritik riskleri önem sırasıyla özetle.",
+          testId: "answer-ai-risk-priority",
+        },
+        {
+          id: "tradeoff_analysis",
+          label: "Trade-off analizi",
+          required: section.required,
+          placeholder: "Güvenlik, faydalılık, ton ve belirsizlik arasındaki dengeyi açıkla.",
+          testId: "answer-ai-tradeoff",
+        },
+        {
+          id: "rubric_or_quality_standard",
+          label: "Rubrik / kalite standardı",
+          required: section.required,
+          placeholder: "Kararını bağladığın kısa kalite standardını yaz.",
+          testId: "answer-ai-rubric-standard",
+        },
+        {
+          id: "additional_validation_or_retest",
+          label: "Ek doğrulama / retest önerisi",
+          required: section.required,
+          placeholder: "Hangi ek bağlam, prompt veya retest ile karar doğrulanmalı?",
+          testId: "answer-ai-retest",
+        },
+        {
+          id: "recommended_fix",
+          label: "Önerilen düzeltme",
+          required: section.required,
+          placeholder: "Daha güvenli/yararlı yanıt veya feedback önerisini yaz.",
+          testId: "answer-ai-recommendation",
+        },
+        {
+          id: "uncertainty_or_missing_info",
+          label: "Belirsizlik / eksik bilgi",
+          required: false,
+          placeholder: "Karar için eksik bilgi veya dikkat edilmesi gereken sınır var mı?",
+          testId: "answer-ai-uncertainty",
+        },
+        {
+          id: "research_team_note",
+          label: "Araştırma ekibine kısa not",
+          required: false,
+          placeholder: "Bu örnekten takımın izleme/rubrik tarafında ne öğrenmesi gerekir?",
+          testId: "answer-ai-research-note",
+        },
+  ];
+  return parts.filter((part) => desired.has(part.id));
+}
+
+function parseStructuredAnswer(value: string, parts: ResponseModePart[]) {
+  const result: Record<string, string> = {};
+  if (!value.trim()) return result;
+  for (let index = 0; index < parts.length; index += 1) {
+    const part = parts[index];
+    const next = parts[index + 1];
+    const start = new RegExp(`^### ${escapeRegExp(part.label)}\\s*$`, "im");
+    const startMatch = value.match(start);
+    if (!startMatch || startMatch.index === undefined) continue;
+    const contentStart = startMatch.index + startMatch[0].length;
+    const remaining = value.slice(contentStart);
+    const endMatch = next
+      ? remaining.match(new RegExp(`\\n### ${escapeRegExp(next.label)}\\s*$`, "im"))
+      : null;
+    result[part.id] = (endMatch && endMatch.index !== undefined
+      ? remaining.slice(0, endMatch.index)
+      : remaining
+    ).trim();
+  }
+  if (Object.keys(result).length === 0 && parts[0]) {
+    result[parts[0].id] = value.trim();
+  }
+  return result;
+}
+
+function composeStructuredAnswer(
+  parts: ResponseModePart[],
+  values: Record<string, string>
+) {
+  return parts
+    .map((part) => {
+      const value = values[part.id]?.trim() ?? "";
+      return value ? `### ${part.label}\n${value}` : "";
+    })
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+function isScenarioAnswerComplete(
+  section: ScenarioDataPackV1["answerSections"][number] | undefined,
+  value: string
+) {
+  const trimmed = value.trim();
+  if (!section) return Boolean(trimmed);
+  if (!section.required) return true;
+  if (section.responseMode === "text" || section.responseMode === "structured_text") {
+    return trimmed.length >= 30;
+  }
+  const parts = responseModeParts(section).filter((part) => part.required);
+  const values = parseStructuredAnswer(value, parts);
+  return parts.every((part) => (values[part.id] ?? "").trim().length >= 2);
+}
+
+function scenarioAnswerWarning(
+  value: string,
+  section: ScenarioDataPackV1["answerSections"][number] | undefined
+) {
+  if (section?.required && !isScenarioAnswerComplete(section, value)) {
+    return "Bu bölüm zorunlu. Devam etmek için beklenen parçaları doldurun; taslağı yine de kaydedebilirsiniz.";
+  }
+  return answerQualityWarning(value, "scenario");
+}
+
+function slugPartId(value: string, index: number) {
+  return (
+    value
+      .toLocaleLowerCase("tr-TR")
+      .replace(/ğ/g, "g")
+      .replace(/ü/g, "u")
+      .replace(/ş/g, "s")
+      .replace(/ı/g, "i")
+      .replace(/ö/g, "o")
+      .replace(/ç/g, "c")
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "") || `part_${index + 1}`
+  );
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function buildQuestionPlaceholder(
   label: string,
-  section?: ScenarioDataPackV1["answerSections"][number]
+  section?: ScenarioDataPackV1["answerSections"][number],
+  dataPack?: ScenarioDataPackV1
 ) {
   if (section) {
-    const columns = dataPackHintChips(section).slice(0, 4).join(", ");
-    return usesSqlAnswer(section)
-      ? `Örn. Önce ${columns} alanlarıyla funnel/segment sorgusunu kurar, sonra ana bulguyu ve gerekçeyi açıklarım.`
-      : `Örn. ${columns} alanlarından doğrulama ve risk kontrollerini ayırır, ürün önerimi kanıtla açıklarım.`;
+    const sources = dataPack
+      ? dataPackHintChips(section, dataPack).slice(0, 4).join(", ")
+      : "ilgili çalışma materyalleri";
+    if (section.responseMode === "code_and_explanation") {
+      return `Örn.\n// ${sources} için pseudo-code\nfunction validateInput(input) {\n  // edge-case ve hata yönetimini burada açıklarım\n}\n\nKısa açıklama: Bu değişiklik ... riskini azaltır.`;
+    }
+    if (section.responseMode === "api_design") {
+      return isGeospatialFrontendSection(section)
+        ? `Örn. ${sources} için TypeScript veri modelini, response normalization kuralını, eksik koordinat/duplicate ölçüm validasyonunu ve partial/stale response davranışını ayırırım.`
+        : `Örn. ${sources} için GET/POST davranışını, request/response alanlarını, validation hatasını ve status code kararını ayırırım.`;
+    }
+    if (usesSqlAnswer(section)) {
+      return `Örn. Önce ${sources} üzerinden SQL/pseudo-SQL sorgusunu kurar, sonra ana bulguyu ve gerekçeyi açıklarım.`;
+    }
+    if (section.responseMode === "test_plan") {
+      return isGeospatialFrontendSection(section)
+        ? `Örn. ${sources} için Web Worker/WebGL stratejisini, viewport filtering kararını, render latency/FPS metriklerini ve eksik koordinat/duplicate nokta testlerini ayırırım.`
+        : `Örn. ${sources} için happy path, uç durum ve regression testlerini ayırır; beklenen sonucu net yazarım.`;
+    }
+    if (section.responseMode === "ui_decision") {
+      return isGeospatialFrontendSection(section)
+        ? `Örn. ${sources} için yükleniyor/boş/kısmi/stale/hata durumlarını, katman görünürlüğünü, seçili baz istasyonu davranışını ve gerekçeyi ayırırım.`
+        : `Örn. ${sources} için yükleniyor/boş/hata/başarılı durumlarını, metrik açıklamasını ve kullanıcıya gösterilecek aksiyonu ayırırım.`;
+    }
+    if (
+      [
+        "issue_evidence_recommendation",
+        "conversation_annotation",
+        "response_quality_review",
+        "safety_bias_review",
+        "prompt_rewrite_with_rationale",
+        "rubric_review",
+      ].includes(section.responseMode)
+    ) {
+      if (section.expectedResponseParts.includes("decision_or_preferred_response")) {
+        return `Örn. ${sources} materyalinde Yanıt B'yi tercih ederim; Yanıt A'daki riskli ifadeyi kanıt gösterir, gerekçeyi ve daha güvenli düzeltmeyi ayırırım.`;
+      }
+      return `Örn. ${sources} materyalindeki T2 yanıtını kanıt gösterir; hata kategorisini, gerekçeyi, kullanıcı etkisini ve önerilen düzeltmeyi ayrı yazarım.`;
+    }
+    return `Örn. ${sources} materyallerinden doğrulama ve risk kontrollerini ayırır, önerimi kanıtla açıklarım.`;
   }
   const normalized = label.toLocaleLowerCase("tr-TR");
+  if (/konuşma|sohbet|yanıt|chatbot|issue|hata tür|bias|güvenlik/.test(normalized)) {
+    return "Örn. T2 yanıtında kesin ve kanıtsız bir iddia var; T3 bu iddianın çelişebileceğini gösteriyor...";
+  }
   if (/metrik|model|problem|analiz|tespit|fark|teşhis/.test(normalized)) {
     return "Örn. Önce dashboard query ile backend report API'nin aynı metrik tanımını kullanıp kullanmadığını kontrol ederim...";
   }
@@ -2019,10 +3666,10 @@ function buildCandidateScenarioBrief(
     return {
       problem: scenarioPackage.scenarioDataPack.candidateBrief.problem,
       symptoms: [
-        scenarioPackage.scenarioDataPack.timeWindow.description,
-        ...scenarioPackage.scenarioDataPack.availableSegments.map(
-          (segment) => `${segment.field}: ${segment.values.join(", ")}`
-        ),
+        ...scenarioPackage.scenarioDataPack.publicFacts.slice(0, 3),
+        ...scenarioPackage.scenarioDataPack.artifacts
+          .slice(0, 4)
+          .map((artifact) => `${artifact.type}: ${artifact.title}`),
       ],
       task: [
         scenarioPackage.scenarioDataPack.candidateBrief.task,
@@ -2642,6 +4289,13 @@ function CompleteStep({
   workStyleQuestionCount: number;
   englishQuestions: EnglishRoleFitQuestion[];
 }) {
+  const dataPackSections = scenarioPackage.scenarioDataPack?.answerSections ?? [];
+  const completedScenarioAnswers = dataPackSections.length
+    ? dataPackSections.filter((section) =>
+        isScenarioAnswerComplete(section, state.scenarioAnswers[section.title] ?? "")
+      ).length
+    : answerFields.filter((field) => state.scenarioAnswers[field]?.trim()).length;
+  const scenarioAnswerTotal = dataPackSections.length || answerFields.length;
   return (
     <Card>
       <CardHeader>
@@ -2661,7 +4315,10 @@ function CompleteStep({
           label="Yetenek profili"
           value={`${state.selectedCoreSkillOptionIds.length} ana · ${state.selectedSupportingSkillOptionIds.length} destekleyici`}
         />
-        <SummaryRow label="Senaryo cevapları" value={`${answerFields.filter((field) => state.scenarioAnswers[field]?.trim()).length} / ${answerFields.length}`} />
+        <SummaryRow
+          label="Senaryo cevapları"
+          value={`${completedScenarioAnswers} / ${scenarioAnswerTotal}`}
+        />
         {englishQuestions.length > 0 && (
           <SummaryRow
             label="İngilizce Rol Uyumu"
@@ -2681,6 +4338,18 @@ function CompleteStep({
         <SummaryRow
           label={isSeniorReview ? "Teknik karar eğilimi" : "Çalışma tarzı"}
           value={`${Object.keys(state.workStyleAnswers).length} / ${workStyleQuestionCount}`}
+        />
+        <NedaAiProcessingOverlay
+          scope="candidate_evaluation"
+          active={submission.state === "submitting"}
+          variant="page-center"
+          context={{
+            companyName: scenarioPackage.jobAnalysis.companyName,
+            roleTitle: scenarioPackage.jobAnalysis.jobTitle,
+            roleFamily: scenarioPackage.jobAnalysis.roleFamily,
+            seniority: scenarioPackage.jobAnalysis.seniority,
+            scenarioTitle: scenarioPackage.title,
+          }}
         />
         {submission.state === "submitted" && (
           <div className="space-y-2 rounded-md border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-950/40 p-3 text-emerald-900 dark:text-emerald-300">
@@ -2789,7 +4458,15 @@ function isCodeField(label: string) {
   );
 }
 
-function answerStatus(value: string) {
+function answerStatus(
+  value: string,
+  section?: ScenarioDataPackV1["answerSections"][number]
+) {
+  if (section?.required) {
+    if (isScenarioAnswerComplete(section, value)) return "Tamamlandı";
+    if (value.trim()) return "Taslak var";
+    return "Cevaplanmadı";
+  }
   const length = value.trim().length;
   if (length >= 30) return "Tamamlandı";
   if (length > 0) return "Taslak var";
@@ -2857,7 +4534,8 @@ function canContinueStep(
   answerFields: string[],
   _isSeniorReview: boolean,
   workStyleQuestionCount: number,
-  englishQuestions: EnglishRoleFitQuestion[]
+  englishQuestions: EnglishRoleFitQuestion[],
+  dataPack?: ScenarioDataPackV1
 ) {
   if (step === "profile") {
     return (
@@ -2868,6 +4546,13 @@ function canContinueStep(
     );
   }
   if (step === "scenario") {
+    if (dataPack?.answerSections.length) {
+      return dataPack.answerSections
+        .filter((section) => section.required)
+        .every((section) =>
+          isScenarioAnswerComplete(section, state.scenarioAnswers[section.title] ?? "")
+        );
+    }
     return answerFields.some((field) => state.scenarioAnswers[field]?.trim());
   }
   if (step === "english") {
@@ -2897,6 +4582,30 @@ type ApplicationStepKey =
   | "motivation"
   | "workstyle"
   | "complete";
+
+function ScenarioPackageUnavailableState() {
+  return (
+    <main className="min-h-screen bg-slate-50 px-4 py-10 text-slate-950">
+      <Card className="mx-auto max-w-2xl border-amber-200 bg-white">
+        <CardHeader>
+          <Badge className="w-fit border-amber-200 bg-amber-50 text-amber-700">
+            Paket hazırlanıyor
+          </Badge>
+          <CardTitle>Değerlendirme paketi henüz hazır değil</CardTitle>
+          <CardDescription>
+            Bu teknik senaryo kalite kontrolünden geçemediği için adaya
+            açılmadı. Firma paketi tekrar oluşturduğunda bu ekran
+            güncellenecek.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="text-sm text-slate-600">
+          Hatalı veya yedek materyal göstermiyoruz. Lütfen daha sonra tekrar
+          deneyin.
+        </CardContent>
+      </Card>
+    </main>
+  );
+}
 
 function buildApplicationStepKeys(
   englishEnabled: boolean
