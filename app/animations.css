@@ -1,0 +1,142 @@
+/*
+ * AI işleme animasyonları — NEDA'nın imza hareketi.
+ *
+ * Nedwork'ün hareket dili SUNUM üzerine kurulu (scroll-reveal, spotlight);
+ * NEDA'nınki SÜREÇ TELEMETRİSİ: makinenin çalıştığını gösteren orb, dönen
+ * halkalar, veri akışı, tarama çizgisi. Aynı DNA (ortak easing ve süre bandı),
+ * farklı aksan.
+ *
+ * globals.css'ten AYRILDI: token katmanı ile hareket katmanı birbirine
+ * karışmasın, ikisi ayrı gerekçeyle değişsin.
+ *
+ * prefers-reduced-motion koruması dosyanın sonunda — yeni animasyon eklenirse
+ * o listeye de eklenmeli.
+ */
+
+@keyframes ai-orb-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.96;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes ai-ring-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ai-ring-spin-reverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes ai-data-stream {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(115%);
+    opacity: 0.45;
+  }
+}
+
+@keyframes ai-dot-pulse {
+  0%,
+  100% {
+    transform: translateY(0) scale(0.8);
+    opacity: 0.4;
+  }
+  50% {
+    transform: translateY(-8px) scale(1.12);
+    opacity: 1;
+  }
+}
+
+@keyframes ai-scan-line {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateY(230%);
+    opacity: 0;
+  }
+}
+
+@keyframes ai-glow-breathe {
+  0%,
+  100% {
+    opacity: 0.38;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.08);
+  }
+}
+
+.ai-processing-orb-pulse {
+  animation: ai-orb-pulse 2.1s ease-in-out infinite;
+}
+
+.ai-processing-ring-spin-slow {
+  animation: ai-ring-spin-slow 7s linear infinite;
+}
+
+.ai-processing-ring-spin-reverse {
+  animation: ai-ring-spin-reverse 9s linear infinite;
+}
+
+.ai-processing-data-stream {
+  animation: ai-data-stream 2.2s ease-in-out infinite;
+}
+
+.ai-processing-dot-pulse {
+  animation: ai-dot-pulse 1.4s ease-in-out infinite;
+}
+
+.ai-processing-scan-line {
+  animation: ai-scan-line 3.2s ease-in-out infinite;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    hsl(199 89% 48% / 0.14),
+    transparent
+  );
+}
+
+.ai-processing-glow-breathe {
+  animation: ai-glow-breathe 2.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-processing-orb-pulse,
+  .ai-processing-ring-spin-slow,
+  .ai-processing-ring-spin-reverse,
+  .ai-processing-data-stream,
+  .ai-processing-dot-pulse,
+  .ai-processing-scan-line,
+  .ai-processing-glow-breathe {
+    animation: none !important;
+  }
+}

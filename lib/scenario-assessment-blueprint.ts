@@ -1,5 +1,8 @@
 import type { ScenarioDataPackBuildInput } from "@/lib/scenario-work-pack";
 
+export const SCENARIO_ASSESSMENT_BLUEPRINT_VERSION =
+  "scenario-assessment-blueprint-v1" as const;
+
 export const AI_EVALUATION_RESPONSE_MODES = [
   "issue_evidence_recommendation",
   "conversation_annotation",
@@ -82,7 +85,7 @@ export const AI_EVALUATION_FORBIDDEN_CONTENT_KEYS = [
 ] as const;
 
 export type AssessmentBlueprint = {
-  version: "scenario-assessment-blueprint-v1";
+  version: typeof SCENARIO_ASSESSMENT_BLUEPRINT_VERSION;
   domain:
     | "ai_evaluation"
     | "software_engineering"
@@ -116,7 +119,7 @@ export function buildAssessmentBlueprint(
   if (isAiEvaluationScenarioInput(input)) {
     const scenarioIntent = inferAiEvaluationIntent(input);
     return {
-      version: "scenario-assessment-blueprint-v1",
+      version: SCENARIO_ASSESSMENT_BLUEPRINT_VERSION,
       domain: "ai_evaluation",
       scenarioIntent,
       defaultResponseMode:
@@ -162,7 +165,7 @@ export function buildAssessmentBlueprint(
   }
 
   return {
-    version: "scenario-assessment-blueprint-v1",
+    version: SCENARIO_ASSESSMENT_BLUEPRINT_VERSION,
     domain: "generic",
     scenarioIntent: "generic_review",
     defaultResponseMode: "structured_text",
@@ -184,13 +187,18 @@ export function isAiEvaluationAssessmentBlueprint(
 }
 
 export function isAiEvaluationScenarioInput(input: ScenarioDataPackBuildInput) {
-  const text = [
+  const roleAndScenarioText = [
     input.roleFamily,
     input.jobTitle,
     input.scenarioType,
-    input.companyContext,
-    input.problemContext,
     input.candidateTask,
+  ]
+    .join(" ")
+    .toLocaleLowerCase("tr-TR");
+  const fullText = [
+    roleAndScenarioText,
+    input.problemContext,
+    input.companyContext,
     ...input.measuredSkillAreas,
     ...input.testedSkills,
     ...input.supportingSkills,
@@ -200,19 +208,33 @@ export function isAiEvaluationScenarioInput(input: ScenarioDataPackBuildInput) {
     .toLocaleLowerCase("tr-TR");
 
   const explicitRole =
-    /ai (code )?evaluation|llm evaluation|chatbot tester|ai response evaluator|response quality evaluator|content quality evaluator|trust.*safety.*evaluator|ai tester|model response review/.test(
-      text
+    /(?:^|\b)(ai|llm|chatbot|model) (?:code )?(?:response |output )?evaluation(?: engineer| specialist| analyst| reviewer)?(?:\b|$)|ai code evaluation|ai response evaluator|llm response evaluator|model response reviewer|response quality evaluator|content quality evaluator|trust.*safety.*evaluator/.test(
+      roleAndScenarioText
     ) ||
-    /yapay zeka.*değerlendir|yanıt.*değerlendir|sohbet.*test|chatbot.*test|llm.*değerlendir/.test(
-      text
+    /yapay zeka.*(?:yanıt|çıktı|kod).*değerlendir|(?:chatbot|llm|model).*yanıt.*değerlendir|sohbet.*test/.test(
+      roleAndScenarioText
     );
-  const taskSignals =
-    /response evaluation|chatbot response|conversation|turn reference|failure mode|bias|safety|harmful|hallucination|structured feedback|technical feedback|edge-case|ai-generated code review|code evaluation/.test(
-      text
+
+  // Generic ML/engineering terms like "failure mode", "safety" or "güvenlik" are
+  // ambiguous on their own (they also show up in RL/applied-ML, defense/security
+  // and other non-chatbot roles), so task signals require BOTH an explicit
+  // chatbot/LLM-output context anchor AND an evaluation-of-that-output term to
+  // co-occur, instead of matching either loose term set independently.
+  const hasConversationOrResponseContext =
+    /chatbot|conversation|multi.?turn|assistant (response|message)|model response|llm (output|response)|ai(-| )generated response|response pair|prompt.output/.test(
+      fullText
     ) ||
-    /yanıt kalitesi|konuşma akışı|kanıtlı geri bildirim|hata türü|güvenlik|önyargı|halüsinasyon|teknik geri bildirim/.test(
-      text
+    /sohbet|konuşma|chatbot yanıt|model yanıt|yapay zeka yanıt|asistan mesaj/.test(
+      fullText
     );
+  const hasEvaluationTerms =
+    /response evaluation|turn reference|structured feedback|conversation review|response quality review|hallucination|ai-generated response review/.test(
+      fullText
+    ) ||
+    /yanıt kalitesi|kanıtlı geri bildirim|hata türü|halüsinasyon/.test(
+      fullText
+    );
+  const taskSignals = hasConversationOrResponseContext && hasEvaluationTerms;
 
   return explicitRole || taskSignals;
 }

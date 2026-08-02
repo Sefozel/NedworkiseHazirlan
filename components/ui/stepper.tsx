@@ -42,7 +42,7 @@ export function Stepper({
                 className={cn(
                   "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-colors",
                   done
-                    ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/400 text-white"
+                    ? "border-emerald-600 bg-emerald-600 text-white"
                     : active
                       ? "border-accent bg-accent text-accent-foreground shadow-focus"
                       : "border-border bg-card text-muted-foreground"

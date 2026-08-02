@@ -68,7 +68,7 @@ export function CompanyNotificationCenter() {
       >
         <Bell className="h-4 w-4" />
         {unreadCount > 0 ? (
-          <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-sky-50 dark:bg-sky-950/400" />
+          <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-sky-500" />
         ) : null}
       </button>
 
@@ -97,7 +97,7 @@ export function CompanyNotificationCenter() {
                 >
                   <div className="flex items-start gap-2">
                     {!notification.readAt ? (
-                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-sky-50 dark:bg-sky-950/400" />
+                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-sky-500" />
                     ) : (
                       <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-transparent" />
                     )}

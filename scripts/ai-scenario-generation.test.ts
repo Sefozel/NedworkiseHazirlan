@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { getAiScenarioGenerationConfig } from "../lib/ai-scenario-generation/env";
 import {
+  buildAiScenarioCacheIdentity,
   buildAiScenarioInputSnapshot,
   generateAiScenarioDrafts,
 } from "../lib/ai-scenario-generation/generator";
@@ -10,6 +11,10 @@ import {
   normalizeScenarioSignalText,
 } from "../lib/ai-scenario-generation/normalizer";
 import { requestAiScenarioGeneration } from "../lib/ai-scenario-generation/openai-client";
+import {
+  AI_SCENARIO_OUTPUT_JSON_SCHEMA,
+  buildAiScenarioGenerationPrompt,
+} from "../lib/ai-scenario-generation/prompt";
 import type { AiScenarioOutput } from "../lib/ai-scenario-generation/types";
 import { validateAiScenarioOutput } from "../lib/ai-scenario-generation/validator";
 import type { SavedJobAnalysis } from "../lib/job-analysis-db";
@@ -495,7 +500,38 @@ function assertWeakSignalsWithLessThanTwoItemsFail() {
   );
 }
 
-function assertDataAnalyticsGenericSignalsNormalizeBeforeValidation() {
+function assertNormalizerDoesNotFillMissingSignals() {
+  const analysis = makeAnalysis();
+  const input = buildAiScenarioInputSnapshot(analysis);
+  const output = makeAiOutput();
+  output.scenarioOptions[0] = {
+    ...output.scenarioOptions[0],
+    expectedStrongSignals: [],
+    expectedWeakSignals: [" Aday genel yorum yapar. "],
+  };
+
+  const normalized = normalizeAiScenarioOutputSignals(output, input);
+  const validation = validateAiScenarioOutput(normalized.output, input);
+  const normalizedOutput = normalized.output as AiScenarioOutput;
+
+  assert.equal(normalizedOutput.scenarioOptions[0].expectedStrongSignals.length, 0);
+  assert.deepEqual(normalizedOutput.scenarioOptions[0].expectedWeakSignals, [
+    "Aday genel yorum yapar.",
+  ]);
+  assert.equal(validation.ok, false);
+  assert.ok(
+    validation.errors.some((error) =>
+      error.includes("expectedStrongSignals must include at least 2 items")
+    )
+  );
+  assert.ok(
+    normalized.warnings.some((warning) =>
+      warning.includes("contentCompletion=disabled")
+    )
+  );
+}
+
+function assertDataAnalyticsGenericSignalsReportWithoutEnrichment() {
   const analysis = makeAnalysis({
     companyName: "PulseMetric",
     sector: "SaaS",
@@ -524,14 +560,25 @@ function assertDataAnalyticsGenericSignalsNormalizeBeforeValidation() {
 
   const normalized = normalizeAiScenarioOutputSignals(output, input);
   const validation = validateAiScenarioOutput(normalized.output, input);
-  const normalizedText = JSON.stringify(normalized.output);
+  const normalizedOutput = normalized.output as AiScenarioOutput;
+  const signalText = normalizedOutput.scenarioOptions
+    .flatMap((option) => [
+      ...option.expectedStrongSignals,
+      ...option.expectedWeakSignals,
+    ])
+    .join(" ");
 
-  assert.equal(validation.ok, true, validation.errors.join("\n"));
-  assert.ok(normalized.warnings.length >= 6);
-  assert.match(normalizedText, /SQL|event|dashboard|metric|metri|funnel/i);
+  assert.equal(validation.ok, false);
+  assert.match(signalText, /metrikleri yorumlar|zayıf analiz yapar/i);
+  assert.doesNotMatch(signalText, /SQL|dashboard|log\/API\/DB|retry\/cache\/state/i);
   assert.ok(
     normalized.warnings.some((warning) =>
-      warning.includes("expectedStrongSignals were enriched by normalizer")
+      warning.includes("signalEnrichmentApplied=false")
+    )
+  );
+  assert.ok(
+    normalized.warnings.some((warning) =>
+      warning.includes("generic signal")
     )
   );
 }
@@ -545,6 +592,66 @@ function assertThreeObservableSignalsWarnButPass() {
   assert.ok(
     validation.warnings.some((warning) =>
       warning.includes("expectedWeakSignals includes 3 items")
+    )
+  );
+}
+
+function assertTurkishWeakMissingActionSignalsPass() {
+  const analysis = makeAnalysis({
+    companyName: "Loop Games",
+    sector: "Gaming",
+    productType: "Casual puzzle mobile game",
+    targetUsers: "mobil puzzle oyuncuları",
+    roleFamily: "Game Development",
+    seniority: "Junior+",
+    jobTitle: "Game Developer",
+    scenarioPreference: "Code review",
+    mustHaveSkills: ["Unity", "C#", "Game feature testing"],
+  });
+  const input = buildAiScenarioInputSnapshot(analysis);
+  const output = makeAiOutput();
+  output.scenarioOptions[0] = {
+    ...output.scenarioOptions[0],
+    scenarioType: "Code review",
+    reportedProblem:
+      "Unity level completion akışında bazı kullanıcılar ödül ekranını iki kez görüyor ve state geçişi hatalı görünüyor.",
+    candidateTask:
+      "Unity C# callback, coroutine ve state akışını inceleyerek hatanın nereden kaynaklanabileceğini, hangi test veya validation adımıyla doğrulayacağını ve düzeltme yaklaşımını açıklayın.",
+    testedSkills: ["Unity", "C#", "Debugging"],
+    expectedWeakSignals: [
+      "Aday, hangi state veya event zincirinin hataya yol açtığını belirtmeden genel bir tahmin yapar.",
+      "Aday, Unity callback sırası, coroutine veya event tetiklenmesi gibi kanıtları kullanmadan yorum yapar.",
+      "Aday, aynı senaryoyu yeniden üretmek için test adımı veya validation planı sunmaz.",
+      "Aday, duplicate completion riskini nasıl engelleyeceğini kod düzeyinde açıklamaz.",
+    ],
+  };
+
+  const validation = validateAiScenarioOutput(output, input);
+
+  assert.equal(validation.ok, true, validation.errors.join("\n"));
+}
+
+function assertGenericWeakSignalsNormalizeBeforeValidation() {
+  const analysis = makeAnalysis();
+  const input = buildAiScenarioInputSnapshot(analysis);
+  const output = makeAiOutput();
+  for (const option of output.scenarioOptions) {
+    option.expectedWeakSignals = [
+      "Aday kötü cevap verir.",
+      "Aday zayıf analiz yapar.",
+      "Aday eksik kalır.",
+    ];
+  }
+
+  const normalized = normalizeAiScenarioOutputSignals(output, input);
+  const validation = validateAiScenarioOutput(normalized.output, input);
+  const normalizedText = JSON.stringify(normalized.output);
+
+  assert.equal(validation.ok, false);
+  assert.match(normalizedText, /kötü cevap verir|zayıf analiz yapar|eksik kalır/i);
+  assert.ok(
+    normalized.warnings.some((warning) =>
+      warning.includes("signalEnrichmentApplied=false")
     )
   );
 }
@@ -568,19 +675,168 @@ function assertGenericSignalsFail() {
   assert.equal(validation.ok, false);
   assert.ok(
     validation.errors.some((error) =>
-      error.includes("expectedStrongSignals are too generic")
+      error.includes("expectedStrongSignals validation failure")
     )
   );
 }
 
 function assertSignalNormalizerImprovesSimpleDataPhrases() {
   assert.equal(
-    normalizeScenarioSignalText("metrik tanımını açıklar"),
-    "Aday, metriğin hangi event, zaman aralığı ve segment filtresiyle hesaplandığını açıklar."
+    normalizeScenarioSignalText("  metrik   tanımını   açıklar  "),
+    "metrik tanımını açıklar"
   );
   assert.equal(
     normalizeScenarioSignalText("eventleri kontrol eder"),
-    "Aday, dashboard metriğini etkileyen event adlarını ve event parametrelerini kontrol eder."
+    "eventleri kontrol eder"
+  );
+}
+
+function assertFrontendMindriftSignalsAreNotGenerated() {
+  const analysis = makeAnalysis({
+    companyName: "Mindrift",
+    sector: "AI data services",
+    productType: "AI-generated frontend output refinement",
+    targetUsers: "landing page ve website kullanıcıları",
+    roleFamily: "Frontend",
+    seniority: "Mid",
+    jobTitle: "Frontend Landing Page Reviewer",
+    scenarioPreference: "Frontend landing page review",
+    mustHaveSkills: [
+      "HTML",
+      "CSS",
+      "React",
+      "Accessibility",
+      "SEO",
+      "Core Web Vitals",
+      "Form UX",
+    ],
+  });
+  const input = buildAiScenarioInputSnapshot(analysis);
+  const output = makeAiOutput();
+  for (const option of output.scenarioOptions) {
+    option.scenarioType = "Frontend landing page review";
+    option.reportedProblem =
+      "AI-generated landing page responsive layout, accessibility labels, SEO meta and form capture UX need review.";
+    option.candidateTask =
+      "HTML/CSS/React landing page outputunu responsive breakpoint, accessibility, SEO, Core Web Vitals ve form capture UX açısından değerlendirin.";
+    option.testedSkills = ["HTML", "CSS", "React", "Accessibility", "SEO"];
+    option.expectedStrongSignals = [
+      "Aday iyi analiz eder.",
+      "Aday mantıklı düşünür.",
+    ];
+    option.expectedWeakSignals = [
+      "Aday yüzeysel kalır.",
+      "Aday eksik cevap verir.",
+    ];
+  }
+
+  const normalized = normalizeAiScenarioOutputSignals(output, input);
+  const validation = validateAiScenarioOutput(normalized.output, input);
+  const normalizedOutput = normalized.output as AiScenarioOutput;
+  const signalText = normalizedOutput.scenarioOptions
+    .flatMap((option) => [
+      ...option.expectedStrongSignals,
+      ...option.expectedWeakSignals,
+    ])
+    .join(" ");
+
+  assert.equal(validation.ok, false);
+  assert.doesNotMatch(
+    signalText,
+    /SQL|dashboard SQL|log\/API\/DB|retry\/cache\/state|subscriber|provisioning|payment callback|ledger|reconciliation/i
+  );
+  assert.match(signalText, /iyi analiz eder|mantıklı düşünür|yüzeysel kalır|eksik cevap verir/i);
+  assert.ok(
+    normalized.warnings.some((warning) =>
+      warning.includes("generic signal")
+    )
+  );
+}
+
+function assertBackendRawSignalsArePreservedWithoutAppend() {
+  const analysis = makeAnalysis({
+    companyName: "Turkcell",
+    sector: "Telecom",
+    productType: "Subscriber provisioning platform",
+    targetUsers: "operasyon ekipleri",
+    roleFamily: "Backend",
+    seniority: "Senior",
+    jobTitle: "Senior Backend Engineer",
+    scenarioPreference: "Backend incident review",
+    mustHaveSkills: ["REST API", "Kafka", "Oracle", "Debugging"],
+  });
+  const input = buildAiScenarioInputSnapshot(analysis);
+  const output = makeAiOutput();
+  const rawStrong = [
+    "Aday, provisioning API response ve DB kaydını subscriberId üzerinden karşılaştırır.",
+    "Aday, Kafka event offset ve Oracle transaction kaydını log referansıyla açıklar.",
+    "Aday, retry davranışını idempotency kontrolüyle doğrular.",
+    "Aday, SLA etkisini monitoring alarmı ve request timestamp ile ilişkilendirir.",
+  ];
+  const rawWeak = [
+    "Aday, API response ile DB kaydı çeliştiğinde hangi kaydı esas alacağını belirtmez.",
+    "Aday, Kafka event offset veya Oracle transaction kaydını kontrol etmez.",
+    "Aday, retry davranışını idempotency kanıtıyla ayırmaz.",
+    "Aday, log ve monitoring kanıtını SLA etkisine bağlamaz.",
+  ];
+  output.scenarioOptions[0] = {
+    ...output.scenarioOptions[0],
+    scenarioType: "Backend incident review",
+    expectedStrongSignals: rawStrong,
+    expectedWeakSignals: rawWeak,
+  };
+
+  const normalized = normalizeAiScenarioOutputSignals(output, input);
+  const normalizedOutput = normalized.output as AiScenarioOutput;
+
+  assert.deepEqual(normalizedOutput.scenarioOptions[0].expectedStrongSignals, rawStrong);
+  assert.deepEqual(normalizedOutput.scenarioOptions[0].expectedWeakSignals, rawWeak);
+}
+
+function assertAiEvaluationSanitizerDoesNotInventSignals() {
+  const analysis = makeAnalysis({
+    companyName: "Neda AI",
+    sector: "AI Evaluation",
+    productType: "LLM response evaluation",
+    targetUsers: "AI kalite ekipleri",
+    roleFamily: "AI Evaluation",
+    seniority: "Mid",
+    jobTitle: "AI Response Evaluator",
+    scenarioPreference: "Yanıt değerlendirme",
+    mustHaveSkills: ["Response review", "Rubric review"],
+  });
+  const input = buildAiScenarioInputSnapshot(analysis);
+  const output = makeAiOutput();
+  output.scenarioOptions[0] = {
+    ...output.scenarioOptions[0],
+    scenarioType: "AI Evaluation response review",
+    expectedStrongSignals: [
+      "Aday, log/API/DB kayıtlarını hangi sırayla kontrol edeceğini açıklar.",
+      "Aday, yanıt içindeki iddiayı verilen metin referansıyla açıklar.",
+      "Aday, problemli yanıt parçasını referansla belirtir.",
+    ],
+    expectedWeakSignals: [
+      "Aday, retry/cache/state riskini somut kontrolle ayırmaz.",
+      "Aday, verilen bağlamda olmayan iddiayı ayırmadan genel yorum yapar.",
+      "Aday, problemli yanıt parçasını referans vermez.",
+    ],
+  };
+
+  const normalized = normalizeAiScenarioOutputSignals(output, input);
+  const normalizedOutput = normalized.output as AiScenarioOutput;
+
+  assert.deepEqual(normalizedOutput.scenarioOptions[0].expectedStrongSignals, [
+    "Aday, yanıt içindeki iddiayı verilen metin referansıyla açıklar.",
+    "Aday, problemli yanıt parçasını referansla belirtir.",
+  ]);
+  assert.deepEqual(normalizedOutput.scenarioOptions[0].expectedWeakSignals, [
+    "Aday, verilen bağlamda olmayan iddiayı ayırmadan genel yorum yapar.",
+    "Aday, problemli yanıt parçasını referans vermez.",
+  ]);
+  assert.ok(
+    normalized.warnings.some((warning) =>
+      warning.includes("removed them without replacement")
+    )
   );
 }
 
@@ -596,7 +852,7 @@ async function assertMissingApiKeyDoesNotGenerateDrafts() {
   });
 
   assert.equal(result.status, "skipped_missing_api_key");
-  assert.equal(result.model, "gpt-4.1");
+  assert.equal(result.model, "gpt-5.4-mini-2026-03-17");
   assert.equal(result.drafts, undefined);
   assert.match(result.errorMessage ?? "", /AI_SCENARIO_API_KEY|OPENAI_API_KEY/);
 }
@@ -658,7 +914,108 @@ function assertScenarioApiKeyFallbackOrder() {
   assert.equal(missing.apiKey, undefined);
 }
 
-function assertModelConfigUsesGpt41() {
+function scenarioPromptPayload() {
+  const messages = buildAiScenarioGenerationPrompt(
+    buildAiScenarioInputSnapshot(makeAnalysis())
+  );
+  return JSON.parse(messages[1].content) as Record<string, unknown>;
+}
+
+function assertCandidateTaskMaterialResponsibilityPromptContract() {
+  const payload = scenarioPromptPayload();
+  const rules = payload.candidateTaskRules as string[];
+  const ruleText = rules.join("\n");
+
+  assert.match(ruleText, /candidate's real work/i);
+  assert.match(ruleText, /comparison, diagnosis, decision or deliverable/i);
+  assert.match(ruleText, /observable facts/i);
+  assert.match(ruleText, /only when that material is intrinsic/i);
+  assert.match(ruleText, /Work-pack AI/i);
+  assert.match(ruleText, /artifact\/file counts/i);
+  assert.match(ruleText, /file formats or extensions/i);
+  assert.match(ruleText, /inputs that have not yet been generated/i);
+
+  assert.match(
+    ruleText,
+    /source code or a component for code review.*logs for log analysis.*schema and data for a SQL\/query task.*screen, markup or component for UI\/accessibility review.*source text for editing/i
+  );
+  assert.match(ruleText, /candidate deliverable counts.*candidate input material counts/i);
+  assert.match(ruleText, /three risks.*two alternatives.*three prioritized fixes/i);
+  assert.match(
+    ruleText,
+    /avoid promising two API requests, three log lines, five table rows or two code files/i
+  );
+
+  assert.equal("keywordBlacklist" in payload, false);
+  assert.equal("artifactCatalog" in payload, false);
+  assert.doesNotMatch(ruleText, /never mention (?:code|logs?|API|schema|table|screen)/i);
+
+  const examples = payload.candidateTaskExamples as Record<string, string>;
+  assert.equal(
+    examples.backendRootCauseAvoid,
+    "Iki API request ornegi, schema ozeti ve birkac kayit ornegi veriliyor."
+  );
+  assert.equal(
+    examples.backendRootCausePrefer,
+    "Aday, istek ile olusan kayit arasindaki kimlik degisimini, ilgili iliskileri ve islem akisini inceleyerek kok nedeni belirler."
+  );
+}
+
+function assertEvidenceExpectationsPromptContract() {
+  const payload = scenarioPromptPayload();
+  const rules = payload.evidenceExpectationRules as string[];
+  const ruleText = rules.join("\n");
+
+  assert.match(ruleText, /existing evidenceExpectations field/i);
+  assert.match(ruleText, /event, difference, relationship or behavior/i);
+  assert.match(ruleText, /do not prescribe artifact types, file formats or input material counts/i);
+  assert.match(ruleText, /Do not reveal the answer or expected finding/i);
+  assert.match(ruleText, /different appropriate material combinations/i);
+}
+
+function assertScenarioSchemaAndCandidateTaskPassthroughRemainUnchanged() {
+  const properties = AI_SCENARIO_OUTPUT_JSON_SCHEMA.properties.scenarioOptions.items
+    .properties;
+  assert.deepEqual(properties.candidateTask, { type: "string" });
+  assert.deepEqual(properties.evidenceExpectations, {
+    type: "array",
+    items: { type: "string" },
+  });
+  assert.equal("hardArtifactRequirements" in properties, false);
+  assert.equal("optionalMaterialHints" in properties, false);
+  assert.equal("nonLeadingConstraints" in properties, false);
+
+  const frontendTask =
+    "Verilen React/Next.js source code ve component yapisini responsive davranis ile erisilebilirlik acisindan inceleyin.";
+  const backendTask =
+    "Aday, istek ile olusan kayit arasindaki kimlik degisimini, ilgili iliskileri ve islem akisini inceleyerek kok nedeni belirler.";
+  const output = makeAiOutput();
+  output.scenarioOptions[0].candidateTask = frontendTask;
+  output.scenarioOptions[1].candidateTask = backendTask;
+
+  const input = buildAiScenarioInputSnapshot(makeAnalysis());
+  const normalized = normalizeAiScenarioOutputSignals(output, input);
+  const normalizedOutput = normalized.output as AiScenarioOutput;
+  const suggestions = normalizeAiScenarioSuggestions(normalizedOutput, makeAnalysis());
+
+  assert.equal(normalizedOutput.scenarioOptions[0].candidateTask, frontendTask);
+  assert.equal(normalizedOutput.scenarioOptions[1].candidateTask, backendTask);
+  assert.equal(suggestions[0].candidateTask, frontendTask);
+  assert.equal(suggestions[1].candidateTask, backendTask);
+}
+
+function assertScenarioPromptVersion() {
+  const defaults = getAiScenarioGenerationConfig({});
+  const override = getAiScenarioGenerationConfig({
+    AI_SCENARIO_PROMPT_VERSION: "custom-scenario-prompt",
+  });
+
+  assert.equal(defaults.promptVersion, "ai-scenario-generation-v2");
+  assert.equal(defaults.schemaVersion, "1");
+  assert.equal(override.promptVersion, "custom-scenario-prompt");
+}
+
+function assertModelConfigUsesDedicatedScenarioLane() {
   const config = getAiScenarioGenerationConfig({
     OPENAI_API_KEY: "test-key",
     AI_SCENARIO_MODEL: "gpt-4.1",
@@ -668,10 +1025,18 @@ function assertModelConfigUsesGpt41() {
     AI_SCENARIO_MODEL: "gpt-4.1-mini",
   });
 
-  assert.equal(config.model, "gpt-4.1");
-  assert.equal(miniConfig.model, "gpt-4.1");
+  assert.equal(config.model, "gpt-5.4-mini-2026-03-17");
+  assert.equal(miniConfig.model, "gpt-5.4-mini-2026-03-17");
+  assert.equal(config.reasoningEffort, "medium");
   assert.equal(config.maxGenerationsPerAnalysis, 3);
   assert.equal(config.timeoutMs, 60000);
+  const analysis = makeAnalysis();
+  const cacheIdentity = buildAiScenarioCacheIdentity({
+    inputSnapshot: buildAiScenarioInputSnapshot(analysis),
+    analysis,
+    config,
+  });
+  assert.equal(cacheIdentity.model, config.model);
 }
 
 function assertRequestTimeoutConfig() {
@@ -695,8 +1060,10 @@ function assertRequestTimeoutConfig() {
 
 async function assertOpenAiOutputTextParsesValidJson() {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = (async () =>
-    new Response(
+  let requestBody: Record<string, unknown> | null = null;
+  globalThis.fetch = (async (_url, init) => {
+    requestBody = JSON.parse(String(init?.body));
+    return new Response(
       JSON.stringify({
         output_text: `\`\`\`json\n${JSON.stringify(makeAiOutput())}\n\`\`\``,
         usage: {
@@ -706,7 +1073,8 @@ async function assertOpenAiOutputTextParsesValidJson() {
         },
       }),
       { status: 200, headers: { "Content-Type": "application/json" } }
-    )) as typeof fetch;
+    );
+  }) as typeof fetch;
 
   try {
     const result = await requestAiScenarioGeneration(
@@ -718,6 +1086,11 @@ async function assertOpenAiOutputTextParsesValidJson() {
     );
 
     assert.equal(result.ok, true);
+    // TS'in akış analizi fetch stub'ındaki atamayı göremiyor ve değişkeni null'a
+    // daraltıyor; ?. sonrası dal never oluyor. Bildirilen tipi geri veriyoruz.
+    const captured = requestBody as Record<string, unknown> | null;
+    assert.equal(captured?.model, "gpt-5.4-mini-2026-03-17");
+    assert.deepEqual(captured?.reasoning, { effort: "medium" });
     assert.equal(result.output && typeof result.output === "object", true);
     assert.equal(result.tokenUsage?.total_tokens, 33);
     assert.doesNotMatch(JSON.stringify(result), /sk-test-secret|Authorization|Bearer/i);
@@ -968,13 +1341,23 @@ async function run() {
   assertValidationFailureRejectsDomainLeakage();
   assertDataAnalyticsObservableSignalsPass();
   assertWeakSignalsWithLessThanTwoItemsFail();
-  assertDataAnalyticsGenericSignalsNormalizeBeforeValidation();
+  assertNormalizerDoesNotFillMissingSignals();
+  assertDataAnalyticsGenericSignalsReportWithoutEnrichment();
   assertThreeObservableSignalsWarnButPass();
+  assertTurkishWeakMissingActionSignalsPass();
+  assertGenericWeakSignalsNormalizeBeforeValidation();
   assertGenericSignalsFail();
   assertSignalNormalizerImprovesSimpleDataPhrases();
+  assertFrontendMindriftSignalsAreNotGenerated();
+  assertBackendRawSignalsArePreservedWithoutAppend();
+  assertAiEvaluationSanitizerDoesNotInventSignals();
+  assertCandidateTaskMaterialResponsibilityPromptContract();
+  assertEvidenceExpectationsPromptContract();
+  assertScenarioSchemaAndCandidateTaskPassthroughRemainUnchanged();
+  assertScenarioPromptVersion();
   await assertMissingApiKeyDoesNotGenerateDrafts();
   assertScenarioApiKeyFallbackOrder();
-  assertModelConfigUsesGpt41();
+  assertModelConfigUsesDedicatedScenarioLane();
   assertRequestTimeoutConfig();
   await assertOpenAiOutputTextParsesValidJson();
   await assertOpenAiHttpErrorStoresSafeDebug();

@@ -4,8 +4,8 @@ import {
   type EvaluationPlanConfig,
 } from "@/lib/evaluation-framework/types";
 import { cleanEnv, resolveAiScenarioApiKey } from "@/lib/ai-scenario-generation/env";
+import { getNedaOpenAiLanePolicy } from "@/lib/openai-model-policy";
 
-const DEFAULT_MODEL = "gpt-5.4-mini";
 const DEFAULT_TIMEOUT_MS = 90_000;
 
 export function getEvaluationPlanConfig(
@@ -15,9 +15,11 @@ export function getEvaluationPlanConfig(
   const timeoutMs = Number(
     env.EVALUATION_PLAN_TIMEOUT_MS ?? DEFAULT_TIMEOUT_MS
   );
+  const lanePolicy = getNedaOpenAiLanePolicy("EVALUATION_PLAN");
   return {
     provider: provider === "openai" ? "openai" : "disabled",
-    model: cleanEnv(env.EVALUATION_PLAN_MODEL) ?? DEFAULT_MODEL,
+    model: lanePolicy.model,
+    reasoningEffort: lanePolicy.reasoningEffort,
     promptVersion: EVALUATION_PLAN_PROMPT_VERSION,
     schemaVersion: AI_EVALUATION_PLAN_SCHEMA_VERSION,
     timeoutMs:

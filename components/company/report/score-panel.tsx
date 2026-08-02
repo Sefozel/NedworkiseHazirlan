@@ -25,7 +25,7 @@ export function ScorePanelTile({
         "rounded-md border p-3 " +
         (accent
           ? "border-foreground/15 bg-foreground text-white"
-          : "border-border bg-white")
+          : "border-border bg-card")
       }
     >
       <p

@@ -161,6 +161,13 @@ export function EvaluationForm({
     }));
 
   const applyDraftEvaluation = () => {
+    if (isDynamicScenarioApplication) {
+      setErrorMessage(
+        "Bu paket soru-bazlı evaluator çalıştırılmadan generic taslak motoruyla puanlanamaz. Paketi v3 evaluator ile yeniden oluşturun."
+      );
+      setSaveState("error");
+      return;
+    }
     const draft = runFreshDraftEvaluation(candidate, { evaluatedRank });
     setState(draft.evaluation);
     setRubricDebugJson(JSON.stringify(draft.debugJson, null, 2));
@@ -374,6 +381,7 @@ export function EvaluationForm({
                   type="button"
                   variant="outline"
                   onClick={applyDraftEvaluation}
+                  disabled={isDynamicScenarioApplication}
                   className="gap-2"
                 >
                   <Wand2 className="h-4 w-4" />
@@ -413,11 +421,11 @@ export function EvaluationForm({
                 </p>
               )}
               {isDynamicScenarioApplication && (
-                <p className="rounded-md border border-sky-200 dark:border-sky-900/50 bg-sky-50 dark:bg-sky-950/40 p-3 text-xs leading-relaxed text-sky-900 dark:text-sky-300">
-                  Bu başvuru dinamik senaryo paketiyle oluşturuldu. Taslak
-                  değerlendirme, paket snapshot'ı ve adayın dinamik cevapları
-                  üzerinden senaryo/rol farkındalıklı deterministic motorla
-                  üretilir; admin kaydetmeden önce tüm alanları düzenleyebilir.
+                <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300">
+                  Bu başvuruda generic taslak puanlama kapalıdır. Otomatik
+                  değerlendirme yalnız ilgili cevap bölümünün v3 rubric ve
+                  candidate-visible kanıt sözleşmesiyle çalıştırılabilir.
+                  Sözleşme kullanılamıyorsa senaryo paketini yeniden oluşturun.
                 </p>
               )}
             </div>
@@ -612,7 +620,7 @@ export function EvaluationForm({
         description="5 dakikalık kısa doğrulama önerisi ve durum takibi."
       >
         <div className="space-y-4">
-          <div className="rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50/60 dark:bg-sky-950/40 p-3 text-xs leading-relaxed text-sky-950">
+          <div className="rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50/60 dark:bg-sky-950/40 p-3 text-xs leading-relaxed text-sky-950 dark:text-sky-200">
             Mini doğrulama, AI kullanımını yakalamak için değil; adayın yazılı
             cevabı kendi cümleleriyle açıklayıp açıklayamadığını görmek için
             kullanılır.

@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { requireAdminForRoute } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import { evaluationSchema } from "@/lib/validation";
+import {
+  buildNedaCandidateResultUrl,
+  pushApplicationStatus,
+} from "@/lib/nedwork-bridge";
 
 export async function PUT(
   request: Request,
@@ -22,7 +26,12 @@ export async function PUT(
 
   const candidate = await prisma.candidateApplication.findUnique({
     where: { id: params.id },
-    select: { id: true, roleId: true },
+    select: {
+      id: true,
+      roleId: true,
+      nedworkUserId: true,
+      jobAnalysisId: true,
+    },
   });
 
   if (!candidate) {
@@ -123,6 +132,30 @@ export async function PUT(
       data: { status: "evaluated" },
     });
   });
+
+  if (candidate.nedworkUserId && candidate.jobAnalysisId) {
+    const job = await prisma.jobAnalysis.findUnique({
+      where: { id: candidate.jobAnalysisId },
+      select: {
+        jobTitle: true,
+        companyProfile: { select: { companyName: true } },
+      },
+    });
+    await pushApplicationStatus({
+      NedworkUserID: Number(candidate.nedworkUserId),
+      NedaJobAnalysisID: candidate.jobAnalysisId,
+      NedaApplicationID: candidate.id,
+      JobTitle: job?.jobTitle ?? "",
+      CompanyName: job?.companyProfile.companyName ?? "",
+      Status: "evaluated",
+      StatusLabel: "Değerlendirme tamamlandı",
+      ResultURL: buildNedaCandidateResultUrl(),
+      EvaluationSegment: input.segment,
+      EvaluationScore: input.overallFit,
+      EvaluationSummary:
+        input.nedaCandidateCommentShort || input.nedaCandidateCommentDetailed,
+    });
+  }
 
   return NextResponse.json({ ok: true });
 }

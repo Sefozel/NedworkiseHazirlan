@@ -46,7 +46,11 @@ function buildContaminatedOutput(): AiWorkPackOutput {
     candidateBrief: {
       problem: "Backend report API ve DB kayıtları arasında fark var.",
       task: "SQL/pseudo-SQL ile tüketim metriğini kurun.",
-      expectedDeliverables: ["SQL", "metric formula", "API validation"],
+      expectedDeliverables: [
+        "SQL",
+        "metric formula",
+        "API response consistency check",
+      ],
     },
     businessRules: [
       {
@@ -57,13 +61,15 @@ function buildContaminatedOutput(): AiWorkPackOutput {
         unit: "L/100 km",
         scope: "fleet",
         rationale: "Metric consistency",
-        candidateVisible: true,
+        candidateVisible: false,
+        sourceRefIds: [],
       },
     ],
     artifacts: [
       {
         id: "fuel_table",
         type: "data_table",
+        assessmentRole: "current_state_evidence",
         subtype: "fuel_consumption_table",
         title: "Yakıt tüketim tablosu",
         candidateDescription: "Araç/yakıt/km verisi.",
@@ -73,28 +79,28 @@ function buildContaminatedOutput(): AiWorkPackOutput {
           tableName: "fuel_usage",
           columns: [
             {
-              name: "vehicle_id",
-              type: "string",
-              nullable: false,
-              description: "Vehicle id",
+              id: "vehicle_id",
+              label: "Vehicle ID",
+              description: "Synthetic vehicle identifier",
+            },
+            {
+              id: "km_total",
+              label: "Distance (km)",
+              description: "Raw measured distance for the period",
+            },
+            {
+              id: "fuel_liters",
+              label: "Fuel (liters)",
+              description: "Raw measured fuel consumed for the period",
             },
           ],
           rows: [
             {
-              id: "row_1",
-              asset_id: "VH-001",
-              entity_id: "VH-001",
-              label: "vehicle",
-              month: "2026-06",
-              category: "fuel",
-              status: null,
-              notes: "review",
-              km_total: 100,
-              distance_km: 100,
-              fuel_liters: 20,
-              liters: 20,
-              liters_per_100_km: 20,
-              value: 20,
+              cells: [
+                { columnId: "vehicle_id", cellValue: "VH-001" },
+                { columnId: "km_total", cellValue: 100 },
+                { columnId: "fuel_liters", cellValue: 20 },
+              ],
             },
           ],
           language: null,
@@ -139,6 +145,22 @@ function buildContaminatedOutput(): AiWorkPackOutput {
         referencedArtifactIds: ["fuel_table"],
         referencedEvidenceIds: [],
         measuredCapabilityIds: ["data_modeling"],
+        rubricCriteria: [
+          {
+            id: "criterion_sql_evidence",
+            capabilityId: "data_modeling",
+            evidenceRefs: [
+              { artifactId: "fuel_table", fieldId: "fuel_liters" },
+              { artifactId: "fuel_table", fieldId: "km_total" },
+            ],
+            strongSignal:
+              "Aday metric hesabını fuel_liters ve km_total alanlarındaki candidate-visible değerlere bağlar.",
+            weakSignal:
+              "Aday genel bir SQL yaklaşımı verir fakat tablo alanlarından kanıt göstermez.",
+            disqualifyingError:
+              "Aday candidate-visible tabloda bulunmayan değerlerle kesin metric sonucu uydurur.",
+          },
+        ],
       },
     ],
     ownershipPrompts: [
@@ -155,10 +177,12 @@ function buildContaminatedOutput(): AiWorkPackOutput {
         id: "finding_fuel",
         description: "Fuel metric threshold exceeded.",
         derivationMode: "calculate",
-        requiredArtifactIds: ["fuel_table"],
-        requiredFields: ["fuel_liters", "km_total"],
-        requiredRules: ["fuel_threshold"],
-        candidateVisible: true,
+        requiredEvidenceRefs: [
+          { artifactId: "fuel_table", fieldId: "fuel_liters" },
+          { artifactId: "fuel_table", fieldId: "km_total" },
+        ],
+        requiredRuleIds: ["fuel_threshold"],
+        candidateVisible: false,
       },
     ],
     hiddenEvaluator: {
@@ -171,48 +195,72 @@ function buildContaminatedOutput(): AiWorkPackOutput {
   };
 }
 
-function assertNoForbiddenAiEvalLeak(pack: ScenarioWorkPackV1) {
-  const serialized = JSON.stringify(pack);
+function assertAiEvalBlueprintMetadataOnly(result: Awaited<ReturnType<typeof generateScenarioDataPack>>) {
+  assert.equal(result.generationMetadata.assessmentBlueprintMode, "metadata_only");
+  assert.equal(result.generationMetadata.assessmentBlueprintIncludedInOpenAiRequest, false);
+  assert.equal(result.generationMetadata.assessmentBlueprintInfluencesMaterialSelection, false);
+  assert.equal(result.generationMetadata.explicitAiEvaluation, true);
+  assert.equal(
+    result.generationMetadata.materialRequirementsMode,
+    "explicit_ai_evaluation_warnings_only"
+  );
   assert.doesNotMatch(
-    serialized,
-    /\bsql\b|pseudo-?sql|api contract|api sözleşmesi|database schema|backend service|system architecture|production readiness|fuel_liters|km_total|liters_per_100_km|vehicle_id|yakıt|yakit|araç|arac|kilometre/i
-  );
-  for (const section of pack.answerSections) {
-    assert.ok(
-      [
-        "issue_evidence_recommendation",
-        "conversation_annotation",
-        "response_quality_review",
-        "safety_bias_review",
-        "prompt_rewrite_with_rationale",
-        "rubric_review",
-        "structured_text",
-      ].includes(section.responseMode),
-      `unexpected response mode ${section.responseMode}`
-    );
-    for (const part of [
-      "evidence_quote_or_turn_reference",
-      "rationale",
-      "recommended_fix",
-    ]) {
-      assert.ok(
-        section.expectedResponseParts.includes(part),
-        `${section.id} missing ${part}`
-      );
-    }
-  }
-  assert.ok(
-    pack.artifacts.some((artifact) => artifact.type === "ai_ml"),
-    "missing ai_ml material"
-  );
-  assert.ok(
-    pack.artifacts.some((artifact) => artifact.type === "document"),
-    "missing document/rubric material"
+    JSON.stringify(result.publicPack),
+    /assessmentBlueprint|assessmentMetadata|rubricUseOnly|influencesWorkPackGeneration/i
   );
 }
 
 async function main() {
-  const result = await generateScenarioDataPack({
+  // Semantic/domain quality notes are no longer blocking, even if an env still
+  // asks for the old strict mode. Structural renderability and candidate-safety
+  // remain blocking elsewhere.
+  const strictResult = await generateScenarioDataPack({
+    input,
+    cacheEnabled: false,
+    env: {
+      AI_SCENARIO_PROVIDER: "openai",
+      AI_SCENARIO_API_KEY: "test-key",
+      AI_SCENARIO_MODEL: "unit-work-pack-model",
+      WORK_PACK_VALIDATION_MODE: "strict",
+    },
+    requestWorkPack: async () => ({
+      ok: true,
+      output: buildContaminatedOutput(),
+      rawOutput: buildContaminatedOutput(),
+    }),
+  });
+
+  assert.equal(strictResult.generationMetadata.source, "AI_GENERATED");
+  assert.equal(
+    strictResult.validation.ok,
+    true,
+    strictResult.validation.errors.join("; ")
+  );
+  assert.ok(
+    strictResult.validation.warnings.length > 0,
+    "legacy semantic quality notes should remain visible as warnings"
+  );
+  assertAiEvalBlueprintMetadataOnly(strictResult);
+
+  const firstSection = strictResult.publicPack.answerSections[0];
+  assert.equal(
+    firstSection.responseMode,
+    "sql_and_findings",
+    "AssessmentBlueprint must not override AI-generated responseMode in work-pack generation."
+  );
+  assert.ok(
+    firstSection.expectedResponseParts.includes("SQL/pseudo-SQL"),
+    "AssessmentBlueprint must not replace AI-generated expected response parts."
+  );
+  assert.match(
+    strictResult.validation.warnings.join("; "),
+    /AI Evaluation|data model|SQL|API|unsupported artifact type/i,
+    "Explicit AI Evaluation guard should surface quality/material concerns as warnings."
+  );
+
+  // Default mode has the same behavior: AI-generated work pack is accepted
+  // unless structural/candidate-safety validation fails.
+  const defaultResult = await generateScenarioDataPack({
     input,
     cacheEnabled: false,
     env: {
@@ -226,23 +274,17 @@ async function main() {
       rawOutput: buildContaminatedOutput(),
     }),
   });
-
-  assert.equal(result.generationMetadata.source, "DETERMINISTIC_FALLBACK");
-  assert.match(
-    result.generationMetadata.fallbackReason ?? "",
-    /AI Evaluation|forbidden|sql|data/i
+  assert.equal(defaultResult.generationMetadata.source, "AI_GENERATED");
+  assert.equal(
+    defaultResult.validation.ok,
+    true,
+    defaultResult.validation.errors.join("; ")
   );
-  assert.equal(result.validation.ok, true, result.validation.errors.join("; "));
-  assertNoForbiddenAiEvalLeak(result.publicPack);
-  assert.doesNotMatch(JSON.stringify(result.evaluatorPack), /\bsql\b|api contract|db kayıt|fuel/i);
-
-  const firstSection = result.publicPack.answerSections[0];
-  assert.equal(firstSection.responseMode, "conversation_annotation");
   assert.ok(
-    firstSection.expectedResponseParts.includes("issue_category"),
-    "AI Evaluation answer fields should include issue category"
+    defaultResult.validation.warnings.length > 0,
+    "default mode should still surface legacy quality notes as warnings"
   );
-  assert.match(JSON.stringify(result.publicPack), /Turn|turn|chatbot|Yanıt|konuşma/i);
+  assertAiEvalBlueprintMetadataOnly(defaultResult);
 
   console.log("ai-evaluation-workpack-alignment tests passed");
 }

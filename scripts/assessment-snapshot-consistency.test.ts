@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { generateScenarioDataPack } from "../lib/scenario-work-pack-ai";
+import {
+  generateScenarioDataPack,
+  isScenarioWorkPackGenerationFailedError,
+} from "../lib/scenario-work-pack-ai";
 import {
   buildAiWorkPackTestInput,
   buildValidAiWorkPackOutput,
@@ -45,17 +48,26 @@ async function main() {
   assert.equal(second.generationMetadata.source, "AI_GENERATED");
   assert.equal(requestCount, 2);
 
-  const fallback = await generateScenarioDataPack({
-    input,
-    cacheEnabled: false,
-    env: {
-      AI_SCENARIO_PROVIDER: "openai",
-      AI_SCENARIO_MODEL: "unit-work-pack-model",
-    },
-    requestWorkPack,
-  });
-  assert.equal(fallback.generationMetadata.source, "DETERMINISTIC_FALLBACK");
-  assert.match(fallback.generationMetadata.fallbackReason ?? "", /API key/i);
+  await assert.rejects(
+    () =>
+      generateScenarioDataPack({
+        input,
+        cacheEnabled: false,
+        env: {
+          AI_SCENARIO_PROVIDER: "openai",
+          AI_SCENARIO_MODEL: "unit-work-pack-model",
+        },
+        requestWorkPack,
+      }),
+    (error) => {
+      assert.equal(isScenarioWorkPackGenerationFailedError(error), true);
+      if (!isScenarioWorkPackGenerationFailedError(error)) return false;
+      assert.equal(error.code, "WORK_PACK_GENERATION_FAILED");
+      assert.equal(error.retryable, false);
+      assert.match(error.reasons.join(" "), /API key/i);
+      return true;
+    }
+  );
   assert.equal(requestCount, 2, "missing API key must not call OpenAI");
 
   console.log("assessment-snapshot-consistency tests passed");

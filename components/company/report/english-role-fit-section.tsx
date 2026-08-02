@@ -15,11 +15,11 @@ export function EnglishRoleFitSection({
     "TURKISH";
 
   return (
-    <section className="rounded-lg border border-border bg-white p-4 shadow-sm">
+    <section className="rounded-lg border border-border bg-card p-4 shadow-sm">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-semibold">
-            <MessageSquareText className="h-4 w-4 text-blue-700" />
+            <MessageSquareText className="h-4 w-4 text-blue-700 dark:text-blue-300" />
             İngilizce Rol Uyumu
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
@@ -56,7 +56,7 @@ export function EnglishRoleFitSection({
         />
       </div>
       {(voiceMode !== "TURKISH" || english.suggestedVoiceQuestion) && (
-        <p className="mt-4 rounded-md border border-slate-200 border-l-blue-300 bg-white p-3 text-sm text-muted-foreground">
+        <p className="mt-4 rounded-md border border-border border-l-blue-300 bg-card p-3 text-sm text-muted-foreground">
           <span className="font-semibold text-foreground">
             Sesli doğrulama:
           </span>{" "}

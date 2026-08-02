@@ -1,5 +1,10 @@
 import { buildEvaluationPlanPrompt } from "@/lib/evaluation-framework/prompt";
 import { AI_EVALUATION_PLAN_OUTPUT_JSON_SCHEMA } from "@/lib/evaluation-framework/schema";
+import { applyCanonicalEvaluationPlanIdentity } from "@/lib/evaluation-framework/identity";
+import {
+  recordAiDebugPayloadEvent,
+  toAiDebugError,
+} from "@/lib/ai-debug-payloads";
 import type {
   EvaluationPlanConfig,
   EvaluationPlanInput,
@@ -22,6 +27,36 @@ export async function requestEvaluationPlanDraft(
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), config.timeoutMs);
+  const requestMessages = buildEvaluationPlanPrompt(input);
+  const requestPayload = {
+    model: config.model,
+    store: false,
+    input: requestMessages,
+    reasoning: {
+      effort: config.reasoningEffort,
+    },
+    tools: [],
+    text: {
+      format: {
+        type: "json_schema",
+        name: "neda_ai_evaluation_plan",
+        schema: AI_EVALUATION_PLAN_OUTPUT_JSON_SCHEMA,
+        strict: true,
+      },
+    },
+  };
+  const debugBase = {
+    stage: "evaluation_plan" as const,
+    provider: "openai" as const,
+    model: config.model,
+    jobAnalysisId: input.approvedJobAnalysisId,
+    requestPayload,
+    requestMessages,
+    metadata: {
+      roleTitle: input.role.title,
+      roleFamily: input.role.roleFamily,
+    },
+  };
 
   try {
     const response = await fetch(OPENAI_RESPONSES_URL, {
@@ -31,24 +66,22 @@ export async function requestEvaluationPlanDraft(
         Authorization: `Bearer ${config.apiKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        model: config.model,
-        store: false,
-        input: buildEvaluationPlanPrompt(input),
-        tools: [],
-        text: {
-          format: {
-            type: "json_schema",
-            name: "neda_ai_evaluation_plan",
-            schema: AI_EVALUATION_PLAN_OUTPUT_JSON_SCHEMA,
-            strict: true,
-          },
-        },
-      }),
+      body: JSON.stringify(requestPayload),
     });
 
     const payloadResult = await safeReadJsonResponse(response);
     if (!response.ok) {
+      recordAiDebugPayloadEvent({
+        ...debugBase,
+        status: "failed",
+        responseRaw: payloadResult.payload,
+        completedAt: new Date().toISOString(),
+        error: {
+          message: `OpenAI evaluation plan request failed with status ${response.status}.`,
+          code: String(response.status),
+          details: payloadResult.payload,
+        },
+      });
       return {
         ok: false,
         errorMessage: `OpenAI evaluation plan request failed with status ${response.status}.`,
@@ -57,6 +90,13 @@ export async function requestEvaluationPlanDraft(
       };
     }
     if (payloadResult.error) {
+      recordAiDebugPayloadEvent({
+        ...debugBase,
+        status: "failed",
+        responseRaw: payloadResult.payload,
+        completedAt: new Date().toISOString(),
+        error: toAiDebugError(payloadResult.error, payloadResult.payload),
+      });
       return {
         ok: false,
         errorMessage: "OpenAI evaluation plan response was not valid JSON.",
@@ -65,6 +105,16 @@ export async function requestEvaluationPlanDraft(
     }
     const text = extractResponseText(payloadResult.payload);
     if (!text) {
+      recordAiDebugPayloadEvent({
+        ...debugBase,
+        status: "failed",
+        responseRaw: payloadResult.payload,
+        completedAt: new Date().toISOString(),
+        error: {
+          message: "OpenAI evaluation plan response did not include output text.",
+          code: "OPENAI_OUTPUT_MISSING",
+        },
+      });
       return {
         ok: false,
         errorMessage: "OpenAI evaluation plan response did not include output text.",
@@ -73,13 +123,32 @@ export async function requestEvaluationPlanDraft(
       };
     }
     const parsed = JSON.parse(stripJsonMarkdownFence(text));
+    const canonicalPlan = applyCanonicalEvaluationPlanIdentity(
+      parsed,
+      input,
+      config.model
+    );
+    recordAiDebugPayloadEvent({
+      ...debugBase,
+      status: "success",
+      responseRaw: payloadResult.payload,
+      responseParsed: parsed,
+      normalizedOutput: canonicalPlan,
+      completedAt: new Date().toISOString(),
+    });
     return {
       ok: true,
-      plan: parsed,
+      plan: canonicalPlan,
       rawOutput: parsed,
       tokenUsage: extractTokenUsage(payloadResult.payload),
     };
   } catch (error) {
+    recordAiDebugPayloadEvent({
+      ...debugBase,
+      status: "failed",
+      completedAt: new Date().toISOString(),
+      error: toAiDebugError(error),
+    });
     return {
       ok: false,
       errorMessage:

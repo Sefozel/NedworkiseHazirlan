@@ -48,9 +48,9 @@ export default async function JobAnalysesPage() {
         }
       />
 
-      <Card className="border-border/70">
+      <Card className="rounded-card border-border/80">
         <CardHeader className="pb-4">
-          <CardTitle className="text-base">Geçmiş analizler</CardTitle>
+          <CardTitle className="text-h8">Geçmiş analizler</CardTitle>
           <CardDescription>
             NEDA bu kayıtları firma profili ve ilan analizi olarak saklar.
           </CardDescription>

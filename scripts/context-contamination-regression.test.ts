@@ -395,7 +395,9 @@ const wizardSource = readFileSync(
   "components/company/job-analysis/job-analysis-wizard.tsx",
   "utf8"
 );
-assert.match(wizardSource, /if \(key === "sector"\)/);
+assert.match(wizardSource, /const setSectorSelection = \(selection: JobSectorSelection\)/);
+assert.match(wizardSource, /sector:\s*selection\.label/);
+assert.match(wizardSource, /sectorSelection:\s*selection/);
 assert.match(wizardSource, /sectorOriginalLabel:\s*""/);
 assert.match(wizardSource, /sectorMappingNote:\s*""/);
 

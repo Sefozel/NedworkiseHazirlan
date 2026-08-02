@@ -10,6 +10,9 @@ import {
 import { generateNedaHumanReport } from "../lib/neda-human-report/generator";
 import { formatHumanReportForCompanyDisplay } from "../lib/neda-human-report/display";
 import { validateAiNarrativeOutput } from "../lib/neda-human-report/ai-narrative/validator";
+import { generateAiNarrativeWithOpenAI } from "../lib/neda-human-report/ai-narrative/openai-client";
+import { buildHumanReportAiCacheKey } from "../lib/neda-human-report/ai-narrative/cache-key";
+import { getNedaOpenAiLanePolicy } from "../lib/openai-model-policy";
 import type { AiNarrativeOutput } from "../lib/neda-human-report/ai-narrative/types";
 import type { NedaHumanReportInput } from "../lib/neda-human-report/types";
 
@@ -533,6 +536,44 @@ function assertFallbackStatusesVisible() {
   }
 }
 
+async function assertOpenAiRequestUsesHumanNarrativeLane() {
+  const input = baseInput();
+  const aiInput = buildAiNarrativeInput(
+    input,
+    generateNedaHumanReport(input)
+  );
+  const originalFetch = globalThis.fetch;
+  let requestBody: Record<string, unknown> | null = null;
+  globalThis.fetch = (async (url, init) => {
+    assert.equal(String(url), "https://api.openai.com/v1/responses");
+    requestBody = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({ error: { message: "offline" } }), {
+      status: 503,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+  try {
+    await generateAiNarrativeWithOpenAI(aiInput, {
+      OPENAI_API_KEY: "offline-placeholder",
+      NEDA_HUMAN_REPORT_AI_MODEL: "must-not-route",
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  // TS'in akış analizi fetch stub'ındaki atamayı göremiyor ve değişkeni null'a
+  // daraltıyor; ?. sonrası dal never oluyor. Bildirilen tipi geri veriyoruz.
+  const captured = requestBody as Record<string, unknown> | null;
+  assert.equal(captured?.model, "gpt-4.1-mini-2025-04-14");
+  assert.equal("reasoning" in (captured ?? {}), false);
+  const policyModel = getNedaOpenAiLanePolicy("HUMAN_NARRATIVE").model;
+  const cacheIdentity = buildHumanReportAiCacheKey({
+    aiInput,
+    provider: "openai",
+    model: policyModel,
+  });
+  assert.match(cacheIdentity.cacheKey, new RegExp(policyModel));
+}
+
 async function main() {
   await assertAiDisabledFallback();
   await assertMissingApiKeyFallback();
@@ -553,6 +594,7 @@ async function main() {
   assertDebugSuccessVisible();
   assertDebugSensitiveFieldsNotIncluded();
   assertFallbackStatusesVisible();
+  await assertOpenAiRequestUsesHumanNarrativeLane();
 
   console.log("neda-human-report-ai-narrative.test.ts passed");
 }

@@ -80,7 +80,7 @@ export default function SkillsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          <div className="flex items-start gap-2 rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50/70 dark:bg-sky-950/40 p-3 text-xs text-sky-950">
+          <div className="flex items-start gap-2 rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50/70 dark:bg-sky-950/40 p-3 text-xs text-sky-950 dark:text-sky-200">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <p>
               Ana yetenekler rol uyumu sinyali olarak okunur. Destekleyici
@@ -192,7 +192,7 @@ function SkillOptionCard({
       className={cn(
         "flex h-full min-h-0 flex-col rounded-lg border p-4 text-left transition-colors",
         selected
-          ? "border-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-950 shadow-sm"
+          ? "border-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-950 shadow-sm dark:text-emerald-200"
           : "border-border bg-card text-foreground hover:border-foreground/30 hover:bg-muted/30",
         disabled && "cursor-not-allowed opacity-45 hover:border-border hover:bg-card"
       )}

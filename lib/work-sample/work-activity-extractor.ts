@@ -1,7 +1,7 @@
 import type { ScenarioDataPackBuildInput } from "@/lib/scenario-work-pack";
 
 export const WORK_ACTIVITY_EXTRACTOR_VERSION =
-  "work-activity-extractor-v1" as const;
+  "work-activity-extractor-v2" as const;
 
 export type WorkSampleRoleFamily =
   | "UX_UI_DESIGN"
@@ -370,7 +370,7 @@ function inferPreferredArtifacts(
     sector === "Telecommunications" &&
     /Geospatial/i.test(subSector)
   ) {
-    return ["screen_mock", "flow_map", "state_cards", "component_audit", "data", "api", "code", "testing"];
+    return ["screen_mock", "flow_map", "state_cards", "component_audit", "data", "api", "code", "repro_observation"];
   }
   if (roleFamily === "UX_UI_DESIGN") {
     const base = ["screen_mock", "flow_map", "component_audit", "accessibility_issue_cards"];
@@ -381,14 +381,14 @@ function inferPreferredArtifacts(
   }
   if (roleFamily === "UX_RESEARCH") return ["flow_map", "state_cards", "decision_board", "product_research"];
   if (roleFamily === "PRODUCT_MANAGEMENT") return ["decision_board", "product_research", "flow_map"];
-  if (roleFamily === "FRONTEND_ENGINEERING") return ["screen_mock", "state_cards", "component_audit", "code", "testing"];
-  if (roleFamily === "FULL_STACK_ENGINEERING") return ["code", "api", "database", "ui_ux", "testing"];
-  if (roleFamily === "BACKEND_ENGINEERING") return ["api", "code", "database", "testing"];
+  if (roleFamily === "FRONTEND_ENGINEERING") return ["screen_mock", "state_cards", "component_audit", "code", "repro_observation"];
+  if (roleFamily === "FULL_STACK_ENGINEERING") return ["code", "api", "database", "ui_ux", "repro_observation"];
+  if (roleFamily === "BACKEND_ENGINEERING") return ["api", "code", "database", "repro_observation"];
   if (roleFamily === "DATA_ANALYTICS") return ["data", "document", "decision_board"];
   if (roleFamily === "DATA_SCIENCE_ML") return ["data", "ai_ml", "document"];
   if (roleFamily === "AI_EVALUATION") return ["ai_ml", "document"];
   if (roleFamily === "DEVOPS_SRE") return ["observability", "infrastructure", "document"];
-  if (roleFamily === "QA_TEST") return ["testing", "document", "code"];
+  if (roleFamily === "QA_TEST") return ["repro_observation", "document", "code"];
   if (roleFamily === "CUSTOMER_SUPPORT") return ["document", "observability"];
   return ["document", "decision_board"];
 }

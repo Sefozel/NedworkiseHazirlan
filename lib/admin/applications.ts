@@ -1,6 +1,7 @@
 import { getAdminCandidates, requireCandidateById } from "@/lib/candidates-db";
 import { getApplicationsForJob, getCompanyJobDetail } from "@/lib/company-jobs-db";
 import { prisma } from "@/lib/prisma";
+import { resolveEffectiveJobSector } from "@/lib/job-sector-selection";
 import type { CandidateApplication } from "@/types";
 
 export type AdminApplicationContext = {
@@ -19,6 +20,12 @@ export type AdminApplicationReportContext = AdminApplicationContext & {
 
 type JobContext = {
   id: string;
+  sectorCatalogId: string | null;
+  sectorLabel: string | null;
+  sectorSource: string | null;
+  sectorNormalized: string | null;
+  draftInputJson: string;
+  scenarioBriefJson: string;
   jobTitle: string;
   roleFamily: string;
   seniority: string;
@@ -90,6 +97,9 @@ function buildAdminApplicationContext(
     jobTitle: jobContext?.jobTitle ?? snapshotJob?.jobTitle ?? "İlan bilgisi yok",
     roleFamily: jobContext?.roleFamily ?? snapshotJob?.roleFamily ?? "—",
     seniority: jobContext?.seniority ?? snapshotJob?.seniority ?? application.experienceLevel,
-    sector: jobContext?.companyProfile.sector ?? snapshotJob?.sector ?? "—",
+    sector:
+      (jobContext ? resolveEffectiveJobSector(jobContext) : null) ??
+      snapshotJob?.sector ??
+      "—",
   };
 }

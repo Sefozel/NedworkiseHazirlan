@@ -33,6 +33,15 @@ export type OpenAIRealtimeVerifyVoiceClient = {
   disconnect(): void;
 };
 
+export function buildOpenAIRealtimeResponseCreateEvent() {
+  return {
+    type: "response.create",
+    response: {
+      modalities: ["audio", "text"],
+    },
+  } as const;
+}
+
 export function createOpenAIRealtimeVerifyVoiceClient(input: {
   audioElement: HTMLAudioElement;
   onStatusChange?: (status: RealtimeConnectionStatus) => void;
@@ -82,12 +91,7 @@ export function createOpenAIRealtimeVerifyVoiceClient(input: {
         ],
       },
     });
-    sendEvent({
-      type: "response.create",
-      response: {
-        modalities: ["audio", "text"],
-      },
-    });
+    sendEvent(buildOpenAIRealtimeResponseCreateEvent());
   };
 
   return {

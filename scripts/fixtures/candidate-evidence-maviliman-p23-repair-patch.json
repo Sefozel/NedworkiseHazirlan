@@ -1,0 +1,15 @@
+{
+  "version": "work-pack-repair-patch-v1",
+  "evaluatorEvidenceReplacements": [
+    {
+      "questionId": "q_1",
+      "criterionId": "q1_c1",
+      "oldRefKey": "art_4:$visibleColumnId",
+      "replacementRefKeys": [
+        "art_4:ui_dock",
+        "art_4:result"
+      ]
+    }
+  ],
+  "expectedFindingEvidenceReplacements": []
+}

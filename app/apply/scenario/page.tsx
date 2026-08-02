@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  Check,
   Clock,
   Code2,
   FileCode2,
@@ -208,16 +209,16 @@ function ScenarioContextPanel() {
             </div>
             <ul className="space-y-1.5 px-4 py-3 text-sm text-rose-900 dark:text-rose-300">
               <li className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-50 dark:bg-rose-950/400" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
                 Kategori filtresi seçildiğinde liste bazen{" "}
                 <strong>yanlış güncelleniyor</strong>.
               </li>
               <li className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-50 dark:bg-rose-950/400" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
                 Bazen <strong>eski veri ekranda kalıyor</strong>.
               </li>
               <li className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-50 dark:bg-rose-950/400" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
                 Bazen <strong>loading state doğru çalışmıyor</strong>.
               </li>
             </ul>
@@ -272,7 +273,7 @@ function AnswerBlock({
           htmlFor={id}
           className="flex items-center gap-2 text-sm font-semibold"
         >
-          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground text-[11px] font-semibold text-background">
+          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary text-tiny-semibold text-primary-foreground">
             {num}
           </span>
           <Icon className="h-4 w-4 text-muted-foreground" />
@@ -280,11 +281,14 @@ function AnswerBlock({
         </Label>
         <span
           className={cn(
-            "text-[11px] tabular-nums",
-            valid ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground"
+            "inline-flex items-center gap-1 text-tiny tabular-nums",
+            valid
+              ? "text-emerald-700 dark:text-emerald-300"
+              : "text-muted-foreground"
           )}
         >
-          {chars} karakter {valid && "✓"}
+          {chars} karakter
+          {valid && <Check aria-hidden className="h-3 w-3" />}
         </span>
       </div>
       <Textarea

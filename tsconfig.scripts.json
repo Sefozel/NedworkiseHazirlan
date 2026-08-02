@@ -1,0 +1,16 @@
+{
+  // scripts/*.test.tsx dosyalarını tsx ile koşmak için.
+  //
+  // Neden gerekli: kök tsconfig'de `jsx: "preserve"` var (Next.js kendi
+  // dönüşümünü uyguluyor). tsx/esbuild "preserve"i çalıştıramadığı için KLASİK
+  // runtime'a düşüyor ve `React.createElement` çağırıyor. Ama components/ui
+  // altındaki 9 bileşen React'i yalnız TİP olarak alıyor
+  // (`import type * as React from "react"`), yani çalışma anında React kapsamda
+  // değil → "ReferenceError: React is not defined".
+  //
+  // `react-jsx` otomatik runtime'ı açar; bileşenler olduğu gibi render edilir.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx"
+  }
+}

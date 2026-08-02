@@ -22,8 +22,8 @@ import {
 } from "@/lib/neda-human-report/ai-narrative/cache";
 import { buildHumanReportAiCacheKey } from "@/lib/neda-human-report/ai-narrative/cache-key";
 import type { CandidateApplication } from "@/types";
+import { getNedaOpenAiLanePolicy } from "@/lib/openai-model-policy";
 
-const DEFAULT_OPENAI_MODEL = "gpt-4.1-mini";
 const DEFAULT_FAILURE_TTL_MS = 300000;
 const inFlightAiNarratives = new Map<string, Promise<AiNarrativeResult>>();
 
@@ -321,7 +321,7 @@ function modelForProvider(
 ) {
   return provider === "mock"
     ? env.NEDA_HUMAN_REPORT_AI_MODEL || "mock"
-    : env.NEDA_HUMAN_REPORT_AI_MODEL || DEFAULT_OPENAI_MODEL;
+    : getNedaOpenAiLanePolicy("HUMAN_NARRATIVE").model;
 }
 
 function failureTtlMs(env: Partial<NodeJS.ProcessEnv>) {

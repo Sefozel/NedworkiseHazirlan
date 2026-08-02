@@ -5,6 +5,7 @@ import {
 } from "@/lib/ai-scenario-generation/normalizer";
 import { requestAiScenarioGeneration } from "@/lib/ai-scenario-generation/openai-client";
 import { evaluationPlanSummary } from "@/lib/evaluation-framework/summary";
+import { recordAiDebugPayloadEvent } from "@/lib/ai-debug-payloads";
 import {
   logOpenAiCacheBypass,
   normalizeTextForCache,
@@ -29,6 +30,7 @@ import {
   SCENARIO_WORK_PACK_PROMPT_VERSION,
   SCENARIO_WORK_PACK_VERSION,
 } from "@/lib/scenario-work-pack";
+import { buildEvaluationApproachSnapshotFromApprovedPlan } from "@/lib/evaluation-approach-material-contract";
 
 export const AI_SCENARIO_CONTEXT_VERSION =
   SCENARIO_WORK_PACK_CONTEXT_VERSION;
@@ -91,6 +93,25 @@ export async function generateAiScenarioDrafts({
         rawOutput: hit.responseJson,
         output: hit.responseJson,
       };
+      recordAiDebugPayloadEvent({
+        stage: "scenario_suggestions",
+        provider: "openai",
+        model: config.model,
+        jobAnalysisId: analysis.id,
+        status: "success",
+        requestPayload: inputSnapshot,
+        responseParsed: hit.responseJson,
+        normalizedOutput: hit.responseJson,
+        completedAt: new Date().toISOString(),
+        metadata: {
+          companyName: analysis.companyName,
+          sectorCatalogId: analysis.sectorCatalogId ?? null,
+          sectorSource: analysis.sectorSource ?? null,
+          roleTitle: analysis.jobTitle,
+          roleFamily: analysis.roleFamily,
+          source: "persisted_openai_output",
+        },
+      });
     } else {
       ai = await requestAiScenarioGeneration(inputSnapshot, config);
     }
@@ -143,6 +164,31 @@ export async function generateAiScenarioDrafts({
 
   const drafts = normalizeAiScenarioSuggestions(validation.output, analysis);
   if (drafts.length !== deterministicDrafts.length) {
+    recordAiDebugPayloadEvent({
+      stage: "scenario_suggestions",
+      provider: "internal",
+      model: config.model,
+      jobAnalysisId: analysis.id,
+      status: "failed",
+      requestPayload: inputSnapshot,
+      responseParsed: ai.output,
+      normalizedOutput: validation.output,
+      completedAt: new Date().toISOString(),
+      error: {
+        message: "AI scenario normalization failed.",
+        code: "normalization_failed",
+        details: validation.errors,
+      },
+      metadata: {
+        companyName: analysis.companyName,
+        sectorCatalogId: analysis.sectorCatalogId ?? null,
+        sectorSource: analysis.sectorSource ?? null,
+        roleTitle: analysis.jobTitle,
+        roleFamily: analysis.roleFamily,
+        warningCount: validationWarnings.length,
+        warnings: validationWarnings,
+      },
+    });
     return {
       ...base,
       status: "validation_failed",
@@ -178,6 +224,30 @@ export async function generateAiScenarioDrafts({
     });
   }
 
+  recordAiDebugPayloadEvent({
+    stage: "scenario_suggestions",
+    provider: "internal",
+    model: config.model,
+    jobAnalysisId: analysis.id,
+    status: "success",
+    requestPayload: inputSnapshot,
+    responseParsed: ai.output,
+    normalizedOutput: {
+      aiOutput: validation.output,
+      drafts,
+    },
+    completedAt: new Date().toISOString(),
+    metadata: {
+      companyName: analysis.companyName,
+      sectorCatalogId: analysis.sectorCatalogId ?? null,
+      sectorSource: analysis.sectorSource ?? null,
+      roleTitle: analysis.jobTitle,
+      roleFamily: analysis.roleFamily,
+      warningCount: validationWarnings.length,
+      warnings: validationWarnings,
+    },
+  });
+
   return {
     ...base,
     status: "success",
@@ -210,6 +280,7 @@ export function buildAiScenarioCacheIdentity({
       contextVersion: AI_SCENARIO_CONTEXT_VERSION,
       companyName: analysis.companyName,
       sector: analysis.sector,
+      sectorCatalogId: analysis.sectorCatalogId ?? null,
       productType: analysis.productType,
       targetUsers: analysis.targetUsers,
     }),
@@ -263,6 +334,8 @@ export function buildAiScenarioInputSnapshot(
     jobAnalysisId: analysis.id,
     companyName: analysis.companyName,
     sector: analysis.sector,
+    sectorCatalogId: analysis.sectorCatalogId ?? null,
+    sectorSource: analysis.sectorSource ?? null,
     productType: analysis.productType,
     targetUsers: analysis.targetUsers,
     companyDescription: analysis.companyDescription,
@@ -296,11 +369,18 @@ export function buildAiScenarioInputSnapshot(
       productType: analysis.productType,
     },
     approvedEvaluationPlan: analysis.approvedEvaluationPlan,
+    approvedEvaluationPlanHash:
+      analysis.approvedEvaluationPlanHash ?? null,
+    evaluationApproach:
+      buildEvaluationApproachSnapshotFromApprovedPlan(
+        analysis.approvedEvaluationPlan
+      ),
     approvedEvaluationPlanLabels: {
       measurementAreas: planSummary.measurementAreaLabels,
       priorities: planSummary.priorityLabels,
       approach: planSummary.approachLabel,
     },
+    contextReconciliation: analysis.scenarioBrief?.reconciledContext,
     repairInstructions: repairInstructions?.length
       ? repairInstructions.slice(0, 5)
       : undefined,

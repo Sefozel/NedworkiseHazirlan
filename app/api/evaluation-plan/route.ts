@@ -7,12 +7,15 @@ import {
   buildEvaluationPlanInput,
   type EvaluationPlanSourceInput,
 } from "@/lib/evaluation-framework/input";
+import { applyCanonicalEvaluationPlanIdentity } from "@/lib/evaluation-framework/identity";
 import { buildManualEvaluationPlanDraft } from "@/lib/evaluation-framework/plan";
 import { requestReliableEvaluationPlanDraft } from "@/lib/evaluation-framework/reliable-plan";
 import {
   EVALUATION_INTENTS,
   type EvaluationIntent,
 } from "@/lib/evaluation-framework/types";
+import { resolveIncomingJobSectorSelection } from "@/lib/job-sector-selection";
+import { prisma } from "@/lib/prisma";
 
 export async function POST(request: Request) {
   try {
@@ -30,6 +33,30 @@ export async function POST(request: Request) {
     }
 
     const config = getEvaluationPlanConfig();
+    const companyProfile = auth.companyProfileId
+      ? await prisma.companyProfile.findUnique({
+          where: { id: auth.companyProfileId },
+          select: { sector: true },
+        })
+      : null;
+    const sectorResolution = resolveIncomingJobSectorSelection({
+      sectorSelection:
+        body?.sectorSelection && typeof body.sectorSelection === "object"
+          ? body.sectorSelection
+          : null,
+      legacySector: body?.sector,
+      companyProfileSector: companyProfile?.sector,
+    });
+    if (!sectorResolution.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Geçerli bir sektör seçin.",
+          details: sectorResolution.issues,
+        },
+        { status: 400 }
+      );
+    }
     const source: EvaluationPlanSourceInput = {
       approvedJobAnalysisId:
         typeof body?.approvedJobAnalysisId === "string"
@@ -39,7 +66,8 @@ export async function POST(request: Request) {
       roleFamily: stringValue(body?.roleFamily),
       specialization: optionalString(body?.specialization),
       seniority: stringValue(body?.seniority),
-      sector: optionalString(body?.sector),
+      sector: sectorResolution.selection.label,
+      sectorCatalogId: sectorResolution.selection.catalogId,
       productType: optionalString(body?.productType),
       targetUsers: body?.targetUsers,
       realJobProblem: optionalString(body?.realJobProblem),
@@ -53,11 +81,15 @@ export async function POST(request: Request) {
     const input = buildEvaluationPlanInput(source);
 
     if (body?.manual === true) {
-      const draft = buildManualEvaluationPlanDraft({
+      const draft = applyCanonicalEvaluationPlanIdentity(
+        buildManualEvaluationPlanDraft({
+          input,
+          model: config.model,
+          planRunId: `manual-${randomUUID()}`,
+        }),
         input,
-        model: config.model,
-        planRunId: `manual-${randomUUID()}`,
-      });
+        config.model
+      );
       return NextResponse.json({ ok: true, draft, source: "manual_catalog_builder" });
     }
 

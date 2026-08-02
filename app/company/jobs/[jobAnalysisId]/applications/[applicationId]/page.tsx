@@ -83,7 +83,7 @@ export default async function CompanyJobApplicationReportPage({
           appliedAt={c.appliedAt}
           archived={Boolean(c.archivedAt)}
         />
-        <Card className="border-border/70">
+        <Card className="rounded-card border-border/80">
           <CardContent className="space-y-4 p-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
@@ -228,7 +228,7 @@ function ContextHeader({
     <div className="no-print mb-5 rounded-lg border border-border bg-card p-4">
       <div className="flex flex-col justify-between gap-3 md:flex-row md:items-start">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="text-tiny-semibold uppercase tracking-[0.1em] text-muted-foreground">
             Aday Başvuru Raporu
           </p>
           <h1 className="mt-1 text-xl font-semibold text-foreground">

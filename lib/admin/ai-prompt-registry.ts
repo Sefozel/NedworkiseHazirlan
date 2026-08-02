@@ -9,16 +9,16 @@ import {
   EVALUATION_PLAN_PROMPT_VERSION,
 } from "@/lib/evaluation-framework/types";
 import {
-  AI_SCENARIO_WORK_PACK_PROMPT_VERSION,
-  AI_SCENARIO_WORK_PACK_SCHEMA_VERSION,
   AI_ARTIFACT_GENERATOR_VERSION,
   AI_WORK_PACK_VALIDATOR_VERSION,
+  resolveScenarioWorkPackContractVersions,
 } from "@/lib/scenario-work-pack-ai";
 import {
   SCENARIO_WORK_PACK_CONTEXT_VERSION,
   SCENARIO_WORK_PACK_PROMPT_VERSION,
   SCENARIO_WORK_PACK_VERSION,
 } from "@/lib/scenario-work-pack";
+import { getNedaOpenAiLanePolicy } from "@/lib/openai-model-policy";
 
 export type AiPromptRegistryItem = {
   scope: string;
@@ -37,14 +37,24 @@ export type AiPromptRegistryItem = {
 };
 
 export function getAiPromptRegistry(): AiPromptRegistryItem[] {
+  const scenarioWorkPackContract = resolveScenarioWorkPackContractVersions();
+  const jobIntelligencePolicy =
+    getNedaOpenAiLanePolicy("JOB_INTELLIGENCE");
+  const evaluationPlanPolicy =
+    getNedaOpenAiLanePolicy("EVALUATION_PLAN");
+  const scenarioSuggestionsPolicy =
+    getNedaOpenAiLanePolicy("SCENARIO_SUGGESTIONS");
+  const workPackPolicy = getNedaOpenAiLanePolicy("WORK_PACK");
+  const humanNarrativePolicy =
+    getNedaOpenAiLanePolicy("HUMAN_NARRATIVE");
   return [
     {
       scope: "job_intelligence",
       label: "Job Intelligence",
       description:
         "İlan metnini AI-first job analysis draft ve kanıtlı rol/skill çıkarımı olarak okur.",
-      model: readModel("JOB_INTELLIGENCE_MODEL", "gpt-5.4-mini"),
-      defaultModel: "gpt-5.4-mini",
+      model: jobIntelligencePolicy.model,
+      defaultModel: jobIntelligencePolicy.model,
       promptVersion: JOB_INTELLIGENCE_PROMPT_VERSION,
       schemaVersion: JOB_INTELLIGENCE_SCHEMA_VERSION,
       contextVersion: JOB_INTELLIGENCE_VALIDATION_VERSION,
@@ -61,8 +71,8 @@ export function getAiPromptRegistry(): AiPromptRegistryItem[] {
       label: "Evaluation Plan",
       description:
         "ApprovedJobAnalysis üzerinden role-aware ölçüm planı ve değerlendirme alanlarını üretir.",
-      model: readModel("EVALUATION_PLAN_MODEL", "gpt-5.4-mini"),
-      defaultModel: "gpt-5.4-mini",
+      model: evaluationPlanPolicy.model,
+      defaultModel: evaluationPlanPolicy.model,
       promptVersion: EVALUATION_PLAN_PROMPT_VERSION,
       schemaVersion: AI_EVALUATION_PLAN_SCHEMA_VERSION,
       contextVersion: APPROVED_EVALUATION_PLAN_SCHEMA_VERSION,
@@ -79,9 +89,9 @@ export function getAiPromptRegistry(): AiPromptRegistryItem[] {
       label: "Scenario Generation",
       description:
         "Firma onaylı analiz ve plan üzerinden scenario suggestions üretir.",
-      model: readModel("AI_SCENARIO_MODEL", "gpt-4.1"),
-      defaultModel: "gpt-4.1",
-      promptVersion: readEnv("AI_SCENARIO_PROMPT_VERSION", "ai-scenario-generation-v1"),
+      model: scenarioSuggestionsPolicy.model,
+      defaultModel: scenarioSuggestionsPolicy.model,
+      promptVersion: readEnv("AI_SCENARIO_PROMPT_VERSION", "ai-scenario-generation-v2"),
       schemaVersion: readEnv("AI_SCENARIO_SCHEMA_VERSION", "1"),
       contextVersion: SCENARIO_WORK_PACK_CONTEXT_VERSION,
       cacheScope: "scenario_generation",
@@ -97,10 +107,10 @@ export function getAiPromptRegistry(): AiPromptRegistryItem[] {
       label: "Scenario Work Pack",
       description:
         "Seçili senaryo için candidate-visible artifacts ve admin-only evaluator pack üretir.",
-      model: readModel("SCENARIO_CASE_MODEL", readModel("AI_SCENARIO_MODEL", "gpt-4.1")),
-      defaultModel: "gpt-4.1",
-      promptVersion: AI_SCENARIO_WORK_PACK_PROMPT_VERSION,
-      schemaVersion: AI_SCENARIO_WORK_PACK_SCHEMA_VERSION,
+      model: workPackPolicy.model,
+      defaultModel: workPackPolicy.model,
+      promptVersion: scenarioWorkPackContract.promptVersion,
+      schemaVersion: scenarioWorkPackContract.schemaVersion,
       contextVersion: `${SCENARIO_WORK_PACK_VERSION} / ${SCENARIO_WORK_PACK_PROMPT_VERSION}`,
       cacheScope: "scenario_work_pack",
       sourceFile: "lib/scenario-work-pack-ai.ts",
@@ -115,8 +125,8 @@ export function getAiPromptRegistry(): AiPromptRegistryItem[] {
       label: "Candidate Evaluation",
       description:
         "Aday cevaplarını teknik senaryo, ownership, İngilizce ve kanıt katmanlarıyla değerlendirir.",
-      model: readModel("NEDA_HUMAN_REPORT_AI_MODEL", "gpt-4.1-mini"),
-      defaultModel: "gpt-4.1-mini",
+      model: humanNarrativePolicy.model,
+      defaultModel: humanNarrativePolicy.model,
       promptVersion: "NEDA_HUMAN_REPORT_AI_PROMPT_VERSION",
       schemaVersion: "NEDA_HUMAN_REPORT_AI_SCHEMA_VERSION",
       cacheScope: "neda_human_report",
@@ -128,10 +138,6 @@ export function getAiPromptRegistry(): AiPromptRegistryItem[] {
       warnings: [],
     },
   ];
-}
-
-function readModel(envName: string, fallback: string) {
-  return readEnv(envName, fallback);
 }
 
 function readEnv(envName: string, fallback: string) {

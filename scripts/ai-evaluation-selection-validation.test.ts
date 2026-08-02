@@ -58,6 +58,7 @@ async function build(input: ScenarioDataPackBuildInput) {
   return generateScenarioDataPack({
     input,
     cacheEnabled: false,
+    allowDeterministicFallback: true,
     env: {
       AI_SCENARIO_PROVIDER: "disabled",
       AI_SCENARIO_MODEL: "unit-work-pack-model",
@@ -196,17 +197,22 @@ async function main() {
   ]);
   assert.equal(isScenarioDataPackValidationError(validationError), true);
   assert.equal(validationError.code, "SCENARIO_MATERIAL_VALIDATION_FAILED");
+  assert.equal(validationError.phase, "validation");
 
   const packageSource = readFileSync("lib/scenario-packages-db.ts", "utf8");
   assert.match(packageSource, /buildValidScenarioDataPackOrThrow/);
-  assert.match(packageSource, /bypassCache:\s*true/);
+  assert.match(packageSource, /generateScenarioDataPackWithRetry/);
+  assert.match(packageSource, /allowDeterministicFallback:\s*false/);
   assert.match(packageSource, /ScenarioDataPackValidationError/);
 
   const routeSource = readFileSync(
     "app/api/scenario-suggestions/[id]/select/route.ts",
     "utf8"
   );
-  assert.match(routeSource, /SCENARIO_MATERIAL_VALIDATION_FAILED/);
+  assert.match(routeSource, /phase:\s*error\.phase/);
+  assert.match(routeSource, /code:\s*error\.code/);
+  assert.match(routeSource, /isScenarioPackageTransactionError/);
+  assert.match(routeSource, /SCENARIO_SELECTION_COMMIT_FAILED|error\.code/);
   assert.match(routeSource, /status:\s*422/);
   assert.doesNotMatch(routeSource, /stack/);
 

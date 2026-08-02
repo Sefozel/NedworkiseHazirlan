@@ -1,40 +1,58 @@
+"use client";
+
 import * as React from "react";
+import * as ProgressPrimitive from "@radix-ui/react-progress";
 import { cn } from "@/lib/utils";
 
-export interface ProgressProps extends React.HTMLAttributes<HTMLDivElement> {
+/**
+ * Radix Progress. Eski sürüm sadece iki div'di: ekran okuyucuya hiçbir şey
+ * söylemiyordu. Radix `role="progressbar"` + `aria-valuenow/max`'ı kendisi
+ * basar. NEDA'nın `tone` prop'u KORUNDU (23 çağrı yeri).
+ *
+ * Dolgu `translateX` ile sürülüyor — `width` animasyonu her karede layout
+ * tetikliyordu; AI işleme ekranında bu bar saniyede birkaç kez güncelleniyor.
+ */
+export interface ProgressProps
+  extends Omit<
+    React.ComponentPropsWithoutRef<typeof ProgressPrimitive.Root>,
+    "value"
+  > {
   value?: number;
   max?: number;
   tone?: "default" | "success" | "warning" | "danger";
 }
 
-export function Progress({
-  value = 0,
-  max = 100,
-  tone = "default",
-  className,
-  ...props
-}: ProgressProps) {
-  const pct = Math.min(100, Math.max(0, (value / max) * 100));
-  const toneClass =
-    tone === "success"
-      ? "bg-emerald-50 dark:bg-emerald-950/400"
-      : tone === "warning"
-      ? "bg-amber-50 dark:bg-amber-950/400"
-      : tone === "danger"
-      ? "bg-rose-50 dark:bg-rose-950/400"
-      : "bg-accent";
+const TONE: Record<NonNullable<ProgressProps["tone"]>, string> = {
+  default: "bg-accent",
+  success: "bg-emerald-500",
+  warning: "bg-amber-500",
+  danger: "bg-rose-500",
+};
+
+export const Progress = React.forwardRef<
+  React.ElementRef<typeof ProgressPrimitive.Root>,
+  ProgressProps
+>(({ value = 0, max = 100, tone = "default", className, ...props }, ref) => {
+  const pct = Math.min(100, Math.max(0, (value / (max || 100)) * 100));
   return (
-    <div
+    <ProgressPrimitive.Root
+      ref={ref}
+      value={pct}
+      max={100}
       className={cn(
-        "h-2 w-full overflow-hidden rounded-full bg-muted",
+        "relative h-2 w-full overflow-hidden rounded-full bg-muted",
         className
       )}
       {...props}
     >
-      <div
-        className={cn("h-full transition-all", toneClass)}
-        style={{ width: `${pct}%` }}
+      <ProgressPrimitive.Indicator
+        className={cn(
+          "h-full w-full flex-1 transition-transform duration-500 ease-brand",
+          TONE[tone]
+        )}
+        style={{ transform: `translateX(-${100 - pct}%)` }}
       />
-    </div>
+    </ProgressPrimitive.Root>
   );
-}
+});
+Progress.displayName = "Progress";

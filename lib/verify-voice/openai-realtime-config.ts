@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { getNedaOpenAiLanePolicy } from "@/lib/openai-model-policy";
 
 export const OPENAI_REALTIME_CLIENT_SECRET_URL =
   "https://api.openai.com/v1/realtime/client_secrets";
@@ -6,7 +7,8 @@ export const OPENAI_REALTIME_CLIENT_SECRET_URL =
 export const OPENAI_REALTIME_WEBRTC_CALL_URL =
   "https://api.openai.com/v1/realtime/calls";
 
-export const DEFAULT_OPENAI_REALTIME_MODEL = "gpt-realtime-2";
+export const DEFAULT_OPENAI_REALTIME_MODEL =
+  getNedaOpenAiLanePolicy("REALTIME_VOICE").model;
 export const DEFAULT_OPENAI_REALTIME_VOICE = "marin";
 
 export const NEDA_VERIFY_VOICE_REALTIME_INSTRUCTIONS = [
@@ -40,8 +42,8 @@ export type OpenAIRealtimeSessionConfig = {
   };
 };
 
-export function getOpenAIRealtimeModel(env: EnvLike = process.env) {
-  return env.OPENAI_REALTIME_MODEL || DEFAULT_OPENAI_REALTIME_MODEL;
+export function getOpenAIRealtimeModel(_env: EnvLike = process.env) {
+  return DEFAULT_OPENAI_REALTIME_MODEL;
 }
 
 export function getOpenAIRealtimeVoice(env: EnvLike = process.env) {

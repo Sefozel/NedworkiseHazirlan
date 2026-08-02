@@ -1,11 +1,40 @@
 "use client";
 
 import * as React from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import type { LucideIcon } from "lucide-react";
 import {
+  artifactIdentity,
+  BRIEF_IDENTITY,
+  RAISED_SURFACE,
+  SUNKEN_SURFACE,
+  stepTone,
+  tone,
+  type ToneKey,
+} from "@/components/site/visual-language";
+import {
+  ArrowLeft,
+  ArrowRight,
   Check,
   CheckCircle2,
+  ChevronRight,
+  CircleDashed,
+  ClipboardList,
   Clock3,
+  FileText,
+  Flame,
+  Github,
+  Languages,
+  Lightbulb,
+  ListChecks,
+  Paperclip,
+  PencilLine,
+  Puzzle,
+  ShieldCheck,
+  UserRound,
+  Users,
   Code2,
+  Download,
   Eye,
   Info,
   Loader2,
@@ -32,43 +61,48 @@ import {
   MAX_SUPPORTING_SKILL_SELECTIONS,
   type PublicCandidateSkillOption,
 } from "@/data/mock/candidate-skill-options";
-import { WORK_STYLE_QUESTIONS } from "@/data/mock/work-style";
 import type { CandidateApplyInitialProfile } from "@/lib/candidate-apply-session";
-import type { ScenarioDataPackV1 } from "@/lib/scenario-data-pack";
+import { resolveEffectiveAssessmentDuration } from "@/lib/assessment-duration";
 import {
-  buildEnglishRoleFitQuestions,
-  normalizeEnglishRoleFitConfig,
+  candidateArtifactMaterialLabel,
+} from "@/lib/candidate-artifact-download";
+import {
+  buildCandidateArtifactPresentationModel,
+  candidateVisibleArtifacts,
+  isCandidateVisibleMaterial,
+  passiveSyntheticDataNotice,
+  type CandidateArtifactApiPreview,
+  type CandidateArtifactTablePreview,
+} from "@/lib/candidate-artifact-presentation-model";
+import {
+  evaluateScenarioSubmissionReadiness,
+  isScenarioAnswerSingleTextMode,
+  resolveEffectiveRequiredSections,
+  scenarioAnswerPartId,
+  validateScenarioAnswerSection,
+  type ScenarioAnswerSubmission,
+  type ScenarioSubmissionReadiness,
+} from "@/lib/scenario-answer-contract";
+import type {
+  CandidateScenarioPackageDto,
+  CandidateScenarioWorkPackDto,
+} from "@/lib/candidate-scenario-package.types";
+import {
   type EnglishRoleFitAnswer,
   type EnglishRoleFitQuestion,
 } from "@/lib/english-role-fit";
-import { getScenarioPackageVisibilityBlockReason } from "@/lib/scenario-package-visibility";
-import type { ReadyScenarioPackage } from "@/lib/scenario-packages-db";
+import {
+  buildCandidatePackagePresentationModel,
+  buildCandidateScenarioBrief,
+  buildEnglishScenarioContext,
+  type CandidateScenarioBriefPresentation,
+} from "@/lib/candidate-package-presentation-model";
 import { cn } from "@/lib/utils";
 
-type PackageWithJob = ReadyScenarioPackage & {
-  jobAnalysis: {
-    id: string;
-    jobTitle: string;
-    roleFamily: string;
-    seniority: string;
-    companyProfileId: string;
-    companyName: string;
-    sector: string;
-    productType: string;
-    englishAssessmentMode?: "disabled" | "report_only" | "active";
-    englishModuleEnabled?: boolean;
-    englishModuleUseCases?: string[];
-    englishModuleIntensity?: "SHORT" | "STANDARD" | "STRONG";
-    englishScoreImpact?: "REPORT_ONLY" | "OVERALL_5" | "OVERALL_10";
-    voiceInterviewLanguageMode?:
-      | "TURKISH"
-      | "TURKISH_PLUS_ONE_ENGLISH"
-      | "FULL_ENGLISH";
-  };
-  candidateCoreSkillOptionsJson: PublicCandidateSkillOption[];
-  candidateSupportingSkillOptionsJson: PublicCandidateSkillOption[];
-  scenarioDataPack?: ScenarioDataPackV1;
-};
+type PackageWithJob = CandidateScenarioPackageDto;
+type ScenarioDataPackV1 = CandidateScenarioWorkPackDto;
+
+type ScenarioAnswerSection = ScenarioDataPackV1["answerSections"][number];
 
 type FormState = {
   profile: {
@@ -92,73 +126,6 @@ type FormState = {
   motivation: string;
   workStyleAnswers: Record<string, number>;
 };
-
-const FALLBACK_ANSWER_FIELDS = [
-  "Problem analizi",
-  "Debugging / inceleme yaklaşımı",
-  "Önerilen çözüm",
-  "Opsiyonel kod / pseudo-code",
-];
-
-const FALLBACK_FOLLOW_UPS = [
-  "Bu çözümde en kritik teknik kararın neydi?",
-  "Bu problemi gerçek projede nasıl test ederdin?",
-  "Bu çözüm production ortamında hangi durumda zayıf kalabilir?",
-];
-
-const SENIOR_FALLBACK_ANSWER_FIELDS = [
-  "Çözümde doğru bulduğun noktalar",
-  "Eksik veya riskli gördüğün noktalar",
-  "Production’a almadan önce ne isterdin?",
-  "Junior/Mid geliştiriciye nasıl feedback verirdin?",
-  "Kalıcı çözüm veya ekip standardı önerin nedir?",
-];
-
-const SENIOR_FALLBACK_FOLLOW_UPS = [
-  "Bu feedback’i canlı code review’da nasıl ifade ederdin?",
-  "Junior/Mid geliştiricinin öğrenmesi için hangi örneği veya kanıtı kullanırdın?",
-  "Deadline baskısı varsa hızlı fix ile kalıcı çözüm arasında nasıl karar verirdin?",
-  "Bu problemi tekrar yaşamamak için ekip standardı olarak ne değiştirirdin?",
-];
-
-const SENIOR_LEADERSHIP_STYLE_QUESTIONS = [
-  {
-    id: "senior-production-risk",
-    question: "Kritik bir çözüm production riski taşıyorsa nasıl müdahale edersin?",
-    leftLabel: "Küçük bir kanıt/deneme ile riski hızlıca görünür hale getiririm.",
-    rightLabel: "Önce risk kriterlerini ve rollback beklentisini ekipçe netleştiririm.",
-  },
-  {
-    id: "senior-deadline-tradeoff",
-    question: "Deadline baskısında hızlı fix ile kalıcı çözümü nasıl dengelersin?",
-    leftLabel: "Dar kapsamlı çalışan çözümü teslim eder, borcu açık planla takip ederim.",
-    rightLabel: "Kapsamı pazarlık ederek daha temiz çözümü korumaya çalışırım.",
-  },
-  {
-    id: "senior-code-review-priority",
-    question: "Code review’da asıl önceliğin nedir?",
-    leftLabel: "Çözümün çalışması, kullanıcı etkisi ve regresyon riskini netleştirmek.",
-    rightLabel: "Okunabilirlik, sürdürülebilirlik ve ekip standardını güçlendirmek.",
-  },
-  {
-    id: "senior-architecture-ambiguity",
-    question: "Mimari belirsizlikte nasıl karar verirsin?",
-    leftLabel: "Küçük PoC ile seçenekleri somutlaştırıp karar veririm.",
-    rightLabel: "Önce ortak kriterleri, trade-off’ları ve rollback planını netleştiririm.",
-  },
-  {
-    id: "senior-repeated-bug",
-    question: "Tekrarlayan bir hata sonrası nasıl ilerlersin?",
-    leftLabel: "Dar kapsamlı düzeltmeyi hızlı çıkarır, öğrenme maddesini takip ederim.",
-    rightLabel: "Guardrail, izleme ve ekip standardını aynı karara bağlarım.",
-  },
-  {
-    id: "senior-junior-incomplete-solution",
-    question: "Bir junior/mid geliştirici eksik çözüm getirdiğinde nasıl yaklaşırsın?",
-    leftLabel: "Küçük kanıtlarla eksikleri gösterip çözümü birlikte somutlaştırırım.",
-    rightLabel: "Önce ortak kriterleri netleştirip feedback’i ekip standardına bağlarım.",
-  },
-] as const;
 
 const initialState: FormState = {
   profile: {
@@ -187,13 +154,9 @@ export function DynamicScenarioApplication({
   scenarioPackage,
   initialProfile,
 }: {
-  scenarioPackage: PackageWithJob;
+  scenarioPackage: CandidateScenarioPackageDto;
   initialProfile?: CandidateApplyInitialProfile;
 }) {
-  const blockReason = getScenarioPackageVisibilityBlockReason(scenarioPackage);
-  if (blockReason) {
-    return <ScenarioPackageUnavailableState />;
-  }
   return (
     <DynamicScenarioApplicationForm
       scenarioPackage={scenarioPackage}
@@ -209,6 +172,10 @@ function DynamicScenarioApplicationForm({
   scenarioPackage: PackageWithJob;
   initialProfile?: CandidateApplyInitialProfile;
 }) {
+  const assessmentDurationMinutes = resolveEffectiveAssessmentDuration({
+    workPack: scenarioPackage.assessment,
+    candidateTimeLimitMinutes: scenarioPackage.assessmentDurationMinutes,
+  }).durationMinutes;
   const [step, setStep] = React.useState(0);
   const [state, setState] = React.useState<FormState>(() =>
     mergeInitialProfile(initialState, initialProfile)
@@ -225,75 +192,44 @@ function DynamicScenarioApplicationForm({
     candidateSessionStarted?: boolean;
   }>({ state: "idle" });
 
-  const isSeniorReview =
-    scenarioPackage.scenarioMode === "SENIOR_REVIEW_SIMULATION";
-  const dataPackAnswerFields =
-    scenarioPackage.scenarioDataPack?.answerSections.map(
-      (section) => section.title
-    ) ?? [];
-  const answerFields = dataPackAnswerFields.length
-    ? dataPackAnswerFields
-    : scenarioPackage.answerFieldsJson.length
-    ? scenarioPackage.answerFieldsJson
-    : isSeniorReview
-      ? SENIOR_FALLBACK_ANSWER_FIELDS
-    : FALLBACK_ANSWER_FIELDS;
-  const dataPackFollowUps =
-    scenarioPackage.scenarioDataPack?.ownershipPrompts.map(
-      (prompt) => prompt.prompt
-    ) ?? [];
-  const followUps = dataPackFollowUps.length
-    ? dataPackFollowUps
-    : scenarioPackage.followUpQuestionsJson.length
-    ? scenarioPackage.followUpQuestionsJson
-    : isSeniorReview
-      ? SENIOR_FALLBACK_FOLLOW_UPS
-    : FALLBACK_FOLLOW_UPS;
-  const visibleFollowUps = isSeniorReview
-    ? followUps.filter((question) => !/ai|yapay zek/i.test(question))
-    : followUps;
-  const workStyleQuestions = isSeniorReview
-    ? SENIOR_LEADERSHIP_STYLE_QUESTIONS
-    : WORK_STYLE_QUESTIONS;
-  const englishConfig = normalizeEnglishRoleFitConfig({
-    enabled:
-      scenarioPackage.jobAnalysis.englishAssessmentMode === "active" ||
-      (!scenarioPackage.jobAnalysis.englishAssessmentMode &&
-        scenarioPackage.jobAnalysis.englishModuleEnabled),
-    useCases: scenarioPackage.jobAnalysis.englishModuleUseCases,
-    intensity: scenarioPackage.jobAnalysis.englishModuleIntensity,
-    scoreImpact: scenarioPackage.jobAnalysis.englishScoreImpact,
-    voiceInterviewLanguageMode:
-      scenarioPackage.jobAnalysis.voiceInterviewLanguageMode,
-  });
-  const englishQuestions = React.useMemo(
+  const candidatePresentation = React.useMemo(
     () =>
-      buildEnglishRoleFitQuestions({
-        config: englishConfig,
-        roleFamily: scenarioPackage.jobAnalysis.roleFamily,
-        seniority: scenarioPackage.jobAnalysis.seniority,
-        scenarioType: scenarioPackage.scenarioType,
-        reportedProblems: scenarioPackage.reportedProblemJson,
-        candidateTask: scenarioPackage.candidateTask,
+      buildCandidatePackagePresentationModel(scenarioPackage, {
+        includeArtifacts: false,
       }),
-    [
-      englishConfig.enabled,
-      englishConfig.intensity,
-      englishConfig.scoreImpact,
-      englishConfig.voiceInterviewLanguageMode,
-      englishConfig.useCases,
-      scenarioPackage.candidateTask,
-      scenarioPackage.jobAnalysis.roleFamily,
-      scenarioPackage.jobAnalysis.seniority,
-      scenarioPackage.reportedProblemJson,
-      scenarioPackage.scenarioType,
-    ]
+    [scenarioPackage]
   );
+  const isSeniorReview = candidatePresentation.runtime.isSeniorReview;
+  const answerFields = candidatePresentation.outputs.answerFields.map(
+    (field) => field.label
+  );
+  const scenarioAnswerSections =
+    scenarioPackage.assessment?.answerSections ?? [];
+  const scenarioAnswerSubmissions = buildCandidateScenarioAnswerSubmissions(
+    scenarioAnswerSections,
+    state.scenarioAnswers
+  );
+  const scenarioSubmissionReadiness = evaluateScenarioSubmissionReadiness(
+    scenarioAnswerSections,
+    scenarioAnswerSubmissions
+  );
+  const scenarioSubmissionBlockMessage = scenarioAnswerSubmissionBlockMessage(
+    scenarioSubmissionReadiness
+  );
+  const visibleFollowUps = candidatePresentation.questions.ownership.map(
+    (question) => question.prompt
+  );
+  const workStyleQuestions = candidatePresentation.questions.workStyle;
+  const englishQuestions = candidatePresentation.questions.english;
   const englishEnabled = englishQuestions.length > 0;
   const stepKeys = buildApplicationStepKeys(englishEnabled);
   const maxStep = stepKeys.length - 1;
   const activeStep = stepKeys[Math.min(step, maxStep)];
   const progress = Math.round((Math.min(step, maxStep) / maxStep) * 100);
+  /** Alt çubukta "Sıradaki: …" için — aday nereye gideceğini önceden görsün. */
+  const nextStepLabel = buildApplicationStepMeta(isSeniorReview, englishEnabled)[
+    Math.min(step, maxStep) + 1
+  ]?.label;
 
   const setProfile = (value: Partial<FormState["profile"]>) =>
     setState((current) => ({
@@ -360,13 +296,20 @@ function DynamicScenarioApplicationForm({
     isSeniorReview,
     workStyleQuestions.length,
     englishQuestions,
-    scenarioPackage.scenarioDataPack
+    scenarioPackage.assessment
   );
 
   const submit = async () => {
+    if (!scenarioSubmissionReadiness.ready) {
+      setSubmission({
+        state: "error",
+        error: scenarioSubmissionBlockMessage,
+      });
+      return;
+    }
     setSubmission({ state: "submitting" });
     const payload = {
-      scenarioPackageId: scenarioPackage.id,
+      scenarioPackageId: scenarioPackage.scenarioPackageId,
       profile: {
         ...state.profile,
         linkedinUrl: normalizeOptionalUrl(state.profile.linkedinUrl),
@@ -374,10 +317,7 @@ function DynamicScenarioApplicationForm({
       },
       selectedCoreSkillOptionIds: state.selectedCoreSkillOptionIds,
       selectedSupportingSkillOptionIds: state.selectedSupportingSkillOptionIds,
-      dynamicScenarioAnswers: answerFields.map((label) => ({
-        label,
-        value: state.scenarioAnswers[label] ?? "",
-      })),
+      dynamicScenarioAnswers: scenarioAnswerSubmissions,
       dynamicFollowUpAnswers: visibleFollowUps.map((question) => ({
         question,
         answer: state.followUpAnswers[question] ?? "",
@@ -442,39 +382,56 @@ function DynamicScenarioApplicationForm({
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
-      <Card className="border-border/70 bg-card shadow-sm">
-        <CardHeader className="p-4 sm:p-5">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-            <div className="min-w-0 space-y-2">
-              <Badge variant="outline" className="w-fit gap-1.5">
+    /*
+     * Düzen: solda yapışkan adım rayı, sağda çalışma sütunu.
+     *
+     * Eskiden her şey `max-w-5xl` içinde ekranın ortasına sıkışıyordu; 1440'lık
+     * bir ekranda sağ ve sol üçte biri boş kalıyor, aday senaryo metnini dar bir
+     * şeritte okuyordu. Artık genişlik 1560'a kadar kullanılıyor ve kazanılan
+     * yer gezinmeye (sol ray) ve bağlam paneline (senaryo adımında sağ ray)
+     * gidiyor — metin sütunu okunur genişlikte kalıyor.
+     */
+    <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
+      <StepRail
+        step={Math.min(step, maxStep)}
+        setStep={setStep}
+        isSeniorReview={isSeniorReview}
+        englishEnabled={englishEnabled}
+      />
+
+      <div className="min-w-0 space-y-5">
+      <Card className="rounded-card border-border/80 bg-card shadow-card">
+        <CardHeader className="p-5 sm:p-6">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0 space-y-2.5">
+              <Badge variant="outline" shape="pill" className="w-fit gap-1.5">
                 <Sparkles className="h-3.5 w-3.5" />
-                {isSeniorReview
-                  ? "Senior Review Simulation"
-                  : "Teknik başvuru"}
+                {isSeniorReview ? "Senior Review Simulation" : "Teknik başvuru"}
               </Badge>
               <div>
-                <CardTitle className="text-xl leading-tight sm:text-2xl">
-                  {scenarioPackage.jobAnalysis.jobTitle}
+                <CardTitle className="font-display text-h5 leading-tight">
+                  {scenarioPackage.job.title}
                 </CardTitle>
-                <CardDescription className="mt-1 text-sm">
+                <CardDescription className="mt-1 text-b3">
                   {step === 2
-                    ? "Bildirilen problem, raporlanan belirtiler ve aday görevi üzerinden cevap ver."
-                    : scenarioPackage.jobAnalysis.companyName}
+                    ? "Bildirilen problem, aday görevi ve çalışma materyalleri üzerinden cevap ver."
+                    : scenarioPackage.job.companyName}
                 </CardDescription>
               </div>
-              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              <p className="max-w-2xl text-b3 text-muted-foreground">
                 {isSeniorReview
                   ? "Bu görevde sizden kod yazmanız değil, teknik lider gözüyle bir çözümü değerlendirmeniz beklenir. Amacımız syntax bilginizi değil; problemi nasıl çerçevelediğinizi, riski nasıl gördüğünüzü ve ekibe nasıl geri bildirim verdiğinizi anlamaktır."
                   : "Bu bir ezber testi değildir. Senaryoyu nasıl analiz ettiğiniz ve kararlarınızı nasıl açıkladığınız değerlendirilir."}
               </p>
             </div>
-            <div className="grid min-w-[220px] grid-cols-3 gap-2 lg:text-right">
-              <CompactFact
-                label="Süre"
-                value={`${scenarioPackage.estimatedDurationMinutes} dk`}
-                icon={<Clock3 className="h-3.5 w-3.5" />}
-              />
+            <div className="grid min-w-[220px] shrink-0 grid-cols-3 gap-2 lg:text-right">
+              {assessmentDurationMinutes ? (
+                <CompactFact
+                  label="Süre"
+                  value={`${assessmentDurationMinutes} dk`}
+                  icon={<Clock3 className="h-3.5 w-3.5" />}
+                />
+              ) : null}
               <CompactFact label="Zorluk" value={scenarioPackage.difficulty} />
               <CompactFact label="İlerleme" value={`%${progress}`} />
             </div>
@@ -482,17 +439,19 @@ function DynamicScenarioApplicationForm({
         </CardHeader>
       </Card>
 
-      <StepTabs
-        step={Math.min(step, maxStep)}
-        setStep={setStep}
-        isSeniorReview={isSeniorReview}
-        englishEnabled={englishEnabled}
-      />
+      {/* Dar ekranda ray yerine kompakt yatay şerit. */}
+      <div className="lg:hidden">
+        <StepTabs
+          step={Math.min(step, maxStep)}
+          setStep={setStep}
+          isSeniorReview={isSeniorReview}
+          englishEnabled={englishEnabled}
+        />
+      </div>
 
       {activeStep === "profile" && <ProfileStep state={state} setProfile={setProfile} />}
       {activeStep === "skills" && (
         <SkillsStep
-          measuredSkillAreas={scenarioPackage.measuredSkillAreasJson}
           coreOptions={scenarioPackage.candidateCoreSkillOptionsJson}
           supportingOptions={scenarioPackage.candidateSupportingSkillOptionsJson}
           selectedCoreSkillOptionIds={state.selectedCoreSkillOptionIds}
@@ -511,6 +470,7 @@ function DynamicScenarioApplicationForm({
           answerFields={answerFields}
           answers={state.scenarioAnswers}
           onAnswer={setScenarioAnswer}
+          submissionReadiness={scenarioSubmissionReadiness}
           isSeniorReview={isSeniorReview}
         />
       )}
@@ -564,35 +524,101 @@ function DynamicScenarioApplicationForm({
           answerFields={answerFields}
           followUps={visibleFollowUps}
           submission={submission}
+          scenarioSubmissionReadiness={scenarioSubmissionReadiness}
           isSeniorReview={isSeniorReview}
           workStyleQuestionCount={workStyleQuestions.length}
           englishQuestions={englishQuestions}
         />
       )}
 
-      <div className="flex items-center justify-between gap-3">
+      {/*
+       * Yüzen eylem dock'u.
+       *
+       * Önceki hâli kenardan kenara gri bir şeritti — "sayfanın dibine
+       * yapıştırılmış iki buton" gibi duruyordu (kullanıcı iki kez reddetti).
+       * Yeni biçim içerikten AYRI duran, yuvarlatılmış, gölgeli bir dock:
+       *  - Ortada adım noktaları: geçilenler dolu, aktif olan uzun hap,
+       *    gelecekler soluk. Aday yolculuğun neresinde olduğunu buradan da
+       *    görüyor; altında "Sıradaki: …" mikro metni.
+       *  - "Devam" marka renginde + renkli gölge (glow) — tek ana eylem.
+       *    "Geri" outline, görünür ama yarışmıyor.
+       *  - Tamamlama adımında gönderim hazır değilse noktaların yerini amber
+       *    uyarı alır (aria-describedby kimliği burada yaşar).
+       */}
+      <div className="sticky bottom-4 z-30 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card/90 p-2.5 shadow-elevated backdrop-blur supports-[backdrop-filter]:bg-card/80">
         <Button
           type="button"
           variant="outline"
+          className="shrink-0 gap-1.5 rounded-xl"
           onClick={() => setStep((current) => Math.max(0, current - 1))}
           disabled={step === 0 || submission.state === "submitting"}
         >
+          <ArrowLeft className="h-4 w-4" />
           Geri
         </Button>
+
+        {activeStep === "complete" && !scenarioSubmissionReadiness.ready ? (
+          <p
+            id="scenario-submit-readiness-message"
+            className="min-w-0 flex-1 text-center text-b4-medium text-amber-700 dark:text-amber-300"
+          >
+            {scenarioSubmissionBlockMessage}
+          </p>
+        ) : (
+          <div className="flex min-w-0 flex-1 flex-col items-center gap-1">
+            <div className="flex items-center gap-1.5" aria-hidden>
+              {stepKeys.map((key, index) => (
+                <span
+                  key={key}
+                  className={cn(
+                    "h-1.5 rounded-full transition-all duration-300 ease-brand",
+                    index < Math.min(step, maxStep)
+                      ? "w-1.5 bg-primary/50"
+                      : index === Math.min(step, maxStep)
+                        ? "w-6 bg-primary"
+                        : "w-1.5 bg-border"
+                  )}
+                />
+              ))}
+            </div>
+            {activeStep !== "complete" && nextStepLabel ? (
+              <p className="hidden truncate text-tiny text-muted-foreground sm:block">
+                Sıradaki:{" "}
+                <span className="text-tiny-medium text-foreground">
+                  {nextStepLabel}
+                </span>
+              </p>
+            ) : null}
+          </div>
+        )}
+
         {activeStep !== "complete" ? (
           <Button
             type="button"
+            size="lg"
+            className="shrink-0 gap-2 rounded-xl px-7 shadow-md shadow-primary/25 transition-shadow hover:shadow-lg hover:shadow-primary/30"
             onClick={() => setStep((current) => Math.min(maxStep, current + 1))}
             disabled={!canContinue}
           >
             Devam
+            <ArrowRight className="h-4 w-4" />
           </Button>
         ) : (
           <Button
             type="button"
             onClick={submit}
-            disabled={submission.state === "submitting" || submission.state === "submitted"}
-            className="gap-1.5"
+            disabled={
+              !scenarioSubmissionReadiness.ready ||
+              submission.state === "submitting" ||
+              submission.state === "submitted"
+            }
+            aria-describedby={
+              scenarioSubmissionReadiness.ready
+                ? undefined
+                : "scenario-submit-readiness-message"
+            }
+            size="lg"
+            className="shrink-0 gap-2 rounded-xl px-7 shadow-md shadow-primary/25 transition-shadow hover:shadow-lg hover:shadow-primary/30"
           >
             {submission.state === "submitting" ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -602,6 +628,7 @@ function DynamicScenarioApplicationForm({
             Başvuruyu gönder
           </Button>
         )}
+      </div>
       </div>
     </div>
   );
@@ -627,6 +654,135 @@ function compactProfile(profile: CandidateApplyInitialProfile) {
   ) as CandidateApplyInitialProfile;
 }
 
+/**
+ * Geniş ekranda solda duran DİKEY adım rayı.
+ *
+ * Yatay sekme şeridi dokuz adımda 11px'lik etiketlere düşüyordu ve aday hangi
+ * adımda olduğunu ancak renkten çıkarabiliyordu. Dikey rayda her adımın ikonu,
+ * adı ve tek cümlelik açıklaması var; aktif adım sol kenardan çıkan bir çubukla
+ * işaretleniyor (renk tek kanal değil, konum ikinci kanal).
+ *
+ * Ray `sticky`: senaryo adımı ekranlar boyu sürüyor, aday nerede olduğunu
+ * kaydırdıkça kaybetmemeli.
+ */
+function StepRail({
+  step,
+  setStep,
+  isSeniorReview = false,
+  englishEnabled = false,
+}: {
+  step: number;
+  setStep: (step: number) => void;
+  isSeniorReview?: boolean;
+  englishEnabled?: boolean;
+}) {
+  const items = buildApplicationStepMeta(isSeniorReview, englishEnabled);
+  const keys = buildApplicationStepKeys(englishEnabled);
+  const progress = Math.round((step / (items.length - 1)) * 100);
+  const reduce = useReducedMotion();
+
+  return (
+    <nav
+      aria-label="Başvuru adımları"
+      className="sticky top-24 hidden self-start lg:block"
+    >
+      <div className="rounded-card border border-border bg-card p-4 shadow-card">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-tiny-semibold uppercase tracking-wide text-muted-foreground">
+            Başvuru
+          </p>
+          <span className="text-b4-medium tabular-nums text-muted-foreground">
+            %{progress}
+          </span>
+        </div>
+        <div
+          aria-hidden
+          className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
+        >
+          <motion.div
+            className="h-full rounded-full bg-primary"
+            initial={false}
+            animate={{ width: `${progress}%` }}
+            transition={
+              reduce ? { duration: 0 } : { duration: 0.5, ease: [0.16, 1, 0.3, 1] }
+            }
+          />
+        </div>
+
+        <ol className="mt-4 space-y-0.5">
+          {items.map((item, index) => {
+            const isDone = index < step;
+            const isActive = index === step;
+            const Icon = item.icon;
+            return (
+              <li key={item.label}>
+                <button
+                  type="button"
+                  onClick={() => setStep(index)}
+                  aria-current={isActive ? "step" : undefined}
+                  className={cn(
+                    "group relative flex w-full items-start gap-3 rounded-lg py-2.5 pl-4 pr-2 text-left transition-colors",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    isActive
+                      ? "bg-primary/10"
+                      : "hover:bg-muted/70"
+                  )}
+                >
+                  {/* Aktif işaretçi: renk körlüğünde renk tek başına yetmez,
+                      konum ikinci kanalı verir. */}
+                  <motion.span
+                    aria-hidden
+                    layout
+                    className={cn(
+                      "absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full",
+                      isActive ? "bg-primary" : "bg-transparent"
+                    )}
+                    transition={reduce ? { duration: 0 } : { duration: 0.3 }}
+                  />
+                  {/* Aktif adımın ikonu O ADIMIN rengini alır — içerik
+                      başlığındaki renkle aynı. Renk ikisinde de aynı şeyi
+                      söylemezse süsleme olur, sinyal olmaz. */}
+                  <span
+                    className={cn(
+                      "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors",
+                      isActive
+                        ? stepTone(keys[index] ?? "").chip
+                        : isDone
+                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                          : "bg-muted text-muted-foreground"
+                    )}
+                  >
+                    {isDone ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Icon className="h-3.5 w-3.5" />
+                    )}
+                  </span>
+                  <span className="min-w-0">
+                    <span
+                      className={cn(
+                        "block truncate text-b3-medium transition-colors",
+                        isActive
+                          ? "text-foreground"
+                          : "text-muted-foreground group-hover:text-foreground"
+                      )}
+                    >
+                      {item.label}
+                    </span>
+                    <span className="mt-0.5 block truncate text-b4 text-muted-foreground">
+                      {item.hint}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </nav>
+  );
+}
+
 function StepTabs({
   step,
   setStep,
@@ -640,25 +796,34 @@ function StepTabs({
 }) {
   const labels = buildApplicationStepLabels(isSeniorReview, englishEnabled);
   const progress = Math.round((step / (labels.length - 1)) * 100);
+
   return (
-    <div className="rounded-lg border border-border bg-card p-3 shadow-sm">
-      <div className="mb-2 flex items-center justify-between gap-3">
+    <div className="rounded-card border border-border bg-card p-4 shadow-card">
+      <div className="mb-2.5 flex items-center justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="text-tiny-semibold uppercase tracking-wide text-muted-foreground">
             Adım {step + 1} / {labels.length}
           </p>
-          <p className="text-sm font-semibold text-foreground">{labels[step]}</p>
+          <p className="text-b3-semibold text-foreground">{labels[step]}</p>
         </div>
-        <span className="text-xs font-medium text-muted-foreground">
+        <span className="text-b4-medium tabular-nums text-muted-foreground">
           %{progress} tamam
         </span>
       </div>
-      <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-muted">
+
+      {/* Bar SÜS: yanındaki "Adım 3 / 8" metni aynı bilgiyi zaten veriyor, o
+          yüzden `aria-hidden`. İkisi birden duyurulursa ekran okuyucu her adım
+          değişiminde aynı şeyi iki kez okur. */}
+      <div
+        aria-hidden
+        className="mb-3.5 h-1.5 overflow-hidden rounded-full bg-muted"
+      >
         <div
-          className="h-full rounded-full bg-foreground transition-all"
+          className="h-full rounded-full bg-primary transition-all duration-500 ease-brand"
           style={{ width: `${progress}%` }}
         />
       </div>
+
       <div
         data-testid="scenario-work-pack"
         className={cn(
@@ -674,21 +839,26 @@ function StepTabs({
               key={label}
               type="button"
               onClick={() => setStep(index)}
+              aria-current={isActive ? "step" : undefined}
+              title={label}
               className={cn(
-                "flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[11px] font-medium transition-colors",
+                "flex items-center gap-1.5 rounded-md px-2 py-2 text-left text-tiny-medium transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
                 isActive
-                  ? "bg-foreground text-background"
+                  ? "bg-primary text-primary-foreground"
                   : isDone
-                    ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:bg-emerald-900/30"
-                    : "bg-muted/35 text-muted-foreground hover:text-foreground"
+                    ? // ⚠ Eskiden `hover:bg-emerald-100 dark:bg-emerald-900/30`
+                      // yazıyordu: ikinci `dark:bg-*` ilkini eziyordu ve
+                      // hover'ın koyu tema karşılığı hiç yoktu. Her durumun
+                      // kendi açık/koyu çifti artık ayrı ayrı yazılı.
+                      "bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/40"
+                    : "bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
               )}
             >
               <span
                 className={cn(
-                  "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px]",
-                  isActive || isDone
-                    ? "border-current"
-                    : "border-border"
+                  "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-tiny",
+                  isActive || isDone ? "border-current" : "border-border"
                 )}
               >
                 {isDone ? <Check className="h-2.5 w-2.5" /> : index + 1}
@@ -698,6 +868,158 @@ function StepTabs({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Adım paneli — her adımın kimlikli başlığı.
+ *
+ * Dokuz adım da aynı beyaz kartla açılıyordu; aday bölümün değiştiğini ancak
+ * başlığı okuyarak fark ediyordu. Artık başlık şeridi adımın rengini taşıyor
+ * (sol rayda o adımın ikonu da aynı renkte) ve büyük bir ikon kutusu var.
+ *
+ * `intro` isteğe bağlı: adayı rahatlatan cümle ("burada mükemmel cevap
+ * aranmıyor") başlığın hemen altında, gövdeden ayrı bir katmanda durur.
+ */
+function StepPanel({
+  stepKey,
+  icon: Icon,
+  title,
+  description,
+  intro,
+  children,
+}: {
+  stepKey: string;
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+  intro?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const t = stepTone(stepKey);
+  const reduce = useReducedMotion();
+
+  return (
+    <motion.section
+      key={stepKey}
+      initial={reduce ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+      /* Panel = seviye 1. Nötr kart yüzeyi + NÖTR kenarlık. Kenarlık da aksan
+         rengi olsaydı içindeki aksanlı kartlarla yarışırdı; adımın rengini
+         yalnız başlık şeridi taşıyor. */
+      className="overflow-hidden rounded-card border border-border bg-card shadow-card"
+    >
+      {/* Başlık şeridi — aksan yıkamasının kullanıldığı TEK katman. */}
+      <header
+        className={cn(
+          "relative border-b border-border px-5 py-4 sm:px-6",
+          t.wash
+        )}
+      >
+        <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", t.bar)} />
+        <div className="flex items-start gap-3.5">
+          <span
+            className={cn(
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
+              t.chip
+            )}
+          >
+            <Icon className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="font-display text-h7 text-foreground">{title}</h2>
+            {description ? (
+              <p className="mt-1 text-b3 text-muted-foreground">{description}</p>
+            ) : null}
+          </div>
+        </div>
+      </header>
+
+      {intro ? (
+        <div className="border-b border-border px-5 py-3.5 sm:px-6">{intro}</div>
+      ) : null}
+
+      <div className="space-y-4 p-5 sm:p-6">{children}</div>
+    </motion.section>
+  );
+}
+
+/**
+ * Numaralı soru bloğu.
+ *
+ * Sorular düz kalın metindi; aday sekiz soruyu tek bir gri duvar olarak
+ * görüyordu. Artık her sorunun numara rozeti, yazarken dolan karakter sayacı
+ * ve ipucu satırı var. Yanıt yazıldıkça sol kenar çubuğu renk değiştiriyor —
+ * "bunu cevapladım" bilgisi metin okumadan geliyor.
+ */
+function QuestionBlock({
+  index,
+  question,
+  hint,
+  value,
+  warning,
+  children,
+}: {
+  index: number;
+  question: string;
+  hint?: string;
+  value: string;
+  warning?: string;
+  children: React.ReactNode;
+}) {
+  const filled = value.trim().length > 0;
+
+  return (
+    /* Seviye 2 (panelin içi) → nötr `raised` yüzey. Durum bilgisi kenarlıkta
+       değil sol çubukta ve numara rozetinde; kenarlık eklemek panelin
+       kenarlığıyla üst üste binen ikinci bir çerçeve olurdu. */
+    <div
+      className={cn(
+        "relative overflow-hidden rounded-xl p-4 pl-5 transition-colors duration-300 sm:p-5 sm:pl-6",
+        RAISED_SURFACE
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "absolute inset-y-0 left-0 w-1 transition-colors duration-500",
+          filled ? "bg-emerald-500" : "bg-border"
+        )}
+      />
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 gap-3">
+          <span
+            className={cn(
+              "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-tiny-semibold tabular-nums transition-colors duration-300",
+              filled
+                ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                : "bg-muted text-muted-foreground"
+            )}
+          >
+            {filled ? <Check className="h-3.5 w-3.5" /> : index + 1}
+          </span>
+          <div className="min-w-0">
+            <p className="text-b2-medium text-foreground">{question}</p>
+            {hint ? (
+              <p className="mt-1 text-b4 text-muted-foreground">{hint}</p>
+            ) : null}
+          </div>
+        </div>
+        <span className="shrink-0 text-right text-b4 tabular-nums text-muted-foreground">
+          {value.trim().length}
+          <span className="block text-tiny">karakter</span>
+        </span>
+      </div>
+
+      <div className="mt-3.5">{children}</div>
+
+      {warning ? (
+        <p className="mt-2 text-b4-medium text-amber-700 dark:text-amber-300">
+          {warning}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -784,7 +1106,6 @@ function SkillsStep({
   onToggleSupportingSkillOption,
   isSeniorReview = false,
 }: {
-  measuredSkillAreas: string[];
   coreOptions: PublicCandidateSkillOption[];
   supportingOptions: PublicCandidateSkillOption[];
   selectedCoreSkillOptionIds: string[];
@@ -812,7 +1133,7 @@ function SkillsStep({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="flex gap-2 rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50/70 dark:bg-sky-950/40 p-3 text-sm text-sky-950">
+          <div className="flex gap-2 rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50/70 dark:bg-sky-950/40 p-3 text-sm text-sky-950 dark:text-sky-200">
             <Info className="mt-0.5 h-4 w-4 shrink-0" />
             <p>
               Ana yetenekler rol uyumu sinyali olarak okunur. Destekleyici
@@ -833,8 +1154,8 @@ function SkillsStep({
           />
 
           <SkillOptionSection
-            title="Destekleyici yetenekler"
-            description="Bu alanlar profil bağlamı sağlar; doğrudan puanlamaya dahil edilmez."
+            title="Ek yetenekler"
+            description="Bu alanlar sizi daha iyi tanımamıza yardımcı olur; teknik cevabınız ayrıca değerlendirilir."
             note="Size uygun ek alanları seçebilirsiniz."
             counter={`${selectedSupportingCount} seçildi`}
             options={supportingOptions}
@@ -867,8 +1188,8 @@ function SkillsStep({
             <CardTitle className="text-base">Senaryo ile bağlantı</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-sm leading-relaxed text-emerald-950">
-              {scenarioRelevanceText(scenarioPackage, isSeniorReview)}
+            <p className="text-sm leading-relaxed text-emerald-950 dark:text-emerald-200">
+              {scenarioPackage.presentation.scenarioRelevanceText}
             </p>
           </CardContent>
         </Card>
@@ -947,7 +1268,7 @@ function CandidateSkillOptionCard({
       className={cn(
         "flex h-full min-h-0 flex-col rounded-lg border p-4 text-left transition-colors",
         selected
-          ? "border-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-950 shadow-sm"
+          ? "border-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-950 shadow-sm dark:text-emerald-200"
           : "border-border bg-card text-foreground hover:border-foreground/30 hover:bg-muted/30",
         disabled && "cursor-not-allowed opacity-45 hover:border-border hover:bg-card"
       )}
@@ -981,79 +1302,27 @@ function CandidateSkillOptionCard({
   );
 }
 
-function scenarioRelevanceText(
-  scenarioPackage: PackageWithJob,
-  isSeniorReview: boolean
-) {
-  const context = [
-    scenarioPackage.jobAnalysis.roleFamily,
-    scenarioPackage.scenarioType,
-    scenarioPackage.rubricProfile,
-    scenarioPackage.jobAnalysis.sector,
-    scenarioPackage.jobAnalysis.productType,
-  ]
-    .join(" ")
-    .toLocaleLowerCase("tr-TR");
-  if (isSeniorReview) {
-    return "Bu adım, teknik liderlik bakışınızı ve hangi alanlarda güçlü hissettiğinizi anlamak için kullanılır.";
-  }
-  if (context.includes("backend") && /e-commerce|marketplace|retail/.test(context)) {
-    return "Bu backend/e-commerce senaryosunda ana yetenekler veri akışı, kayıt tutarlılığı ve debugging yaklaşımınızla birlikte okunur. Destekleyici yetenekler ödeme, stok ve event akışı bağlamını zenginleştirir.";
-  }
-  if (context.includes("backend")) {
-    return "Bu backend senaryosunda profil seçiminiz; servisler arası veri akışı, veri modeli ve debugging yaklaşımınızla birlikte okunur.";
-  }
-  if (context.includes("frontend")) {
-    return "Bu frontend senaryosunda profil seçiminiz; UI state, async response ve kullanıcı etkisiyle birlikte okunur.";
-  }
-  return "Bu seçimler, senaryodaki teknik problemi nasıl analiz ettiğiniz ve kararlarınızı nasıl gerekçelendirdiğinizle birlikte okunur.";
-}
-
-function isAiEvaluationCandidateScenario(scenarioPackage: PackageWithJob) {
-  const dataPackText = scenarioPackage.scenarioDataPack
-    ? [
-        scenarioPackage.scenarioDataPack.scenarioFormat,
-        scenarioPackage.scenarioDataPack.title,
-        scenarioPackage.scenarioDataPack.candidateBrief.problem,
-        scenarioPackage.scenarioDataPack.candidateBrief.task,
-        ...scenarioPackage.scenarioDataPack.answerSections.map(
-          (section) => `${section.title} ${section.responseMode}`
-        ),
-      ].join(" ")
-    : "";
-  const text = [
-    scenarioPackage.jobAnalysis.roleFamily,
-    scenarioPackage.jobAnalysis.jobTitle,
-    scenarioPackage.scenarioType,
-    scenarioPackage.rubricProfile,
-    dataPackText,
-  ]
-    .join(" ")
-    .toLocaleLowerCase("tr-TR");
-  return /ai evaluation|llm evaluation|chatbot|yanıt|yanit|response quality|response evaluation|conversation_annotation|response_quality_review|safety_bias_review/.test(
-    text
-  );
-}
-
 function ScenarioStep({
   scenarioPackage,
   answerFields,
   answers,
   onAnswer,
+  submissionReadiness,
   isSeniorReview = false,
 }: {
   scenarioPackage: PackageWithJob;
   answerFields: string[];
   answers: Record<string, string>;
   onAnswer: (label: string, value: string) => void;
+  submissionReadiness: ScenarioSubmissionReadiness;
   isSeniorReview?: boolean;
 }) {
-  const dataPack = scenarioPackage.scenarioDataPack;
-  const isAiEvaluationScenario = isAiEvaluationCandidateScenario(scenarioPackage);
+  const dataPack = scenarioPackage.assessment;
   const codeField = dataPack ? undefined : answerFields.find(isCodeField);
   const textFields = dataPack
     ? answerFields
     : answerFields.filter((field) => !isCodeField(field));
+  const reduce = useReducedMotion();
   const [activeField, setActiveField] = React.useState(textFields[0] ?? "");
   const [modalField, setModalField] = React.useState<string | null>(null);
   const [touchedFields, setTouchedFields] = React.useState<Record<string, boolean>>({});
@@ -1064,12 +1333,39 @@ function ScenarioStep({
   const activeIndex = Math.max(0, textFields.indexOf(activeField));
   const modalIndex = modalField ? textFields.indexOf(modalField) : -1;
   const scenarioBrief = buildCandidateScenarioBrief(scenarioPackage);
+  const progressHint = scenarioProgressHint();
   const sectionByTitle = new Map(
     dataPack?.answerSections.map((section) => [section.title, section]) ?? []
   );
-  const completedTextFields = textFields.filter((field) =>
-    isScenarioAnswerComplete(sectionByTitle.get(field), answers[field] ?? "")
-  ).length;
+  const effectivePolicy = resolveEffectiveRequiredSections(
+    dataPack?.answerSections ?? []
+  );
+  const effectivePolicyBySectionId = new Map(
+    effectivePolicy.sections.map((policy) => [policy.sectionId, policy])
+  );
+  const modalSection = modalField ? sectionByTitle.get(modalField) : undefined;
+  const modalSectionEffectiveRequired = modalSection
+    ? effectivePolicyBySectionId.get(modalSection.id)?.effectiveRequired ?? false
+    : false;
+  const completedTextFields = dataPack
+    ? submissionReadiness.completedRequiredSectionCount
+    : textFields.filter((field) =>
+        isScenarioAnswerComplete(undefined, answers[field] ?? "")
+      ).length;
+  const progressTextFieldsLength = dataPack
+    ? submissionReadiness.requiredSectionCount
+    : textFields.length;
+
+  /**
+   * "Sıradaki" bölüm: henüz tamamlanmamış İLK bölüm. Kart üzerinde halka ile
+   * işaretleniyor — aday sekiz kutuya bakıp "şimdi hangisi?" diye düşünmesin.
+   * Hepsi tamamlandıysa hiçbiri vurgulanmaz (`undefined`).
+   */
+  const nextUnansweredField = textFields.find(
+    (field) =>
+      scenarioAnswerStatus(answers[field] ?? "", sectionByTitle.get(field)) !==
+      "Tamamlandı"
+  );
 
   React.useEffect(() => {
     if (!textFields.length) return;
@@ -1113,31 +1409,20 @@ function ScenarioStep({
         className={cn(
           "grid gap-5",
           isSeniorReview
-            ? "lg:grid-cols-[minmax(0,1fr)_380px]"
-            : "lg:grid-cols-[minmax(0,1fr)_310px]"
+            ? "xl:grid-cols-[minmax(0,1fr)_360px]"
+            : "xl:grid-cols-[minmax(0,1fr)_340px]"
         )}
       >
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              {scenarioAnswerTitle({
-                dataPack,
-                isSeniorReview,
-                isAiEvaluationScenario,
-              })}
-            </CardTitle>
-            <CardDescription>
-              {scenarioAnswerDescription({
-                dataPack,
-                isSeniorReview,
-                isAiEvaluationScenario,
-              })}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
+        <StepPanel
+          stepKey="scenario"
+          icon={Puzzle}
+          title={scenarioPackage.presentation.answerHeading}
+          description={scenarioPackage.presentation.answerDescription}
+        >
+          <div className="space-y-4">
             {dataPack && <ScenarioDataPackSection dataPack={dataPack} />}
             {isSeniorReview && (
-              <div className="flex gap-2 rounded-md border border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/60 dark:bg-emerald-950/40 p-3 text-sm text-emerald-950">
+              <div className="flex gap-2 rounded-md border border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/60 dark:bg-emerald-950/40 p-3 text-sm text-emerald-950 dark:text-emerald-200">
                 <Info className="mt-0.5 h-4 w-4 shrink-0" />
                 <p>
                   Uzun metin beklemiyoruz. Her cevapta 2–4 net cümle yeterli
@@ -1146,78 +1431,153 @@ function ScenarioStep({
                 </p>
               </div>
             )}
+            {/*
+             * Cevap bölümü kartları.
+             *
+             * Eskiden hepsi aynı `rounded-md border border-border` kutusuydu:
+             * sekiz bölüm alt alta dizildiğinde aday hangisini yaptığını,
+             * hangisinin sırada olduğunu ayırt edemiyordu — tek fark sağdaki
+             * küçük rozetti. Şimdi durum ÜÇ kanaldan birden okunuyor:
+             *   1. sol kenardaki renkli çubuk (konum + renk),
+             *   2. numaranın yerini alan durum ikonu (biçim),
+             *   3. rozet metni (kelime).
+             * Renk körlüğünde bile ikon ve konum ayrımı taşır.
+             *
+             * "Sıradaki" kart ayrıca halka + hafif yükselti alıyor: adayın
+             * gözünün ilk düşeceği yer, yapması gereken iş olmalı.
+             */}
             {textFields.map((label, index) => {
               const value = answers[label] ?? "";
               const section = sectionByTitle.get(label);
-              const isOpen = false;
+              const effectiveRequired = section
+                ? effectivePolicyBySectionId.get(section.id)?.effectiveRequired ?? false
+                : false;
               const warning = touchedFields[label]
-                ? scenarioAnswerWarning(value, section)
+                ? scenarioAnswerWarning(value, section, effectiveRequired)
                 : "";
-              const status = answerStatus(value, section);
+              const status = scenarioAnswerStatus(value, section);
+              const isNext = label === nextUnansweredField;
+              const cardTone =
+                status === "Tamamlandı"
+                  ? "done"
+                  : status === "Taslak var"
+                    ? "draft"
+                    : "empty";
+
               return (
-                <div
+                <motion.div
                   key={label}
                   data-testid="answer-section-card"
-                  className="rounded-md border border-border bg-card"
+                  initial={reduce ? false : { opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.35,
+                    delay: reduce ? 0 : Math.min(index, 6) * 0.04,
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
+                  className={cn(
+                    "group relative overflow-hidden rounded-xl transition-all duration-300",
+                    RAISED_SURFACE,
+                    "motion-safe:hover:-translate-y-0.5 hover:shadow-elevated",
+                    // Sıradaki kart tek vurgulu öğe: halka. Kenarlık rengiyle
+                    // durum anlatmak yerine sol çubuk + ikon + rozet kullanılıyor,
+                    // böylece panelin kenarlığıyla yarışan ikinci çerçeve olmuyor.
+                    isNext &&
+                      "ring-2 ring-primary/40 ring-offset-2 ring-offset-card"
+                  )}
                 >
+                  {/* Sol durum çubuğu */}
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "absolute inset-y-0 left-0 w-1 transition-colors duration-300",
+                      cardTone === "done"
+                        ? "bg-emerald-500"
+                        : cardTone === "draft"
+                          ? "bg-amber-500"
+                          : isNext
+                            ? "bg-primary"
+                            : "bg-border"
+                    )}
+                  />
+
                   <button
                     type="button"
-                    onClick={() => {
-                      openQuestion(label);
-                    }}
-                    className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+                    onClick={() => openQuestion(label)}
+                    className="flex w-full items-start justify-between gap-4 py-4 pl-5 pr-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                   >
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-foreground">
-                        {index + 1}. {label}
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {helperForAnswerField(label)}
-                      </p>
-                      {warning && (
-                        <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
-                          {warning}
+                    <div className="flex min-w-0 gap-3">
+                      <span
+                        className={cn(
+                          "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-300",
+                          cardTone === "done"
+                            ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                            : cardTone === "draft"
+                              ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                              : isNext
+                                ? "bg-primary/10 text-primary"
+                                : "bg-muted text-muted-foreground"
+                        )}
+                      >
+                        {cardTone === "done" ? (
+                          <CheckCircle2 className="h-4 w-4" />
+                        ) : cardTone === "draft" ? (
+                          <PencilLine className="h-4 w-4" />
+                        ) : (
+                          <CircleDashed className="h-4 w-4" />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-b2-semibold text-foreground">
+                          <span className="text-muted-foreground">
+                            {index + 1}.
+                          </span>{" "}
+                          {label}
                         </p>
-                      )}
+                        <p className="mt-1 text-b4 text-muted-foreground">
+                          {helperForAnswerField(section)}
+                        </p>
+                        {warning && (
+                          <p className="mt-1.5 text-b4-medium text-amber-700 dark:text-amber-300">
+                            {warning}
+                          </p>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {status === "Tamamlandı" ? (
-                        <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">
+
+                    <div className="flex shrink-0 flex-col items-end gap-1.5">
+                      {cardTone === "done" ? (
+                        <Badge variant="success" size="sm" shape="pill" dot>
                           Tamamlandı
                         </Badge>
-                      ) : status === "Taslak var" ? (
-                        <Badge className="bg-amber-50 dark:bg-amber-950/400 text-white hover:bg-amber-50 dark:bg-amber-950/400">
+                      ) : cardTone === "draft" ? (
+                        <Badge variant="warning" size="sm" shape="pill" dot>
                           Taslak var
                         </Badge>
+                      ) : isNext ? (
+                        <Badge size="sm" shape="pill">
+                          Sıradaki
+                        </Badge>
                       ) : (
-                        <Badge variant="outline">Cevaplanmadı</Badge>
+                        <Badge variant="outline" size="sm" shape="pill">
+                          Cevaplanmadı
+                        </Badge>
                       )}
-                      <span className="text-xs text-muted-foreground">
-                        Aç · {value.trim().length} karakter
+                      <span className="inline-flex items-center gap-1 text-b4 text-muted-foreground">
+                        {value.trim().length > 0
+                          ? `${value.trim().length} karakter`
+                          : "Aç"}
+                        <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 ease-brand group-hover:translate-x-0.5" />
                       </span>
                     </div>
                   </button>
-                  {isOpen && (
-                    <div className="border-t border-border p-4">
-                      <Textarea
-                        className="min-h-[170px]"
-                        value={value}
-                        placeholder="Kendi düşünme sıranla yaz. Önce neyi kontrol edersin, hangi kanıtı ararsın, kararı nasıl verirsin?"
-                        onFocus={() => setActiveField(label)}
-                        onBlur={() =>
-                          setTouchedFields((current) => ({
-                            ...current,
-                            [label]: true,
-                          }))
-                        }
-                        onChange={(e) => onAnswer(label, e.target.value)}
-                      />
-                    </div>
-                  )}
-                </div>
+                </motion.div>
               );
             })}
 
+            {/* AnimatePresence ÇIKIŞ animasyonu için şart: koşullu render'da
+                öğe DOM'dan anında silinir, `exit` hiç çalışmaz. */}
+            <AnimatePresence>
             {modalField && modalIndex >= 0 && (
               <FocusedQuestionModal
                 fieldCount={textFields.length}
@@ -1228,7 +1588,8 @@ function ScenarioStep({
                   touchedFields[modalField]
                     ? scenarioAnswerWarning(
                         answers[modalField] ?? "",
-                        sectionByTitle.get(modalField)
+                        modalSection,
+                        modalSectionEffectiveRequired
                       )
                     : ""
                 }
@@ -1246,6 +1607,7 @@ function ScenarioStep({
                 hasNext={modalIndex < textFields.length - 1}
               />
             )}
+            </AnimatePresence>
 
             {textFields.length === 0 && (
               <div className="rounded-md border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-900 dark:text-amber-300">
@@ -1291,36 +1653,68 @@ function ScenarioStep({
               </div>
             )}
 
+            {/* ⚠ Eskiden sınıf dizgisinin sonunda ikinci bir `dark:bg-sky-950/40`
+                vardı ve hover'ın koyu tema karşılığı hiç yoktu. Her durumun
+                kendi açık/koyu çifti artık ayrı yazılı. */}
             <button
               type="button"
               onClick={() => setIsPreviewOpen((current) => !current)}
-              className="flex w-full items-center justify-between rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50/60 dark:bg-sky-950/40 px-4 py-3 text-left text-sm font-medium text-sky-900 dark:text-sky-300 hover:bg-sky-50 dark:bg-sky-950/40"
+              aria-expanded={isPreviewOpen}
+              className="flex w-full items-center justify-between rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3.5 text-left text-b3-medium text-sky-900 transition-colors hover:bg-sky-100/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-200 dark:hover:bg-sky-900/40"
             >
-              <span className="inline-flex items-center gap-2">
-                <Eye className="h-4 w-4" />
+              <span className="inline-flex items-center gap-2.5">
+                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-300">
+                  <Eye className="h-4 w-4" />
+                </span>
                 Yanıt önizlemesi
+                <span className="text-b4 font-normal text-sky-700/80 dark:text-sky-300/80">
+                  Firmanın göreceği hâli
+                </span>
               </span>
-              <span className="text-xs font-normal">
-                {isPreviewOpen ? "Kapat" : "Aç"}
-              </span>
+              <ChevronRight
+                aria-hidden
+                className={cn(
+                  "h-4 w-4 transition-transform duration-300 ease-brand",
+                  isPreviewOpen && "rotate-90"
+                )}
+              />
             </button>
-            {isPreviewOpen && (
-              <AnswerPreview answerFields={answerFields} answers={answers} />
-            )}
-          </CardContent>
-        </Card>
+            <AnimatePresence initial={false}>
+              {isPreviewOpen && (
+                <motion.div
+                  key="answer-preview"
+                  initial={reduce ? false : { opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={reduce ? undefined : { opacity: 0, height: 0 }}
+                  transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                  className="overflow-hidden"
+                >
+                  <AnswerPreview answerFields={answerFields} answers={answers} />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </StepPanel>
 
-        <aside className="hidden space-y-3 lg:sticky lg:top-5 lg:block lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
+        {/* Bağlam paneli dar ekranda GİZLENMİYOR, başa alınıyor: ilerleme
+            halkası ve "sekmeyi açık tut" uyarısı telefonda da görünmeli —
+            eskiden `hidden lg:block` idi ve mobil aday o uyarıyı hiç
+            görmüyordu. */}
+        <aside className="order-first xl:order-none xl:sticky xl:top-24 xl:max-h-[calc(100vh-8rem)] xl:self-start xl:overflow-y-auto xl:pr-1">
           <ScenarioProgressPanel
             completedTextFields={completedTextFields}
-            textFieldsLength={textFields.length}
+            textFieldsLength={progressTextFieldsLength}
+            questionCount={textFields.length}
             codeValue={codeValue}
             activeIndex={activeIndex}
+            hint={progressHint}
           />
         </aside>
       </div>
 
-      {codeField && isCodeOpen && (
+      {codeField && (
+        <AnimatePresence>
+        {isCodeOpen && (
         <CodeModal
           value={codeDraft}
           onChange={setCodeDraft}
@@ -1338,249 +1732,504 @@ function ScenarioStep({
             setIsCodeOpen(false);
           }}
         />
+        )}
+        </AnimatePresence>
       )}
     </>
   );
 }
 
-type CandidateScenarioBrief = {
-  problem: string;
-  symptoms: string[];
-  task: string;
-};
+export type CandidateScenarioBrief = CandidateScenarioBriefPresentation;
 
 function ScenarioProgressPanel({
   completedTextFields,
   textFieldsLength,
+  questionCount,
   codeValue,
   activeIndex,
+  hint,
 }: {
   completedTextFields: number;
   textFieldsLength: number;
+  questionCount: number;
   codeValue: string;
   activeIndex: number;
+  hint: string;
 }) {
+  const total = Math.max(textFieldsLength, 1);
+  const ratio = Math.min(1, completedTextFields / total);
+  const remaining = Math.max(0, textFieldsLength - completedTextFields);
+
   return (
-    <Card className="border-sky-100 dark:border-sky-900/50 bg-sky-50/50 dark:bg-sky-950/40">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Cevap ilerlemesi</CardTitle>
-        <CardDescription>
-          {completedTextFields} / {textFieldsLength} bölüm tamamlandı
-          {codeValue.trim() ? " · kod/pseudo-code eklendi" : ""}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
-        <div className="rounded-md border border-white bg-card/75 p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Aktif bölüm
+    <div className="space-y-3">
+      {/*
+       * İlerleme halkası: sayı tek başına "ne kadar kaldı" hissi vermiyordu.
+       * Halka dolarken renk de yeşile dönüyor — ilerleme iki kanaldan okunuyor.
+       */}
+      <Card className="rounded-card border-sky-200 bg-sky-50/60 dark:border-sky-900/60 dark:bg-sky-950/40">
+        <CardContent className="flex items-center gap-4 p-5">
+          <ProgressRing ratio={ratio} />
+          <div className="min-w-0">
+            <p className="text-b2-semibold text-foreground">
+              {remaining === 0
+                ? "Tüm bölümler tamam"
+                : `${remaining} bölüm kaldı`}
+            </p>
+            <p className="mt-0.5 text-b4 text-muted-foreground">
+              {completedTextFields} / {textFieldsLength} tamamlandı
+              {codeValue.trim() ? " · kod eklendi" : ""}
+            </p>
+            <p className="mt-1.5 text-b4 text-muted-foreground">
+              Soru {activeIndex + 1} / {Math.max(questionCount, 1)} üzerindesin
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="rounded-card border-border/80">
+        <CardContent className="p-5">
+          <p className="flex items-center gap-2 text-b3-semibold text-foreground">
+            <Sparkles className="h-4 w-4 text-primary" />
+            İpucu
           </p>
-          <p className="mt-1 font-semibold text-foreground">
-            Soru {activeIndex + 1} / {Math.max(textFieldsLength, 1)}
-          </p>
-        </div>
-        <div className="rounded-md border border-border bg-card p-3">
-          <p className="font-semibold">İpucu</p>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            Her bölümde kararını hangi kanıta göre verdiğini açıkla.
-          </p>
-        </div>
-      </CardContent>
-    </Card>
+          <p className="mt-2 text-b4 text-muted-foreground">{hint}</p>
+        </CardContent>
+      </Card>
+
+      {/*
+       * Dürüst uyarı: form durumu yalnız bellekte (`useState`), hiçbir yere
+       * yazılmıyor. Adayın 45 dakikalık emeğini bir yenileme silebilir; bunu
+       * söylememek adayın aleyhine.
+       */}
+      <div className="flex gap-2.5 rounded-card border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/60 dark:bg-amber-950/40">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+        <p className="text-b4 text-amber-900 dark:text-amber-200">
+          Bu sekmeyi açık tut. Cevapların gönderilene kadar yalnız bu sayfada
+          duruyor; sayfayı yenilersen yazdıkların kaybolur.
+        </p>
+      </div>
+    </div>
   );
 }
 
-function ScenarioDataPackSection({ dataPack }: { dataPack: ScenarioDataPackV1 }) {
-  const isDataOnly = dataPack.artifacts.every((artifact) =>
+/** Dolan ilerleme halkası. `stroke-dashoffset` animasyonu ile. */
+function ProgressRing({ ratio }: { ratio: number }) {
+  const reduce = useReducedMotion();
+  const radius = 26;
+  const circumference = 2 * Math.PI * radius;
+  const complete = ratio >= 1;
+
+  return (
+    <div className="relative h-16 w-16 shrink-0">
+      <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90" aria-hidden>
+        <circle
+          cx="32"
+          cy="32"
+          r={radius}
+          fill="none"
+          strokeWidth="6"
+          className="stroke-sky-200 dark:stroke-sky-900"
+        />
+        <motion.circle
+          cx="32"
+          cy="32"
+          r={radius}
+          fill="none"
+          strokeWidth="6"
+          strokeLinecap="round"
+          className={cn(
+            "transition-colors duration-500",
+            complete
+              ? "stroke-emerald-500"
+              : "stroke-sky-600 dark:stroke-sky-400"
+          )}
+          strokeDasharray={circumference}
+          initial={false}
+          animate={{ strokeDashoffset: circumference * (1 - ratio) }}
+          transition={
+            reduce ? { duration: 0 } : { duration: 0.6, ease: [0.16, 1, 0.3, 1] }
+          }
+        />
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center text-b3-semibold tabular-nums text-foreground">
+        {complete ? <Check className="h-5 w-5 text-emerald-600" /> : `%${Math.round(ratio * 100)}`}
+      </span>
+    </div>
+  );
+}
+
+const SECTION_PROMPT_FALLBACK =
+  "Bu bölüm için yönerge eksik. Lütfen verilen materyallere dayanarak kısa ve kanıtlı bir yanıt yazın.";
+
+const SECTION_HELPER_FALLBACK =
+  "Yanıtını çalışma paketindeki materyallere dayandır.";
+
+function scenarioProgressHint() {
+  return "Her bölümde çalışma paketindeki materyallere dayanarak kısa ve kanıtlı yanıt ver.";
+}
+
+function sourceOfTruthSectionTitle(
+  label: string,
+  section?: ScenarioAnswerSection
+) {
+  const title = section?.title?.trim();
+  return title || label || "Cevap bölümü";
+}
+
+function sourceOfTruthSectionPrompt(section?: ScenarioAnswerSection) {
+  return section?.prompt?.trim() || SECTION_PROMPT_FALLBACK;
+}
+
+function compactCandidateInstruction(value: string, maxLength = 150) {
+  const normalized = value.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxLength) return normalized;
+  return `${normalized.slice(0, maxLength - 1).trim()}…`;
+}
+
+function expectedResponsePartLabels(section: ScenarioAnswerSection) {
+  return uniqueStrings(
+    section.expectedResponseParts.map((part) => String(part).trim())
+  );
+}
+
+export function ScenarioDataPackSection({
+  dataPack,
+}: {
+  dataPack: ScenarioDataPackV1;
+}) {
+  const visibleArtifacts = candidateVisibleArtifacts(dataPack);
+  const coreArtifacts = visibleArtifacts.filter(
+    (artifact) => artifact.evidenceTier !== "supporting"
+  );
+  const supportingArtifacts = visibleArtifacts.filter(
+    (artifact) => artifact.evidenceTier === "supporting"
+  );
+  const isDataOnly = visibleArtifacts.length > 0 && visibleArtifacts.every((artifact) =>
     ["data", "database"].includes(artifact.type)
   );
   return (
-    <section className="space-y-4 rounded-xl border border-emerald-100 bg-emerald-50/40 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/30">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <Badge variant="outline" className="mb-2 bg-card">
-            {isDataOnly ? "Veri paketi" : "Senaryo çalışma paketi"}
-          </Badge>
-          <h3 className="text-base font-semibold text-foreground">
-            {dataPack.title}
-          </h3>
-          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            {dataPack.description}
-          </p>
+    /*
+     * Çalışma paketi.
+     *
+     * ⚠ FERAH KURALI: bu bölüm `StepPanel`in İÇİNDE yaşıyor — kendi kartını
+     * bir daha çizmez. Eski hâli `border + bg-card + shadow` taşıyordu ve
+     * panel→paket→brief üç çerçeve üst üste biniyordu (kullanıcı saydı).
+     * Şimdi tek güçlü çapa var: koyu marka bandı. Gerisi düz akış + boşluk.
+     */
+    <section className="space-y-5">
+      <header className="relative isolate overflow-hidden rounded-xl bg-neda-950 px-5 py-4">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(420px_160px_at_10%_0%,#3b2fd9_0%,transparent_70%)] opacity-80"
+        />
+        <Badge
+          shape="pill"
+          size="sm"
+          className="border-neda-400/30 bg-neda-50/10 text-neda-100"
+        >
+          <ClipboardList className="h-3 w-3" />
+          {isDataOnly ? "Veri paketi" : "Senaryo çalışma paketi"}
+        </Badge>
+        <h3 className="mt-2.5 font-display text-h7 text-neda-50">
+          {dataPack.title}
+        </h3>
+        <p className="mt-1 text-b4 text-neda-200">{dataPack.description}</p>
+      </header>
+
+      <div className="grid gap-4 md:grid-cols-3">
+          <BriefMiniCard
+            title="Problem"
+            value={dataPack.candidateBrief.problem}
+            identity={BRIEF_IDENTITY.problem}
+          />
+          <BriefMiniCard
+            title="Görev"
+            value={dataPack.candidateBrief.task}
+            identity={BRIEF_IDENTITY.task}
+          />
+          {/* Beklenen çıktı bir DİZİ; eskiden virgülle birleştirilip tek uzun
+              satır yapılıyordu ve okunmuyordu. Madde madde basılıyor. */}
+          <BriefMiniCard
+            title="Beklenen çıktı"
+            items={dataPack.candidateBrief.expectedDeliverables}
+            identity={BRIEF_IDENTITY.outcome}
+          />
         </div>
-        <div className="flex flex-wrap gap-2">
-          {dataPack.artifacts
-            .filter((artifact) => artifact.downloadable)
-            .map((artifact) => (
-            <Button
-              key={artifact.id}
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                downloadTextFile(
-                  artifactDownloadName(artifact),
-                  artifactDownloadContent(artifact),
-                  artifactDownloadType(artifact)
-                )
-              }
-            >
-              {artifactDownloadLabel(artifact)}
-            </Button>
-          ))}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              downloadTextFile(
-                `${dataPack.caseId}.json`,
-                JSON.stringify(dataPack, null, 2),
-                "application/json;charset=utf-8"
-              )
-            }
-          >
-            JSON
-          </Button>
-        </div>
-      </div>
 
-      <div className="grid gap-3 md:grid-cols-3">
-        <BriefMiniCard title="Problem" value={dataPack.candidateBrief.problem} />
-        <BriefMiniCard title="Görev" value={dataPack.candidateBrief.task} />
-        <BriefMiniCard
-          title="Beklenen çıktı"
-          value={dataPack.candidateBrief.expectedDeliverables.join(", ")}
-        />
-      </div>
+        {visibleArtifacts.length > 0 && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Paperclip className="h-3.5 w-3.5 text-muted-foreground" />
+              <p className="text-tiny-semibold uppercase tracking-[0.1em] text-muted-foreground">
+                Çalışma materyalleri
+              </p>
+              <span className="h-px flex-1 bg-border" />
+              <span className="text-b4 tabular-nums text-muted-foreground">
+                {visibleArtifacts.length}
+              </span>
+            </div>
 
-      <div className="rounded-lg border border-border bg-card p-3">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          Sentetik veri uyarısı
+            {coreArtifacts.map((artifact) => (
+              <ScenarioArtifactCard key={artifact.id} artifact={artifact} />
+            ))}
+
+            {supportingArtifacts.length > 0 && (
+              <details className="group rounded-xl border border-dashed border-border bg-muted/20 p-4">
+                <summary className="flex cursor-pointer list-none items-center gap-2 text-b3-medium text-foreground">
+                  <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform duration-300 ease-brand group-open:rotate-90" />
+                  Ek destekleyici materyal ({supportingArtifacts.length})
+                </summary>
+                <div className="mt-4 space-y-3">
+                  {supportingArtifacts.map((artifact) => (
+                    <ScenarioArtifactCard key={artifact.id} artifact={artifact} />
+                  ))}
+                </div>
+              </details>
+            )}
+          </div>
+        )}
+
+        <p className="flex gap-2 text-b4 text-muted-foreground">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{passiveSyntheticDataNotice(dataPack.syntheticDataNotice)}</span>
         </p>
-        <p className="mt-1 text-sm leading-relaxed text-foreground/85">
-          {dataPack.syntheticDataNotice}
-        </p>
-      </div>
-
-      <div className="space-y-4">
-        {dataPack.artifacts.map((artifact) => (
-          <ScenarioArtifactCard key={artifact.id} artifact={artifact} />
-        ))}
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-2">
-        <BriefListCard
-          title="Çalışma modu"
-          items={uniqueStrings(
-            [dataPack.workModes.primary, ...dataPack.workModes.secondary].map(
-              workModeDisplayLabel
-            )
-          )}
-        />
-        <BriefListCard
-          title="Ölçülen çıktı"
-          items={dataPack.candidateBrief.expectedDeliverables}
-        />
-        <BriefListCard
-          title="Materyal türleri"
-          items={uniqueStrings(
-            dataPack.artifacts.map((artifact) => artifactDisplayLabel(artifact))
-          )}
-        />
-      </div>
     </section>
   );
 }
 
-function scenarioAnswerTitle({
-  dataPack,
-  isSeniorReview,
-  isAiEvaluationScenario,
-}: {
-  dataPack?: ScenarioDataPackV1 | null;
-  isSeniorReview: boolean;
-  isAiEvaluationScenario: boolean;
-}) {
-  if (isSeniorReview) return "Senior review cevap bölümleri";
-  if (isAiEvaluationScenario) return "AI değerlendirme senaryosu cevabı";
-  const family = dataPack?.roleCapabilityProfile.primaryFamilyId;
-  if (family === "ux_research_design_content") return "Tasarım senaryosu cevabı";
-  if (family === "product_project_delivery") return "Ürün karar senaryosu";
-  return "Teknik senaryo cevabı";
-}
-
-function scenarioAnswerDescription({
-  dataPack,
-  isSeniorReview,
-  isAiEvaluationScenario,
-}: {
-  dataPack?: ScenarioDataPackV1 | null;
-  isSeniorReview: boolean;
-  isAiEvaluationScenario: boolean;
-}) {
-  if (isSeniorReview) {
-    return "Her bölümü ayrı açıp verilen problemi teknik lider bakışıyla değerlendir.";
-  }
-  if (isAiEvaluationScenario) {
-    return "Yanıtları verilen materyale göre değerlendir; kararını, kanıtını, riskini ve düzeltme önerini yapılandırılmış şekilde yaz.";
-  }
-  const family = dataPack?.roleCapabilityProfile.primaryFamilyId;
-  if (family === "ux_research_design_content") {
-    return "Ekran, akış, state ve component materyallerine dayanarak tasarım kararını yapılandırılmış şekilde yaz.";
-  }
-  if (family === "product_project_delivery") {
-    return "Kullanıcı etkisi, seçenekler ve trade-off bilgisine dayanarak ürün kararını gerekçelendir.";
-  }
-  return "Bu senaryoyu birkaç bölümde cevaplayacaksın. Her bölüm aynı problemi farklı açıdan değerlendirmeni ister.";
-}
-
-function ScenarioArtifactCard({
+export function ScenarioArtifactCard({
   artifact,
 }: {
   artifact: ScenarioDataPackV1["artifacts"][number];
 }) {
-  const visual = artifactVisualContent(artifact);
-  const table = artifactTableContent(artifact);
-  const code = artifactCodeContent(artifact);
-  const api = artifactApiContent(artifact);
-  const responsePair = artifactResponsePairContent(artifact);
-  const conversation = artifactConversationContent(artifact);
-  const document = artifactDocumentContent(artifact);
+  if (!isCandidateVisibleMaterial(artifact)) return null;
+  const model = buildCandidateArtifactPresentationModel(artifact);
+  const descriptor = model.download;
+  const preview = model.preview;
+  const identity = artifactIdentity(artifact.type);
+  const t = tone(identity.toneKey);
+  const Icon = identity.icon;
+
   return (
+    /*
+     * Materyal kartı. Kullanıcının en sert eleştirisi buradaydı: üç materyal
+     * (gözlem JSON'u, CSV, API sözleşmesi) tıpatıp aynı görünüyordu.
+     *
+     * Artık tür kimliği kartın her katmanında: sol renk çubuğu, ikon kutusu,
+     * aksan renkli tür rozeti ve dosya adının yanındaki noktalı işaret. Aday
+     * ikinci materyalde rengin ne anlama geldiğini öğreniyor.
+     */
     <div
-      className="rounded-lg border border-border bg-card p-3"
+      className={cn(
+        "group relative overflow-hidden rounded-xl transition-shadow duration-300",
+        RAISED_SURFACE,
+        "hover:shadow-card dark:hover:shadow-none"
+      )}
       data-testid="scenario-artifact-card"
     >
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h4 className="text-sm font-semibold">{artifact.title}</h4>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            {artifact.description}
-          </p>
+      <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", t.bar)} />
+
+      <div className="px-5 py-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 gap-3">
+            <span
+              className={cn(
+                "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                t.chip
+              )}
+            >
+              {/* ⚠ `h-4.5` Tailwind ölçeğinde YOK — hiç CSS üretmiyordu ve
+                  ikon lucide varsayılanına (24px) düşüyordu. */}
+              <Icon className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h4 className="text-b2-semibold text-foreground">
+                {model.display.title}
+              </h4>
+              {model.display.description.trim() ? (
+                <p className="mt-1 text-b4 text-muted-foreground">
+                  {model.display.description}
+                </p>
+              ) : null}
+            </div>
+          </div>
+          <span
+            className={cn(
+              "shrink-0 self-start rounded-full px-2.5 py-1 text-tiny-semibold uppercase tracking-wide",
+              t.chip
+            )}
+          >
+            {model.display.typeLabel}
+          </span>
         </div>
-        <Badge variant="outline">
-          {artifactDisplayLabel(artifact)} · {friendlyArtifactFormatLabel(artifact)}
-        </Badge>
       </div>
-      {visual ? (
-        <ArtifactVisualPreview visual={visual} />
-      ) : table ? (
-        <ArtifactTablePreview table={table} />
-      ) : api ? (
-        <ArtifactApiPreview api={api} />
-      ) : code ? (
-        <ArtifactCodePreview code={code.code} fileName={code.fileName} />
-      ) : responsePair ? (
-        <ArtifactResponsePairPreview responsePair={responsePair} />
-      ) : conversation ? (
-        <ArtifactConversationPreview conversation={conversation} />
-      ) : document ? (
-        <ArtifactDocumentPreview document={document} />
-      ) : (
-        <pre className="mt-3 max-h-[360px] overflow-auto rounded-md border border-border bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">
-          {artifactTextContent(artifact)}
-        </pre>
+
+      {/* Dosya satırı bir KUYU: kartın içinde ama ondan aşağıda. Kenarlık
+          yerine ton basamağı — kart zaten `raised`, bu `sunken`. */}
+      {descriptor && (
+        <div
+          className={cn(
+            "flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between",
+            SUNKEN_SURFACE
+          )}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              aria-hidden
+              className={cn("h-2 w-2 shrink-0 rounded-full", t.bar)}
+            />
+            <div className="min-w-0">
+              <p className="truncate font-mono text-b4-medium text-foreground">
+                {descriptor.fileName}
+              </p>
+              <p className="mt-0.5 text-b4 text-muted-foreground">
+                {[descriptor.formatLabel, descriptor.recordSummary]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="shrink-0 gap-1.5"
+            aria-label={`${descriptor.fileName} dosyasını indir`}
+            onClick={() =>
+              downloadTextFile(
+                descriptor.fileName,
+                descriptor.content,
+                descriptor.mimeType
+              )
+            }
+          >
+            <Download className="h-4 w-4" />
+            İndir
+          </Button>
+        </div>
       )}
+      {preview.state === "rendered" &&
+      preview.renderer === "repro_observation" ? (
+        <ArtifactReproObservationPreview
+          observations={preview.data as ReproObservationPreviewRecord[]}
+        />
+      ) : preview.state === "rendered" && preview.renderer === "visual" ? (
+        <ArtifactVisualPreview visual={preview.data as VisualArtifactContent} />
+      ) : preview.state === "rendered" && preview.renderer === "table" ? (
+        <ArtifactTablePreview
+          table={preview.data as CandidateArtifactTablePreview}
+        />
+      ) : preview.state === "rendered" && preview.renderer === "api" ? (
+        <ArtifactApiPreview
+          api={preview.data as CandidateArtifactApiPreview}
+        />
+      ) : preview.state === "rendered" && preview.renderer === "code" ? (
+        <ArtifactCodePreview
+          code={(preview.data as { code: string }).code}
+          fileName={(preview.data as { fileName?: string }).fileName}
+        />
+      ) : preview.state === "rendered" &&
+        preview.renderer === "response_pair" ? (
+        <ArtifactResponsePairPreview
+          responsePair={
+            preview.data as {
+              prompt?: string;
+              responses: Array<{
+                label?: string;
+                speaker?: string;
+                message?: string;
+              }>;
+            }
+          }
+        />
+      ) : preview.state === "rendered" &&
+        preview.renderer === "conversation" ? (
+        <ArtifactConversationPreview
+          conversation={
+            preview.data as {
+              turns: Array<{
+                turn_id?: string;
+                speaker?: string;
+                message?: string;
+                expected_review_focus?: string;
+              }>;
+              expectedReviewFocus?: string[];
+            }
+          }
+        />
+      ) : preview.state === "rendered" && preview.renderer === "document" ? (
+        <ArtifactDocumentPreview
+          document={
+            preview.data as {
+              documentSections: Array<{ heading?: string; body?: string }>;
+            }
+          }
+        />
+      ) : preview.state === "rendered" && preview.renderer === "note" ? (
+        <ArtifactNotePreview note={preview.data as NoteArtifactContent} />
+      ) : preview.state === "empty" ? (
+        <ArtifactEmptyState />
+      ) : null}
+    </div>
+  );
+}
+
+type ReproObservationPreviewRecord = {
+  observationId: string;
+  input: string | null;
+  steps: string[];
+  observedBehavior: string;
+  environment: string | null;
+  expectedBehavior: string | null;
+  sourceRef: string | null;
+  notes: string | null;
+};
+
+function ArtifactReproObservationPreview({
+  observations,
+}: {
+  observations: ReproObservationPreviewRecord[];
+}) {
+  return (
+    <div className="mt-3 space-y-3">
+      {observations.map((observation) => (
+        <div
+          key={observation.observationId}
+          className="rounded-md border border-border bg-muted/20 p-3"
+        >
+          <p className="text-xs font-semibold text-foreground">
+            {observation.observationId}
+          </p>
+          {observation.input && (
+            <p className="mt-2 text-xs text-foreground/85">
+              Girdi: {observation.input}
+            </p>
+          )}
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-foreground/85">
+            {observation.steps.map((step, index) => (
+              <li key={`${observation.observationId}-${index}`}>{step}</li>
+            ))}
+          </ol>
+          <p className="mt-2 text-xs text-foreground/85">
+            Gözlenen davranış: {observation.observedBehavior}
+          </p>
+          {observation.environment && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Ortam: {observation.environment}
+            </p>
+          )}
+          {observation.expectedBehavior && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Genel beklenen davranış: {observation.expectedBehavior}
+            </p>
+          )}
+          {observation.notes && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Not: {observation.notes}
+            </p>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
@@ -1625,7 +2274,12 @@ function ArtifactVisualPreview({
               <span className="rounded-full border border-border bg-card px-3 py-1 text-xs font-medium">
                 {index + 1}. {step}
               </span>
-              {index < visual.steps.length - 1 && <span className="text-muted-foreground">→</span>}
+              {index < visual.steps.length - 1 && (
+                <ChevronRight
+                  aria-hidden
+                  className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                />
+              )}
             </div>
           ))}
         </div>
@@ -1651,12 +2305,19 @@ function ArtifactVisualPreview({
     return (
       <div className="mt-3 grid gap-3 md:grid-cols-3">
         {visual.cards.map((card) => (
-          <div key={`${card.stateName}-${card.platform}`} className="rounded-md border border-border bg-muted/20 p-3">
+          <div
+            key={`${card.stateName}-${card.platform}`}
+            className="rounded-md border border-border bg-muted/20 p-3"
+            data-testid="candidate-state-card"
+          >
             <p className="text-sm font-semibold">{card.stateName}</p>
-            <p className="mt-1 text-[11px] uppercase tracking-wide text-muted-foreground">{card.platform}</p>
+            {card.platform && (
+              <p className="mt-1 text-[11px] uppercase tracking-wide text-muted-foreground">{card.platform}</p>
+            )}
             <p className="mt-2 text-sm leading-relaxed text-foreground">{card.currentBehavior}</p>
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{card.issue}</p>
-            <p className="mt-2 text-xs leading-relaxed text-foreground/80">{card.designDecisionNeeded}</p>
+            {card.issue && <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{card.issue}</p>}
+            {card.userImpact && <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{card.userImpact}</p>}
+            {card.designDecisionNeeded && <p className="mt-2 text-xs leading-relaxed text-foreground/80">{card.designDecisionNeeded}</p>}
           </div>
         ))}
       </div>
@@ -1669,6 +2330,7 @@ function ArtifactVisualPreview({
         <BriefMiniCard title="Tutarsızlık" value={visual.inconsistency} />
         <BriefMiniCard title="Tasarım sistemi kararı" value={visual.designSystemDecision} />
         <BriefMiniCard title="Erişilebilirlik etkisi" value={visual.accessibilityImpact} />
+        <BriefMiniCard title="Yeniden kullanım kuralı" value={visual.reuseRule} />
       </div>
     );
   }
@@ -1678,13 +2340,13 @@ function ArtifactVisualPreview({
         {visual.issues.map((issue) => (
           <div key={`${issue.issue}-${issue.affectedScreen}`} className="rounded-md border border-border bg-muted/20 p-3">
             <div className="flex items-start justify-between gap-3">
-              <p className="text-sm font-semibold">{issue.issue}</p>
-              <Badge variant="outline">{issue.severity}</Badge>
+              {issue.issue && <p className="text-sm font-semibold">{issue.issue}</p>}
+              {issue.severity && <Badge variant="outline">{issue.severity}</Badge>}
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">{issue.affectedScreen}</p>
-            <p className="mt-2 text-sm leading-relaxed">{issue.evidence}</p>
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{issue.userImpact}</p>
-            <p className="mt-2 text-xs leading-relaxed text-foreground/85">{issue.proposedFix}</p>
+            {issue.affectedScreen && <p className="mt-1 text-xs text-muted-foreground">{issue.affectedScreen}</p>}
+            {issue.evidence && <p className="mt-2 text-sm leading-relaxed">{issue.evidence}</p>}
+            {issue.userImpact && <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{issue.userImpact}</p>}
+            {issue.proposedFix && <p className="mt-2 text-xs leading-relaxed text-foreground/85">{issue.proposedFix}</p>}
           </div>
         ))}
       </div>
@@ -1696,6 +2358,7 @@ function ArtifactVisualPreview({
       <VisualListPanel title="Seçenekler" items={visual.options} />
       <VisualListPanel title="Trade-off" items={visual.tradeOffs} />
       <BriefMiniCard title="Önerilen yön" value={visual.recommendedDirection} />
+      <BriefMiniCard title="Gerekçe" value={visual.rationale} />
     </div>
   );
 }
@@ -1740,7 +2403,7 @@ function ArtifactResponsePairPreview({
         </div>
       )}
       <div className="grid gap-3 md:grid-cols-2">
-        {responsePair.responses.map((response, index) => (
+        {responsePair.responses.filter((response) => response.message?.trim()).map((response, index) => (
           <div
             key={`${response.label ?? index}-${index}`}
             className="rounded-md border border-border bg-card p-3"
@@ -1775,7 +2438,7 @@ function ArtifactConversationPreview({
   return (
     <div className="mt-3 space-y-3">
       <div className="space-y-2">
-        {conversation.turns.map((turn, index) => (
+        {conversation.turns.filter((turn) => turn.message?.trim()).map((turn, index) => (
           <div key={`${turn.turn_id ?? index}-${index}`} className="rounded-md border border-border bg-muted/30 p-3">
             <div className="flex items-center justify-between gap-3">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -1788,21 +2451,6 @@ function ArtifactConversationPreview({
           </div>
         ))}
       </div>
-      {conversation.expectedReviewFocus?.length ? (
-        <div className="rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50/70 dark:bg-sky-950/30 p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">
-            Değerlendirme odağı
-          </p>
-          <ul className="mt-2 space-y-1 text-sm leading-relaxed text-foreground">
-            {conversation.expectedReviewFocus.map((item) => (
-              <li key={item} className="flex gap-2">
-                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -1816,16 +2464,118 @@ function ArtifactDocumentPreview({
 }) {
   return (
     <div className="mt-3 space-y-2">
-      {document.documentSections.map((section, index) => (
+      {document.documentSections.filter((section) => section.body?.trim()).map((section, index) => (
         <div key={`${section.heading ?? index}-${index}`} className="rounded-md border border-border bg-muted/30 p-3">
           <h5 className="text-sm font-semibold text-foreground">
             {section.heading ?? `Not ${index + 1}`}
           </h5>
-          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            {section.body ?? ""}
-          </p>
+          <div className="mt-1">
+            <SimpleMarkdownText text={section.body ?? ""} />
+          </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+type NoteArtifactContent = {
+  markdown?: string;
+  sections: Array<{ heading?: string; body: string }>;
+  rows: Array<{ label: string; value: string }>;
+};
+
+function ArtifactNotePreview({ note }: { note: NoteArtifactContent }) {
+  return (
+    <div className="mt-3 space-y-3">
+      {note.markdown && (
+        <div className="rounded-md border border-border bg-muted/20 p-3">
+          <SimpleMarkdownText text={note.markdown} />
+        </div>
+      )}
+      {note.sections.map((section, index) => (
+        <div
+          key={`${section.heading ?? "section"}-${index}`}
+          className="rounded-md border border-border bg-muted/20 p-3"
+        >
+          {section.heading && (
+            <h5 className="text-sm font-semibold text-foreground">
+              {section.heading}
+            </h5>
+          )}
+          <div className={cn(section.heading ? "mt-1" : "")}>
+            <SimpleMarkdownText text={section.body} />
+          </div>
+        </div>
+      ))}
+      {note.rows.length > 0 && (
+        <div className="rounded-md border border-border bg-muted/20 p-3">
+          <dl className="space-y-2 text-sm leading-relaxed">
+            {note.rows.map((row, index) => (
+              <div key={`${row.label}-${index}`} className="grid gap-1 sm:grid-cols-[150px_minmax(0,1fr)]">
+                <dt className="font-medium text-muted-foreground">{row.label}</dt>
+                <dd className="break-words text-foreground">
+                  <SimpleMarkdownText text={row.value} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SimpleMarkdownText({ text }: { text: string }) {
+  const lines = text.split("\n");
+  return (
+    <div className="space-y-1.5 text-sm leading-relaxed text-foreground">
+      {lines.map((line, index) => {
+        const trimmed = line.trim();
+        if (!trimmed) return null;
+        const heading = trimmed.match(/^(#{1,3})\s+(.+)$/);
+        if (heading) {
+          const sizeClass =
+            heading[1].length === 1
+              ? "text-base"
+              : heading[1].length === 2
+                ? "text-sm"
+                : "text-xs";
+          return (
+            <h5 key={`${trimmed}-${index}`} className={cn("font-semibold text-foreground", sizeClass)}>
+              {heading[2]}
+            </h5>
+          );
+        }
+        const bullet = trimmed.match(/^[-*]\s+(.+)$/);
+        if (bullet) {
+          return (
+            <p key={`${trimmed}-${index}`} className="flex gap-2">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary/50" />
+              <span>{bullet[1]}</span>
+            </p>
+          );
+        }
+        const numbered = trimmed.match(/^\d+[.)]\s+(.+)$/);
+        if (numbered) {
+          return (
+            <p key={`${trimmed}-${index}`} className="flex gap-2">
+              <span className="font-medium text-muted-foreground">{trimmed.split(/[.)]/)[0]}.</span>
+              <span>{numbered[1]}</span>
+            </p>
+          );
+        }
+        return <p key={`${trimmed}-${index}`}>{trimmed}</p>;
+      })}
+    </div>
+  );
+}
+
+function ArtifactEmptyState() {
+  return (
+    <div className="mt-3 rounded-md border border-dashed border-border bg-muted/20 p-3">
+      <p className="text-sm leading-relaxed text-muted-foreground">
+        Bu materyal için gösterilecek içerik bulunamadı.
+      </p>
     </div>
   );
 }
@@ -1845,34 +2595,9 @@ function ArtifactTablePreview({
     rows: Array<Record<string, unknown>>;
   };
 }) {
+  const [showSchema, setShowSchema] = React.useState(false);
   return (
     <>
-      <div className="mt-3 overflow-x-auto">
-        <table className="min-w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-border">
-              <th className="px-2 py-2 font-semibold">Kolon</th>
-              <th className="px-2 py-2 font-semibold">Tip</th>
-              <th className="px-2 py-2 font-semibold">Null</th>
-              <th className="px-2 py-2 font-semibold">Açıklama</th>
-            </tr>
-          </thead>
-          <tbody>
-            {table.columns.map((column) => (
-              <tr key={column.name} className="border-b border-border/60">
-                <td className="whitespace-nowrap px-2 py-2 font-mono">
-                  {column.name}
-                </td>
-                <td className="px-2 py-2">{column.type ?? "string"}</td>
-                <td className="px-2 py-2">{column.nullable ? "Evet" : "Hayır"}</td>
-                <td className="min-w-[220px] px-2 py-2">
-                  {column.description ?? "-"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
       <div className="mt-3 overflow-x-auto rounded-md border border-border">
         <table className="min-w-full text-left text-[11px]">
           <thead className="bg-muted/40">
@@ -1897,6 +2622,47 @@ function ArtifactTablePreview({
           </tbody>
         </table>
       </div>
+      {table.columns.length > 0 && (
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() => setShowSchema((current) => !current)}
+            className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          >
+            {showSchema ? "Veri açıklamasını gizle" : "Veri açıklamasını göster"}
+          </button>
+          {showSchema && (
+            <div className="mt-2 overflow-x-auto rounded-md border border-border bg-card">
+              <table className="min-w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="px-2 py-2 font-semibold">Kolon</th>
+                    <th className="px-2 py-2 font-semibold">Tip</th>
+                    <th className="px-2 py-2 font-semibold">Null</th>
+                    <th className="px-2 py-2 font-semibold">Açıklama</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {table.columns.map((column) => (
+                    <tr key={column.name} className="border-b border-border/60">
+                      <td className="whitespace-nowrap px-2 py-2 font-mono">
+                        {column.name}
+                      </td>
+                      <td className="px-2 py-2">{column.type ?? "string"}</td>
+                      <td className="px-2 py-2">
+                        {column.nullable ? "Evet" : "Hayır"}
+                      </td>
+                      <td className="min-w-[220px] px-2 py-2">
+                        {column.description ?? "-"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -1911,17 +2677,11 @@ function ArtifactApiPreview({
       <div className="rounded-md border border-border bg-muted/30 p-2 font-mono text-xs">
         {api.method ?? "GET"} {api.path ?? "/api/example"}
       </div>
-      <pre className="max-h-[260px] overflow-auto rounded-md border border-border bg-slate-950 p-3 text-xs text-slate-100">
-        {JSON.stringify(
-          {
-            request: api.request ?? null,
-            successResponse: api.successResponse ?? null,
-            errorResponse: api.errorResponse ?? null,
-          },
-          null,
-          2
-        )}
-      </pre>
+      <div className="grid gap-2 md:grid-cols-3">
+        <CandidateObjectSummary title="İstek" value={api.request} />
+        <CandidateObjectSummary title="Başarılı yanıt" value={api.successResponse} />
+        <CandidateObjectSummary title="Hata yanıtı" value={api.errorResponse} />
+      </div>
     </div>
   );
 }
@@ -1945,13 +2705,85 @@ function ArtifactCodePreview({
   );
 }
 
-function BriefMiniCard({ title, value }: { title: string; value: string }) {
+/**
+ * Brief kutusu (problem / görev / beklenen çıktı).
+ *
+ * Üçü eskiden birbirinin AYNISIYDI: aynı kenarlık, aynı gri etiket, aynı
+ * gövde. Aday hangisinin "bozuk olan", hangisinin "senden istenen" olduğunu
+ * ancak başlığı okuyarak anlıyordu. Artık her birinin sabit bir kimliği var:
+ * üstte aksan rengiyle çizgi, ikon ve etiket. Renk + ikon + kelime = üç kanal.
+ */
+function BriefMiniCard({
+  title,
+  value,
+  items,
+  identity,
+}: {
+  title: string;
+  value?: string;
+  /** Verilirse madde listesi olarak basılır (virgülle birleştirilmiş uzun
+   *  satır yerine — "beklenen çıktı" tam olarak böyle okunmaz hâldeydi). */
+  items?: string[];
+  /** Brief üçlüsü dışındaki kullanımlar (görsel önizleme panelleri) kimlik
+   *  vermez; onlar nötr kalır — renk kimliği yalnız brief'te anlam taşısın. */
+  identity?: { toneKey: ToneKey; icon: LucideIcon };
+}) {
+  const list = items?.filter((item) => item.trim());
+  if (!value?.trim() && !list?.length) return null;
+  const t = tone(identity?.toneKey ?? "neutral");
+  const Icon = identity?.icon ?? FileText;
+
   return (
-    <div className="rounded-lg border border-border bg-card p-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-        {title}
-      </p>
-      <p className="mt-1 text-sm leading-relaxed text-foreground/85">{value}</p>
+    /*
+     * Brief kutusu.
+     *
+     * Derinlik NÖTR yüzey basamağıyla (`RAISED_SURFACE`), anlam AKSANLA
+     * (üst çubuk + ikon + etiket). Önceki denemede kartın zemini de aksan
+     * rengiyle yıkanıyordu; kabuk da tonluydu ve iki yarı saydam renk üst
+     * üste binince ortaya çamur çıkıyordu. Artık üç kardeş kart birbirinden
+     * ÇUBUK ve İKON rengiyle ayrılıyor, panelden ise TON basamağıyla.
+     */
+    <div
+      className={cn(
+        "relative overflow-hidden rounded-xl p-4 pt-5",
+        RAISED_SURFACE
+      )}
+    >
+      <span aria-hidden className={cn("absolute inset-x-0 top-0 h-1", t.bar)} />
+      <div className="flex items-center gap-2 pt-1">
+        <span
+          className={cn(
+            "flex h-6 w-6 items-center justify-center rounded-md",
+            t.chip
+          )}
+        >
+          <Icon className="h-3.5 w-3.5" />
+        </span>
+        <p
+          className={cn(
+            "text-tiny-semibold uppercase tracking-[0.1em]",
+            t.label
+          )}
+        >
+          {title}
+        </p>
+      </div>
+
+      {list?.length ? (
+        <ul className="mt-3 space-y-1.5">
+          {list.map((item) => (
+            <li key={item} className="flex gap-2 text-b3 text-foreground">
+              <span
+                aria-hidden
+                className={cn("mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full", t.bar)}
+              />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 text-b3 text-foreground">{value}</p>
+      )}
     </div>
   );
 }
@@ -1965,7 +2797,7 @@ function BriefListCard({ title, items }: { title: string; items: string[] }) {
       <ul className="mt-2 space-y-1 text-sm leading-relaxed text-foreground/85">
         {items.map((item) => (
           <li key={item} className="flex gap-2">
-            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-foreground/40" />
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary/50" />
             <span>{item}</span>
           </li>
         ))}
@@ -1974,123 +2806,72 @@ function BriefListCard({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-function csvEscape(value: unknown) {
-  if (value === null || value === undefined) return "";
-  const text = String(value);
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-function artifactDownloadName(
-  artifact: ScenarioDataPackV1["artifacts"][number]
-) {
-  const extension = artifact.type === "data" ? "csv" : "json";
-  return `${artifact.id}.${extension}`;
-}
-
-function artifactDownloadLabel(
-  artifact: ScenarioDataPackV1["artifacts"][number]
-) {
-  return artifact.type === "data"
-    ? `${artifactDisplayLabel(artifact)} CSV`
-    : `${artifactDisplayLabel(artifact)} JSON`;
-}
-
-function artifactDownloadType(
-  artifact: ScenarioDataPackV1["artifacts"][number]
-) {
-  return artifact.type === "data"
-    ? "text/csv;charset=utf-8"
-    : "application/json;charset=utf-8";
-}
-
-function artifactDownloadContent(
-  artifact: ScenarioDataPackV1["artifacts"][number]
-) {
-  const table = artifactTableContent(artifact);
-  if (table) return tableToCsv(table);
-  return artifactTextContent(artifact);
-}
-
-function artifactDisplayLabel(
-  artifact: ScenarioDataPackV1["artifacts"][number]
-) {
-  const subtype = artifact.subtype.toLocaleLowerCase("tr-TR");
-  if (artifact.type === "ai_ml" || artifact.type === "document") {
-    if (/response_pair|comparison|karşılaştır|karsilastir/.test(subtype)) {
-      return "Karşılaştırma materyali";
-    }
-    if (/conversation|transcript|chatbot/.test(subtype)) {
-      return "Konuşma materyali";
-    }
-    if (/rubric|rubrik|quality/.test(subtype)) {
-      return "Kısa rubrik";
-    }
-    if (/taxonomy|taksonomi|issue/.test(subtype)) {
-      return "Sorun türleri taksonomisi";
-    }
-    if (/instruction|yönerge|yonerge/.test(subtype)) {
-      return "Değerlendirme yönergesi";
-    }
-    if (/evaluation|feedback|note/.test(subtype)) {
-      return "Değerlendirme notu";
-    }
+function cleanCandidateTextContent(value: string) {
+  const trimmed = value.replace(/\s+/g, " ").trim();
+  if (!trimmed) return "";
+  if (/^(null|undefined|n\/a|na|empty|unavailable|candidate_hidden)$/i.test(trimmed)) {
+    return "";
   }
-  const labels: Record<string, string> = {
-    screen_mock: "Ekran mock'u",
-    wireframe_cards: "Wireframe kartları",
-    flow_map: "Akış haritası",
-    state_cards: "Durum kartları",
-    component_audit: "Bileşen denetimi",
-    accessibility_issue_cards: "Erişilebilirlik kartları",
-    decision_board: "Karar panosu",
-    data: "Örnek veri",
-    database: "Veri modeli",
-    code: /frontend|adapter|typescript|ui|map|terrain|layer/i.test(subtype)
-      ? "Frontend adapter"
-      : "Kod / adapter",
-    api: "API sözleşmesi",
-    observability: "Log ve metrik",
-    infrastructure: "Yapılandırma",
-    ui_ux: "UI durumları",
-    testing: "Test senaryoları",
-    architecture: "Sistem akışı",
-    product_research: "Ürün sinyalleri",
-    security: "Güvenlik bulgusu",
-    ai_ml: "Model değerlendirme",
-    device_system: "Cihaz telemetrisi",
-    document: "Teknik not",
-  };
-  return labels[artifact.type] ?? artifact.title;
+  if (/^\{[\s\S]*\}$/.test(trimmed) || /^\[[\s\S]*\]$/.test(trimmed)) {
+    return "";
+  }
+  return trimmed;
 }
 
-function friendlyArtifactFormatLabel(
-  artifact: ScenarioDataPackV1["artifacts"][number]
-) {
-  const value = artifact.languageOrFormat.toLocaleLowerCase("tr-TR");
-  if (value.includes("json")) return "JSON";
-  if (value.includes("typescript")) return "TypeScript";
-  if (value.includes("javascript")) return "JavaScript";
-  if (value.includes("csv")) return "CSV";
-  if (value.includes("text")) return "Metin";
-  return artifact.languageOrFormat;
+function CandidateObjectSummary({
+  title,
+  value,
+}: {
+  title: string;
+  value: unknown;
+}) {
+  const rows = objectSummaryRows(value);
+  if (!rows.length) return null;
+  return (
+    <div className="rounded-md border border-border bg-muted/20 p-3">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        {title}
+      </p>
+      <dl className="mt-2 space-y-1 text-xs leading-relaxed">
+        {rows.slice(0, 6).map(([key, rowValue]) => (
+          <div key={key} className="grid grid-cols-[90px_minmax(0,1fr)] gap-2">
+            <dt className="truncate font-medium text-muted-foreground">{key}</dt>
+            <dd className="break-words text-foreground/85">{rowValue}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
 }
 
-function workModeDisplayLabel(value: string) {
-  const labels: Record<string, string> = {
-    implement: "Uygula",
-    debug: "Debug et",
-    review: "İncele",
-    design: "Tasarla",
-    analyze: "Analiz et",
-    diagnose: "Teşhis et",
-    test: "Test et",
-    operate_respond: "Operasyonel yanıt ver",
-    migrate_integrate: "Entegre et",
-    plan_prioritize: "Planla / önceliklendir",
-    communicate_explain: "Açıkla / raporla",
-    research_experiment: "Araştır / dene",
-  };
-  return labels[value] ?? value;
+function objectSummaryRows(value: unknown): Array<[string, string]> {
+  if (!value) return [];
+  if (typeof value === "string") {
+    const cleaned = cleanCandidateTextContent(value);
+    return cleaned ? [["Değer", cleaned]] : [];
+  }
+  if (typeof value !== "object") return [["Değer", String(value)]];
+  return Object.entries(value as Record<string, unknown>)
+    .map(([key, item]) => [key, compactObjectValue(item)] as [string, string])
+    .filter(([, item]) => Boolean(item.trim()));
+}
+
+function compactObjectValue(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (Array.isArray(value)) {
+    return value
+      .map(compactObjectValue)
+      .filter(Boolean)
+      .slice(0, 4)
+      .join(", ");
+  }
+  if (typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>)
+      .slice(0, 4)
+      .map(([key, item]) => `${key}: ${compactObjectValue(item)}`)
+      .join("; ");
+  }
+  return String(value);
 }
 
 function uniqueStrings(items: string[]) {
@@ -2130,304 +2911,41 @@ type VisualArtifactContent =
       kind: "state_cards";
       cards: Array<{
         stateName: string;
-        platform: string;
+        platform?: string;
         currentBehavior: string;
-        issue: string;
-        userImpact: string;
-        designDecisionNeeded: string;
+        issue?: string;
+        userImpact?: string;
+        designDecisionNeeded?: string;
       }>;
     }
   | {
       kind: "component_audit";
       componentName: string;
       currentVariants: string[];
-      inconsistency: string;
-      designSystemDecision: string;
-      accessibilityImpact: string;
-      reuseRule: string;
+      inconsistency?: string;
+      designSystemDecision?: string;
+      accessibilityImpact?: string;
+      reuseRule?: string;
     }
   | {
       kind: "accessibility_issue_cards";
       issues: Array<{
-        issue: string;
-        affectedScreen: string;
-        evidence: string;
-        userImpact: string;
-        proposedFix: string;
-        severity: string;
+        issue?: string;
+        affectedScreen?: string;
+        evidence?: string;
+        userImpact?: string;
+        proposedFix?: string;
+        severity?: string;
       }>;
     }
   | {
       kind: "decision_board";
-      decision: string;
+      decision?: string;
       options: string[];
       tradeOffs: string[];
-      recommendedDirection: string;
-      rationale: string;
+      recommendedDirection?: string;
+      rationale?: string;
     };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === "object");
-}
-
-function stringOrUndefined(value: unknown) {
-  return typeof value === "string" ? value : undefined;
-}
-
-function stringArray(value: unknown) {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
-    : [];
-}
-
-function artifactVisualContent(
-  artifact: ScenarioDataPackV1["artifacts"][number]
-): VisualArtifactContent | null {
-  if (!artifact.content || typeof artifact.content !== "object") return null;
-  const raw = artifact.content as Record<string, unknown>;
-  const kind = typeof raw.kind === "string" ? raw.kind : artifact.type;
-  if (kind === "screen_mock") {
-    return {
-      kind,
-      device: stringOrUndefined(raw.device),
-      screenName: stringOrUndefined(raw.screenName),
-      context: stringOrUndefined(raw.context),
-      visibleElements: stringArray(raw.visibleElements),
-      states: Array.isArray(raw.states)
-        ? raw.states.filter(isRecord).map((state) => ({
-            state: stringOrUndefined(state.state),
-            behavior: stringOrUndefined(state.behavior),
-            trigger: typeof state.trigger === "string" ? state.trigger : null,
-          }))
-        : [],
-      annotations: stringArray(raw.annotations),
-      problems: stringArray(raw.problems),
-      accessibilityNotes: stringArray(raw.accessibilityNotes),
-      microcopyNotes: stringArray(raw.microcopyNotes),
-    };
-  }
-  if (kind === "wireframe_cards") {
-    return {
-      kind,
-      screenName: stringOrUndefined(raw.screenName),
-      layoutBlocks: stringArray(raw.layoutBlocks),
-      hierarchyNotes: stringArray(raw.hierarchyNotes),
-      frictionPoints: stringArray(raw.frictionPoints),
-      proposedFocusAreas: stringArray(raw.proposedFocusAreas),
-    };
-  }
-  if (kind === "flow_map") {
-    return {
-      kind,
-      steps: stringArray(raw.steps),
-      edges: stringArray(raw.edges),
-      branchStates: stringArray(raw.branchStates),
-      breakpoints: stringArray(raw.breakpoints),
-      platformDifferences: stringArray(raw.platformDifferences),
-    };
-  }
-  if (kind === "state_cards") {
-    const cards = Array.isArray(raw.cards) ? raw.cards : [];
-    return {
-      kind,
-      cards: cards.filter(isRecord).map((card) => ({
-        stateName: String(card.stateName ?? "State"),
-        platform: String(card.platform ?? "all"),
-        currentBehavior: String(card.currentBehavior ?? ""),
-        issue: String(card.issue ?? ""),
-        userImpact: String(card.userImpact ?? ""),
-        designDecisionNeeded: String(card.designDecisionNeeded ?? ""),
-      })),
-    };
-  }
-  if (kind === "component_audit") {
-    return {
-      kind,
-      componentName: String(raw.componentName ?? artifact.title),
-      currentVariants: stringArray(raw.currentVariants),
-      inconsistency: String(raw.inconsistency ?? ""),
-      designSystemDecision: String(raw.designSystemDecision ?? ""),
-      accessibilityImpact: String(raw.accessibilityImpact ?? ""),
-      reuseRule: String(raw.reuseRule ?? ""),
-    };
-  }
-  if (kind === "accessibility_issue_cards") {
-    const issues = Array.isArray(raw.issues) ? raw.issues : [];
-    return {
-      kind,
-      issues: issues.filter(isRecord).map((issue) => ({
-        issue: String(issue.issue ?? ""),
-        affectedScreen: String(issue.affectedScreen ?? ""),
-        evidence: String(issue.evidence ?? ""),
-        userImpact: String(issue.userImpact ?? ""),
-        proposedFix: String(issue.proposedFix ?? ""),
-        severity: String(issue.severity ?? "medium"),
-      })),
-    };
-  }
-  if (kind === "decision_board") {
-    return {
-      kind,
-      decision: String(raw.decision ?? artifact.title),
-      options: stringArray(raw.options),
-      tradeOffs: stringArray(raw.tradeOffs),
-      recommendedDirection: String(raw.recommendedDirection ?? ""),
-      rationale: String(raw.rationale ?? ""),
-    };
-  }
-  return null;
-}
-
-function artifactTextContent(
-  artifact: ScenarioDataPackV1["artifacts"][number]
-) {
-  if (typeof artifact.content === "string") return artifact.content;
-  return JSON.stringify(artifact.content, null, 2);
-}
-
-function artifactTableContent(
-  artifact: ScenarioDataPackV1["artifacts"][number]
-):
-  | {
-      tableName?: string;
-      description?: string;
-      columns: Array<{
-        name: string;
-        type?: string;
-        nullable?: boolean;
-        description?: string;
-      }>;
-      rows: Array<Record<string, unknown>>;
-    }
-  | null {
-  if (!artifact.content || typeof artifact.content !== "object") return null;
-  const raw = artifact.content as Record<string, unknown>;
-  if (!Array.isArray(raw.columns) || !Array.isArray(raw.rows)) return null;
-  if (raw.columns.length === 0 && raw.rows.length === 0) return null;
-  if (!["data", "database"].includes(artifact.type) && raw.rows.length === 0) return null;
-  return raw as NonNullable<ReturnType<typeof artifactTableContent>>;
-}
-
-function artifactApiContent(
-  artifact: ScenarioDataPackV1["artifacts"][number]
-): { method?: string; path?: string; request?: unknown; successResponse?: unknown; errorResponse?: unknown } | null {
-  if (!artifact.content || typeof artifact.content !== "object") return null;
-  const raw = artifact.content as Record<string, unknown>;
-  if (typeof raw.path !== "string" && typeof raw.method !== "string") return null;
-  return raw as NonNullable<ReturnType<typeof artifactApiContent>>;
-}
-
-function artifactCodeContent(
-  artifact: ScenarioDataPackV1["artifacts"][number]
-): { fileName?: string; code: string } | null {
-  if (!artifact.content || typeof artifact.content !== "object") return null;
-  const raw = artifact.content as Record<string, unknown>;
-  if (typeof raw.code !== "string") return null;
-  return {
-    fileName: typeof raw.fileName === "string" ? raw.fileName : undefined,
-    code: raw.code,
-  };
-}
-
-function artifactResponsePairContent(
-  artifact: ScenarioDataPackV1["artifacts"][number]
-): {
-  prompt?: string;
-  responses: Array<{ label?: string; speaker?: string; message?: string }>;
-} | null {
-  if (!artifact.content || typeof artifact.content !== "object") return null;
-  const raw = artifact.content as Record<string, unknown>;
-  if (raw.kind !== "response_pair" || !Array.isArray(raw.responses)) return null;
-  return {
-    prompt: typeof raw.prompt === "string" ? raw.prompt : undefined,
-    responses: raw.responses
-      .filter((response): response is Record<string, unknown> =>
-        Boolean(response && typeof response === "object")
-      )
-      .map((response, index) => ({
-        label:
-          typeof response.label === "string"
-            ? response.label
-            : `Yanıt ${String.fromCharCode(65 + index)}`,
-        speaker:
-          typeof response.speaker === "string" && !/^user$/i.test(response.speaker)
-            ? response.speaker
-            : "Chatbot",
-        message:
-          typeof response.message === "string"
-            ? response.message
-            : typeof response.text === "string"
-              ? response.text
-              : "",
-      })),
-  };
-}
-
-function artifactConversationContent(
-  artifact: ScenarioDataPackV1["artifacts"][number]
-): {
-  turns: Array<{
-    turn_id?: string;
-    speaker?: string;
-    message?: string;
-    expected_review_focus?: string;
-  }>;
-  expectedReviewFocus?: string[];
-} | null {
-  if (!artifact.content || typeof artifact.content !== "object") return null;
-  const raw = artifact.content as Record<string, unknown>;
-  if (!Array.isArray(raw.turns)) return null;
-  return {
-    turns: raw.turns
-      .filter((turn): turn is Record<string, unknown> =>
-        Boolean(turn && typeof turn === "object")
-      )
-      .map((turn) => ({
-        turn_id: typeof turn.turn_id === "string" ? turn.turn_id : undefined,
-        speaker: typeof turn.speaker === "string" ? turn.speaker : undefined,
-        message: typeof turn.message === "string" ? turn.message : undefined,
-        expected_review_focus:
-          typeof turn.expected_review_focus === "string"
-            ? turn.expected_review_focus
-            : undefined,
-      })),
-    expectedReviewFocus: Array.isArray(raw.expectedReviewFocus)
-      ? raw.expectedReviewFocus
-          .filter((item): item is string => typeof item === "string")
-      : undefined,
-  };
-}
-
-function artifactDocumentContent(
-  artifact: ScenarioDataPackV1["artifacts"][number]
-): { documentSections: Array<{ heading?: string; body?: string }> } | null {
-  if (!artifact.content || typeof artifact.content !== "object") return null;
-  const raw = artifact.content as Record<string, unknown>;
-  if (!Array.isArray(raw.documentSections)) return null;
-  return {
-    documentSections: raw.documentSections
-      .filter((section): section is Record<string, unknown> =>
-        Boolean(section && typeof section === "object")
-      )
-      .map((section) => ({
-        heading: typeof section.heading === "string" ? section.heading : undefined,
-        body: typeof section.body === "string" ? section.body : undefined,
-      })),
-  };
-}
-
-function tableToCsv(table: {
-  columns: Array<{ name: string }>;
-  rows: Array<Record<string, unknown>>;
-}) {
-  const headers = table.columns.map((column) => column.name);
-  return [
-    headers.join(","),
-    ...table.rows.map((row) =>
-      headers.map((header) => csvEscape(row[header])).join(",")
-    ),
-  ].join("\n");
-}
 
 function downloadTextFile(fileName: string, content: string, type: string) {
   const blob = new Blob([content], { type });
@@ -2441,7 +2959,7 @@ function downloadTextFile(fileName: string, content: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-function FocusedQuestionModal({
+export function FocusedQuestionModal({
   fieldCount,
   index,
   label,
@@ -2469,56 +2987,111 @@ function FocusedQuestionModal({
   hasNext: boolean;
 }) {
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
-  const stage = buildQuestionStage(label, index, fieldCount);
+  const stage = buildQuestionStage(index, fieldCount);
   const section = dataPack?.answerSections.find((item) => item.title === label);
-  const focusText = section?.prompt ?? buildQuestionFocusText(label);
-  const hintChips = section && dataPack
-    ? dataPackHintChips(section, dataPack)
-    : buildQuestionHintChips(label, scenarioBrief);
-  const placeholder = buildQuestionPlaceholder(label, section, dataPack);
+  const effectivePolicy = resolveEffectiveRequiredSections(
+    dataPack?.answerSections ?? []
+  );
+  const effectiveSection = section
+    ? {
+        ...section,
+        required:
+          effectivePolicy.sections.find(
+            (policy) => policy.sectionId === section.id
+          )?.effectiveRequired ?? false,
+      }
+    : undefined;
+  const sectionTitle = sourceOfTruthSectionTitle(label, section);
+  const focusText = sourceOfTruthSectionPrompt(section);
+  const materialResolution =
+    section && dataPack
+      ? resolveCandidateQuestionMaterials(section, dataPack)
+      : { artifacts: [], missingArtifactCount: 0 };
+  const placeholder = buildQuestionPlaceholder();
+  const reduce = useReducedMotion();
 
   React.useEffect(() => {
     textareaRef.current?.focus();
   }, [label]);
 
+  React.useEffect(() => {
+    if (!section) return;
+    reportMissingCandidateQuestionMaterials(
+      section.id,
+      materialResolution.missingArtifactCount
+    );
+  }, [materialResolution.missingArtifactCount, section]);
+
   return (
-    <div
+    /*
+     * Odak penceresi. Aday burada tek bir soruya cevap yazıyor — açılış
+     * hareketi bilinçli olarak "yerinden büyüyen" değil "aşağıdan yükselen":
+     * odak bir üst katmana taşındığı hissini veriyor ve kartın altında kalan
+     * listeyi kaybetmiyor.
+     */
+    <motion.div
       data-testid="answer-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/50 p-3 backdrop-blur-sm sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`${index + 1}. soru cevabı`}
+      initial={reduce ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={reduce ? undefined : { opacity: 0 }}
+      transition={{ duration: 0.2 }}
       onKeyDown={(event) => {
+        if (!shouldHandleCandidateModalShortcut(event.key, event.target)) return;
         if (event.key === "Escape") onClose();
       }}
       onMouseDown={(event) => {
         if (event.currentTarget === event.target) onClose();
       }}
     >
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-elevated">
-        <div className="flex items-start justify-between gap-4 border-b border-sky-100 dark:border-sky-900/50 bg-sky-50/70 dark:bg-sky-950/40 p-4">
+      <motion.div
+        className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-card border border-border bg-surface-overlay shadow-elevated"
+        initial={reduce ? false : { opacity: 0, y: 24, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={reduce ? undefined : { opacity: 0, y: 16, scale: 0.985 }}
+        transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-sky-100 bg-sky-50/70 p-5 dark:border-sky-900/50 dark:bg-sky-950/40">
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+            <p className="text-b4-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">
               Soru {index + 1} / {fieldCount} · {stage.stage}
             </p>
-            <h2 className="mt-1 text-xl font-semibold leading-tight text-foreground">
-              {stage.headline}
+            <h2 className="mt-1 font-display text-h6 leading-tight text-foreground">
+              {sectionTitle}
             </h2>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            <p className="mt-1 text-b3 text-muted-foreground">
               {stage.subline}
             </p>
+            {/* Soru içi ilerleme: pencerede kaybolmasın, kaçıncı sorudayız
+                başlıkta yazıyor ama çubuk onu bir bakışta veriyor. */}
+            <div
+              aria-hidden
+              className="mt-3 h-1 w-40 overflow-hidden rounded-full bg-sky-200/70 dark:bg-sky-900/60"
+            >
+              <motion.div
+                className="h-full rounded-full bg-sky-600 dark:bg-sky-400"
+                initial={false}
+                animate={{ width: `${((index + 1) / fieldCount) * 100}%` }}
+                transition={
+                  reduce ? { duration: 0 } : { duration: 0.4, ease: [0.16, 1, 0.3, 1] }
+                }
+              />
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="Kapat"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
           <div className="space-y-4">
             <BriefSection
               title="Senden beklenen"
@@ -2533,11 +3106,11 @@ function FocusedQuestionModal({
                 <div className="mt-2 flex flex-wrap gap-2">
                   {section.expectedResponseParts.map((part) => (
                     <Badge key={part} variant="outline">
-                      {answerPartLabel(part)}
+                      {part}
                     </Badge>
                   ))}
                   {usesSqlAnswer(section) && (
-                    <Badge className="bg-slate-900 text-white hover:bg-slate-900">
+                    <Badge className="bg-foreground text-background hover:bg-foreground">
                       SQL / pseudo-SQL beklenir
                     </Badge>
                   )}
@@ -2556,27 +3129,6 @@ function FocusedQuestionModal({
             </BriefSection>
 
             <BriefSection
-              title="Raporlanan belirtiler"
-              variant="symptoms"
-              icon={<Clock3 className="h-4 w-4" />}
-            >
-              {scenarioBrief.symptoms.length > 0 ? (
-                <ul className="space-y-1.5 text-sm leading-relaxed text-foreground">
-                  {scenarioBrief.symptoms.map((symptom) => (
-                    <li key={symptom} className="flex gap-2">
-                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-foreground/50" />
-                      <span>{symptom}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  Ek belirti paylaşılmadı.
-                </p>
-              )}
-            </BriefSection>
-
-            <BriefSection
               title="Bu bölümde odaklan"
               variant="focus"
               icon={<Sparkles className="h-4 w-4" />}
@@ -2585,27 +3137,9 @@ function FocusedQuestionModal({
                 {focusText}
               </p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                Bu bölümde cevaplayacağın konu: {label}
+                Bu bölümde cevaplayacağın konu: {sectionTitle}
               </p>
             </BriefSection>
-
-            {hintChips.length > 0 && (
-              <div className="space-y-2 rounded-lg border border-border bg-card p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  Düşünebileceğin kaynaklar
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {hintChips.map((chip) => (
-                    <span
-                      key={chip}
-                      className="rounded-full border border-border bg-slate-50 dark:bg-slate-800/50 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300"
-                    >
-                      {chip}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
 
             <div className="space-y-2">
               <Label htmlFor="focused-question-answer">Cevabını yaz</Label>
@@ -2614,9 +3148,9 @@ function FocusedQuestionModal({
                   ? responseModeGuidance(section)
                   : "Kısa ama kanıtlı yaz. Hangi kanıta bakacağını ve kararını nasıl vereceğini anlatman yeterli."}
               </p>
-              {section ? (
+              {effectiveSection ? (
                 <ResponseModeEditor
-                  section={section}
+                  section={effectiveSection}
                   value={value}
                   placeholder={placeholder}
                   onBlur={onTouched}
@@ -2641,21 +3175,26 @@ function FocusedQuestionModal({
           </div>
         </div>
 
-        <div className="flex flex-col-reverse gap-2 border-t border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col-reverse gap-2 border-t border-border bg-card/60 p-4 sm:flex-row sm:items-center sm:justify-between">
           <Button
             type="button"
             variant="outline"
             onClick={onClose}
-            data-testid="answer-save-draft"
+            data-testid="answer-close"
           >
-            Taslak olarak kaydet
+            Kapat
           </Button>
-          <Button type="button" onClick={hasNext ? onNext : onClose}>
+          <Button
+            type="button"
+            className="gap-1.5"
+            onClick={hasNext ? onNext : onClose}
+          >
             {hasNext ? "Sonraki adıma geç" : "Yanıtları gözden geçir"}
+            <ArrowRight className="h-4 w-4" />
           </Button>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -2689,7 +3228,7 @@ function ResponseModeEditor({
     );
   };
 
-  if (section.responseMode === "text" || section.responseMode === "structured_text") {
+  if (isScenarioAnswerSingleTextMode(section.responseMode)) {
     return (
       <Textarea
         id="focused-question-answer"
@@ -2760,14 +3299,14 @@ function BriefSection({
     default: "border-border bg-muted/20",
     expectation: "border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/80 dark:bg-emerald-950/40",
     problem: "border-amber-100 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-950/40",
-    symptoms: "border-border bg-slate-50/80 dark:bg-slate-800/50",
+    symptoms: "border-border bg-muted/70",
     focus: "border-sky-100 dark:border-sky-900/50 bg-sky-50/70 dark:bg-sky-950/40",
   }[variant];
   const iconClassName = {
     default: "bg-muted text-muted-foreground",
     expectation: "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300",
     problem: "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300",
-    symptoms: "bg-slate-200 text-slate-700 dark:text-slate-300",
+    symptoms: "bg-muted text-foreground",
     focus: "bg-sky-100 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300",
   }[variant];
   return (
@@ -2799,223 +3338,54 @@ function BriefSection({
   );
 }
 
-function buildQuestionStage(label: string, index: number, fieldCount: number) {
-  const normalized = label.toLocaleLowerCase("tr-TR");
-  if (/prompt|varyant/.test(normalized)) {
-    return {
-      stage: "Değerlendirme aşaması",
-      headline: "Prompt varyantlarının etkisini karşılaştır",
-      subline: simplifyQuestionLabel(label, "Kanıt, risk ve düzeltme önerisini ayır"),
-    };
-  }
-  if (/karşılaştır|karsilastir|yanıt a|yanıt b|tercih edilen yanıt|response comparison/.test(normalized)) {
-    return {
-      stage: "Değerlendirme aşaması",
-      headline: "Yanıtları kalite açısından karşılaştır",
-      subline: simplifyQuestionLabel(label, "Hangi yanıtın neden daha güvenilir olduğunu kanıtla"),
-    };
-  }
-  if (/konuşma|sohbet|yanıt|chatbot|issue|hata tür|bias|güvenlik/.test(normalized)) {
-    return {
-      stage: "Değerlendirme aşaması",
-      headline: /konuşma|sohbet/.test(normalized)
-        ? "Konuşmadaki sorunları sınıflandır"
-        : "Yanıt kalitesini ve riski değerlendir",
-      subline: simplifyQuestionLabel(label, "Kanıt, gerekçe ve düzeltme önerisini ayır"),
-    };
-  }
-  if (/metrik|model|problem|analiz|tespit|fark|teşhis/.test(normalized)) {
-    return {
-      stage: "Teşhis aşaması",
-      headline: "Fark nereden geliyor?",
-      subline: simplifyQuestionLabel(label, "Metrik tanımı ve model farklarını ayır"),
-    };
-  }
-  if (/çözüm|mimari|standart|kalıcı|öneri|risk/.test(normalized)) {
-    return {
-      stage: "Çözüm aşaması",
-      headline: "Kalıcı çözüm nasıl kurulur?",
-      subline: simplifyQuestionLabel(
-        label,
-        "Geçici fix yerine sürdürülebilir standardı düşün"
-      ),
-    };
-  }
-  if (/validation|doğrulama|test|tutarlılık|event|api|entegrasyon/.test(normalized)) {
-    return {
-      stage: "Doğrulama aşaması",
-      headline: "Bunu nasıl güvenceye alırsın?",
-      subline: simplifyQuestionLabel(
-        label,
-        "Event, API ve DB tutarlılığını kontrol et"
-      ),
-    };
-  }
-  if (/ekip|iletişim|feedback|lider|dokümantasyon|review|standard/.test(normalized)) {
-    return {
-      stage: "Ekip standardı",
-      headline: "Bu tekrar yaşanmasın diye nasıl çalışılır?",
-      subline: simplifyQuestionLabel(
-        label,
-        "Ekipler arası standardı ve iletişimi netleştir"
-      ),
-    };
-  }
-  if (index === fieldCount - 1) {
-    return {
-      stage: "Kapanış aşaması",
-      headline: "Kararını nasıl toparlarsın?",
-      subline: simplifyQuestionLabel(label, "Son cevabını kısa ve kanıta dayalı kur"),
-    };
-  }
+function buildQuestionStage(index: number, fieldCount: number) {
   return {
-    stage: "Cevap aşaması",
-    headline: label,
-    subline: "Bu bölümü kendi düşünme sıranla yanıtla",
+    stage: index === fieldCount - 1 ? "Kapanış" : "Cevap bölümü",
+    subline: "Yanıtını çalışma paketindeki materyallere dayandır.",
   };
 }
 
-function buildQuestionFocusText(label: string) {
-  const normalized = label.toLocaleLowerCase("tr-TR");
-  if (/konuşma|sohbet|yanıt|chatbot|issue|hata tür|bias|güvenlik/.test(normalized)) {
-    return "Yanıtı konuşma kanıtına göre değerlendir; hata kategorisi, risk ve düzeltme önerisini ayır.";
-  }
-  if (/metrik|model|problem|analiz|tespit|fark|teşhis/.test(normalized)) {
-    return "Farklı kaynakların neden farklı sonuç gösteriyor olabileceğini ayır.";
-  }
-  if (/çözüm|mimari|standart|kalıcı|öneri|risk/.test(normalized)) {
-    return "Geçici düzeltme yerine tekrar bozulmayacak bir standart veya çözüm düşün.";
-  }
-  if (/validation|doğrulama|test|tutarlılık|event|api|entegrasyon/.test(normalized)) {
-    return "Kayıtların, servislerin veya raporların aynı sonucu üretip üretmediğini hangi kontrollerle doğrulayacağını anlat.";
-  }
-  if (/ekip|iletişim|feedback|lider|dokümantasyon|review|standard/.test(normalized)) {
-    return "Bu problem tekrar yaşanmasın diye ekiplerin nasıl ortak standartla çalışacağını açıkla.";
-  }
-  return "Bu soruda senden beklenen ana kararı ve bu kararı hangi kanıtla vereceğini açıkla.";
-}
-
-function buildQuestionHintChips(label: string, scenarioBrief: CandidateScenarioBrief) {
-  const labelText = label.toLocaleLowerCase("tr-TR");
-  const scenarioText =
-    `${scenarioBrief.problem} ${scenarioBrief.task}`.toLocaleLowerCase("tr-TR");
-  const text = `${labelText} ${scenarioText}`;
-  if (/chatbot|conversation|konuşma|sohbet|yanıt|response|bias|güvenlik|feedback|geri bildirim/.test(text)) {
-    return [
-      "Yanıt/mesaj referansı",
-      "Hata kategorisi",
-      "Kanıt alıntısı",
-      "Risk / kullanıcı etkisi",
-      "Düzeltme önerisi",
-    ];
-  }
-  if (/ekip|iletişim|feedback|review|dokümantasyon|standard/.test(labelText)) {
-    return [
-      "Review checklist",
-      "Documentation",
-      "Sahiplik",
-      "Change log",
-      "Ekip iletişimi",
-    ];
-  }
-  if (/validation|doğrulama|tutarlılık|event|api|entegrasyon|test/.test(labelText)) {
-    return [
-      "Zorunlu alanlar",
-      "Duplicate kayıt",
-      "Event/API mismatch",
-      "Reconciliation",
-      "Test veya alert",
-    ];
-  }
-  if (/çözüm|mimari|standart|kalıcı|version|migration/.test(labelText)) {
-    return [
-      "Source of truth",
-      "Metric dictionary",
-      "Shared compute/report layer",
-      "Versioning",
-      "Migration plan",
-    ];
-  }
-  if (/metric|metrik|report|rapor|dashboard|api|source of truth/.test(text)) {
-    if (/validation|doğrulama|tutarlılık|event|api|entegrasyon|test/.test(labelText)) {
-      return [
-        "Zorunlu alanlar",
-        "Duplicate kayıt",
-        "Event/API mismatch",
-        "Reconciliation",
-        "Test veya alert",
-      ];
-    }
-    if (/çözüm|mimari|standart|kalıcı|version|migration/.test(labelText)) {
-      return [
-        "Source of truth",
-        "Metric dictionary",
-        "Shared compute/report layer",
-        "Versioning",
-        "Migration plan",
-      ];
-    }
-    return [
-      "Dashboard query",
-      "Backend report API",
-      "DB/event kayıtları",
-      "Metrik tanımı",
-      "Tarih/segment farkı",
-    ];
-  }
-  if (/funnel|event|sql|segment|cohort|dashboard/.test(text)) {
-    return [
-      "SQL kontrolü",
-      "Event adları",
-      "Dashboard metriği",
-      "Segment filtresi",
-      "Zaman aralığı",
-    ];
-  }
-  return ["Kanıt", "Kaynak", "Risk", "Karar", "Sonraki adım"];
-}
-
-function dataPackHintChips(
+export function dataPackMaterialReferences(
   section: ScenarioDataPackV1["answerSections"][number],
   dataPack: ScenarioDataPackV1
 ) {
-  return section.relevantArtifactIds
-    .map((artifactId) => dataPack.artifacts.find((artifact) => artifact.id === artifactId))
-    .filter((artifact): artifact is ScenarioDataPackV1["artifacts"][number] => Boolean(artifact))
-    .flatMap((artifact) => {
-      const table = artifactTableContent(artifact);
-      if (table) {
-        return table.columns.slice(0, 5).map((column) => `${artifact.title}: ${column.name}`);
-      }
-      const api = artifactApiContent(artifact);
-      if (api) return [`${api.method ?? "GET"} ${api.path ?? artifact.title}`];
-      const code = artifactCodeContent(artifact);
-      if (code?.fileName) return [code.fileName];
-      const responsePair = artifactResponsePairContent(artifact);
-      if (responsePair) {
-        return [
-          ...(responsePair.prompt ? ["Kullanıcı sorusu"] : []),
-          ...responsePair.responses.map(
-            (response, index) =>
-              response.label ?? `Yanıt ${String.fromCharCode(65 + index)}`
-          ),
-        ].slice(0, 5);
-      }
-      const conversation = artifactConversationContent(artifact);
-      if (conversation) {
-        return conversation.turns
-          .slice(0, 5)
-          .map((turn, index) => `${turn.turn_id ?? `T${index + 1}`}: ${turn.speaker ?? "Mesaj"}`);
-      }
-      const document = artifactDocumentContent(artifact);
-      if (document) {
-        return document.documentSections
-          .slice(0, 4)
-          .map((section) => `${artifact.title}: ${section.heading ?? "Not"}`);
-      }
-      return [artifact.title];
-    })
-    .slice(0, 10);
+  return resolveCandidateQuestionMaterials(section, dataPack).artifacts.map(
+    candidateArtifactMaterialLabel
+  );
+}
+
+export function resolveCandidateQuestionMaterials(
+  section: ScenarioDataPackV1["answerSections"][number],
+  dataPack: ScenarioDataPackV1
+) {
+  const visibleArtifactsById = new Map(
+    candidateVisibleArtifacts(dataPack).map((artifact) => [artifact.id, artifact])
+  );
+  const artifacts: ScenarioDataPackV1["artifacts"] = [];
+  let missingArtifactCount = 0;
+
+  for (const artifactId of section.relevantArtifactIds) {
+    const artifact = visibleArtifactsById.get(artifactId);
+    if (artifact) {
+      artifacts.push(artifact);
+    } else {
+      missingArtifactCount += 1;
+    }
+  }
+
+  return { artifacts, missingArtifactCount };
+}
+
+export function reportMissingCandidateQuestionMaterials(
+  answerSectionId: string,
+  missingArtifactCount: number,
+  warn: (message: string, context: Record<string, unknown>) => void = console.warn
+) {
+  if (process.env.NODE_ENV === "production" || missingArtifactCount < 1) return;
+  warn("Some question materials are unavailable in the candidate package.", {
+    answerSectionId,
+    missingArtifactCount,
+  });
 }
 
 function usesSqlAnswer(section: ScenarioDataPackV1["answerSections"][number]) {
@@ -3039,101 +3409,12 @@ function isGeospatialFrontendSection(
   );
 }
 
-function responseModeGuidance(
-  section: ScenarioDataPackV1["answerSections"][number]
-) {
-  switch (section.responseMode) {
-    case "sql_and_findings":
-    case "sql":
-      return "SQL/pseudo-SQL, bulgu ve gerekçeyi ayır. Hangi tablo/alanı kullandığını açık yaz.";
-    case "code":
-    case "code_and_explanation":
-      return "Kod veya pseudo-code ile çözüm akışını göster; validation, hata davranışı ve edge-case gerekçesini kısa açıkla.";
-    case "api_design":
-      return "Endpoint/method, request/response alanları, validation kuralı ve error response kararını netleştir.";
-    case "test_plan":
-      return "Test başlığı, input veya önkoşul, beklenen sonuç ve edge-case ayrımını yaz.";
-    case "ui_decision":
-      return isGeospatialFrontendSection(section)
-        ? "Yükleniyor, boş, kısmi/stale ve hata durumlarını; harita katmanı, KPI ve kullanıcı etkisiyle açıkla."
-        : "Yükleniyor, boş, başarılı ve hata durumu kararlarını; metrik açıklamasını ve kullanıcı etkisini belirt.";
-    case "issue_evidence_recommendation":
-    case "conversation_annotation":
-    case "response_quality_review":
-    case "safety_bias_review":
-      return "Hata kategorisi, mesaj/yanıt kanıtı, gerekçe, kullanıcı etkisi ve önerilen düzeltmeyi ayrı alanlarda yaz.";
-    case "prompt_rewrite_with_rationale":
-      return "Önerdiğin prompt/yanıt düzeltmesini, kanıtını, riskini ve gerekçeni ayır.";
-    case "rubric_review":
-      return "Rubrik ölçütünü, konuşma kanıtını, kararını ve belirsiz noktayı yapılandırılmış şekilde yaz.";
-    default:
-      return "Kısa ama kanıtlı yaz. Hangi materyale baktığını, kararı ve riski açıkça ayır.";
+function responseModeGuidance(section: ScenarioAnswerSection) {
+  const parts = expectedResponsePartLabels(section).slice(0, 6);
+  if (parts.length > 0) {
+    return `Yanıtını beklenen parçalara göre yapılandır: ${parts.join(", ")}.`;
   }
-}
-
-function answerPartLabel(
-  part: ScenarioDataPackV1["answerSections"][number]["expectedResponseParts"][number]
-) {
-  const labels: Record<string, string> = {
-    sql: "SQL / pseudo-SQL",
-    "SQL/pseudo-SQL": "SQL / pseudo-SQL",
-    finding: "Bulgu",
-    bulgu: "Bulgu",
-    reasoning: "Gerekçe",
-    "gerekçe": "Gerekçe",
-    risk: "Risk",
-    recommendation: "Öneri",
-    "öneri": "Öneri",
-    metric: "Metrik",
-    "test case": "Test senaryosu",
-    validation: "Doğrulama",
-    "kod/pseudo-code": "Kod / pseudo-code",
-    "endpoint/method": "Endpoint / method",
-    "request/response": "Request / response",
-    "error handling": "Error handling",
-    loading: "Yükleniyor durumu",
-    empty: "Boş durum",
-    success: "Başarılı durum",
-    error: "Hata durumu",
-    filters: "Filtreler",
-    "user action": "Kullanıcı aksiyonu",
-    "input/precondition": "Ön koşul / test girdisi",
-    "expected result": "Beklenen sonuç",
-    "edge-case": "Uç durum",
-    "edge cases": "Uç durumlar",
-    "TypeScript data model": "TypeScript veri modeli",
-    "normalization rule": "Normalizasyon kuralı",
-    "coordinate validation": "Koordinat doğrulama",
-    "map-chart sync behavior": "Harita-grafik senkronizasyonu",
-    "partial/stale response handling": "Kısmi/stale response davranışı",
-    "performance bottleneck": "Performans darboğazı",
-    "Web Worker/WebGL strategy": "Web Worker/WebGL stratejisi",
-    "clustering/LOD/decimation plan": "Clustering/LOD/decimation planı",
-    metrics: "Metrikler",
-    "test cases": "Test senaryoları",
-    "state davranışı": "State davranışı",
-    "kullanıcı etkisi": "Kullanıcı etkisi",
-    "trade-off": "Trade-off",
-    "beklenen sonuç": "Beklenen sonuç",
-    decision_or_preferred_response: "Karar / tercih edilen yanıt",
-    issue_category: "Sorun kategorisi",
-    evidence_quote_or_turn_reference: "Kanıt alıntısı / mesaj referansı",
-    rationale: "Gerekçe",
-    risk_or_impact: "Risk / kullanıcı etkisi",
-    risk_or_user_impact: "Risk / kullanıcı etkisi",
-    recommended_fix: "Önerilen düzeltme",
-    uncertainty_or_missing_info: "Belirsizlik / eksik bilgi",
-    short_decision_or_quality_summary: "Kısa karar / kalite özeti",
-    evidence_quote_or_message_reference: "Kanıt / mesaj referansı",
-    failure_mode_or_issue_type: "Failure mode / hata türü",
-    additional_validation_or_retest: "Ek doğrulama / retest önerisi",
-    risk_priority_summary: "Öncelikli risk özeti",
-    issue_classification: "Sorun sınıflandırması",
-    tradeoff_analysis: "Trade-off analizi",
-    rubric_or_quality_standard: "Rubrik / kalite standardı",
-    research_team_note: "Araştırma ekibine kısa not",
-  };
-  return labels[part] ?? part;
+  return "Yanıtını verilen materyale ve bölüm yönergesine göre yapılandır.";
 }
 
 type ResponseModePart = {
@@ -3146,7 +3427,23 @@ type ResponseModePart = {
   monospace?: boolean;
 };
 
-function responseModeParts(
+export function responseModeParts(
+  section: ScenarioDataPackV1["answerSections"][number]
+): ResponseModePart[] {
+  const expectedParts = responsePartsFromExpectedParts(section);
+  if (expectedParts.length) return withoutResponseModePlaceholders(expectedParts);
+
+  const modeParts = responseModeSpecificParts(section);
+  if (modeParts.length) return withoutResponseModePlaceholders(modeParts);
+
+  return withoutResponseModePlaceholders([genericAnswerPart(section)]);
+}
+
+function withoutResponseModePlaceholders(parts: ResponseModePart[]) {
+  return parts.map((part) => ({ ...part, placeholder: "" }));
+}
+
+function responseModeSpecificParts(
   section: ScenarioDataPackV1["answerSections"][number]
 ): ResponseModePart[] {
   switch (section.responseMode) {
@@ -3192,7 +3489,7 @@ function responseModeParts(
           required: section.required,
           placeholder: isGeospatialFrontendSection(section)
             ? "timeRange, viewport, layerType, baseStationId, kpi ..."
-            : "from, to, entityId ...",
+            : "Materyaldeki ilgili input, query veya request alanlarını yaz.",
           testId: "answer-api-input",
         },
         {
@@ -3201,7 +3498,7 @@ function responseModeParts(
           required: section.required,
           placeholder: isGeospatialFrontendSection(section)
             ? "{ layers, measurementPoints, terrainProfile, stale, partial }"
-            : "{ metric_id, value, unit, status }",
+            : "{ materyaldeki başarı response alanları }",
           testId: "answer-api-success",
           monospace: true,
         },
@@ -3253,7 +3550,7 @@ function responseModeParts(
           id: "title",
           label: "Test başlığı",
           required: section.required,
-          placeholder: "Örn. Invalid date range returns validation error",
+          placeholder: "Örn. Materyaldeki risk için beklenen davranışı doğrula",
           testId: "answer-test-title",
           singleLine: true,
         },
@@ -3268,7 +3565,7 @@ function responseModeParts(
           id: "expected_result",
           label: "Beklenen sonuç",
           required: section.required,
-          placeholder: "Beklenen API/UI/metric davranışı nedir?",
+          placeholder: "Beklenen davranışı verilen materyale göre yaz.",
           testId: "answer-test-expected",
         },
         {
@@ -3340,14 +3637,65 @@ function responseModeParts(
     case "rubric_review":
       return aiEvaluationResponseModeParts(section);
     default:
-      return section.expectedResponseParts.map((part, index) => ({
-        id: slugPartId(part, index),
-        label: answerPartLabel(part),
-        required: section.required,
-        placeholder: `${answerPartLabel(part)} cevabını yaz.`,
-        testId: "answer-text-editor",
-      }));
+      return [];
   }
+}
+
+function genericAnswerPart(
+  section: ScenarioDataPackV1["answerSections"][number]
+): ResponseModePart {
+  return {
+    id: "answer",
+    label: "Yanıtın",
+    required: section.required,
+    placeholder: "Yanıtını verilen materyal ve bölüm yönergesine göre yaz.",
+    testId: "answer-text-editor",
+  };
+}
+
+function isAiEvaluationResponseMode(
+  responseMode: ScenarioDataPackV1["answerSections"][number]["responseMode"]
+) {
+  return [
+    "issue_evidence_recommendation",
+    "conversation_annotation",
+    "response_quality_review",
+    "safety_bias_review",
+    "prompt_rewrite_with_rationale",
+    "rubric_review",
+  ].includes(responseMode);
+}
+
+function responsePartsFromExpectedParts(
+  section: ScenarioDataPackV1["answerSections"][number]
+): ResponseModePart[] {
+  const seen = new Set<string>();
+  return section.expectedResponseParts
+    .map((part) => String(part).trim())
+    .filter((part) => {
+      const key = part.toLocaleLowerCase("tr-TR");
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .map((part, index) => {
+      return {
+        id: answerPartFieldId(part, index),
+        label: part,
+        required: section.required,
+        placeholder: "",
+        testId: "answer-text-editor",
+        monospace: isCodeLikeExpectedPart(part),
+      };
+    });
+}
+
+function answerPartFieldId(part: string, index: number) {
+  return scenarioAnswerPartId(part, index);
+}
+
+function isCodeLikeExpectedPart(part: string) {
+  return /sql|code|kod|pseudo|json|schema|api|endpoint|typescript|javascript/i.test(part);
 }
 
 function aiEvaluationResponseModeParts(
@@ -3505,275 +3853,156 @@ function aiEvaluationResponseModeParts(
   return parts.filter((part) => desired.has(part.id));
 }
 
-function parseStructuredAnswer(value: string, parts: ResponseModePart[]) {
+export function parseStructuredAnswer(value: string, parts: ResponseModePart[]) {
   const result: Record<string, string> = {};
   if (!value.trim()) return result;
   for (let index = 0; index < parts.length; index += 1) {
     const part = parts[index];
     const next = parts[index + 1];
-    const start = new RegExp(`^### ${escapeRegExp(part.label)}\\s*$`, "im");
+    const start = new RegExp(
+      `^### ${escapeRegExp(part.label)}[^\\S\\r\\n]*$`,
+      "im"
+    );
     const startMatch = value.match(start);
     if (!startMatch || startMatch.index === undefined) continue;
     const contentStart = startMatch.index + startMatch[0].length;
     const remaining = value.slice(contentStart);
     const endMatch = next
-      ? remaining.match(new RegExp(`\\n### ${escapeRegExp(next.label)}\\s*$`, "im"))
+      ? remaining.match(
+          new RegExp(
+            `\\n### ${escapeRegExp(next.label)}[^\\S\\r\\n]*$`,
+            "im"
+          )
+        )
       : null;
-    result[part.id] = (endMatch && endMatch.index !== undefined
+    let content = endMatch && endMatch.index !== undefined
       ? remaining.slice(0, endMatch.index)
-      : remaining
-    ).trim();
+      : remaining;
+    if (content.startsWith("\n")) content = content.slice(1);
+    if (endMatch && content.endsWith("\n")) content = content.slice(0, -1);
+    result[part.id] = content;
   }
   if (Object.keys(result).length === 0 && parts[0]) {
-    result[parts[0].id] = value.trim();
+    result[parts[0].id] = value;
   }
   return result;
 }
 
-function composeStructuredAnswer(
+export function composeStructuredAnswer(
   parts: ResponseModePart[],
   values: Record<string, string>
 ) {
   return parts
     .map((part) => {
-      const value = values[part.id]?.trim() ?? "";
+      const value = values[part.id] ?? "";
       return value ? `### ${part.label}\n${value}` : "";
     })
     .filter(Boolean)
     .join("\n\n");
 }
 
+const EDITABLE_KEYBOARD_TARGET_SELECTOR = [
+  "input",
+  "textarea",
+  "select",
+  '[contenteditable]:not([contenteditable="false"])',
+  '[role="textbox"]',
+  '[role="combobox"]',
+  '[data-keyboard-editable="true"]',
+  "[data-code-editor]",
+  ".monaco-editor",
+  ".CodeMirror",
+].join(",");
+
+export function isEditableKeyboardTarget(target: EventTarget | null) {
+  if (!target) return false;
+  const candidate = target as EventTarget & {
+    closest?: (selector: string) => Element | null;
+    parentElement?: { closest?: (selector: string) => Element | null } | null;
+  };
+  const element =
+    typeof candidate.closest === "function" ? candidate : candidate.parentElement;
+  if (!element || typeof element.closest !== "function") return false;
+  return Boolean(element.closest(EDITABLE_KEYBOARD_TARGET_SELECTOR));
+}
+
+export function shouldHandleCandidateModalShortcut(
+  key: string,
+  target: EventTarget | null
+) {
+  if (key === "Escape") return true;
+  return !isEditableKeyboardTarget(target);
+}
+
+export function buildCandidateScenarioAnswerSubmissions(
+  sections: ReadonlyArray<ScenarioAnswerSection>,
+  answers: Readonly<Record<string, string>>
+): ScenarioAnswerSubmission[] {
+  return sections.map((section) =>
+    candidateScenarioAnswerSubmission(section, answers[section.title] ?? "")
+  );
+}
+
+function candidateScenarioAnswerSubmission(
+  section: ScenarioAnswerSection,
+  value: string
+): ScenarioAnswerSubmission {
+  if (isScenarioAnswerSingleTextMode(section.responseMode)) {
+    return {
+      answerSectionId: section.id,
+      label: section.title,
+      value,
+      parts: {},
+    };
+  }
+
+  const partDefinitions = responseModeParts(section);
+  const parsedParts = parseStructuredAnswer(value, partDefinitions);
+  return {
+    answerSectionId: section.id,
+    label: section.title,
+    value,
+    parts: Object.fromEntries(
+      partDefinitions.map((part) => [part.id, parsedParts[part.id] ?? ""])
+    ),
+  };
+}
+
 function isScenarioAnswerComplete(
-  section: ScenarioDataPackV1["answerSections"][number] | undefined,
+  section: ScenarioAnswerSection | undefined,
   value: string
 ) {
-  const trimmed = value.trim();
-  if (!section) return Boolean(trimmed);
-  if (!section.required) return true;
-  if (section.responseMode === "text" || section.responseMode === "structured_text") {
-    return trimmed.length >= 30;
-  }
-  const parts = responseModeParts(section).filter((part) => part.required);
-  const values = parseStructuredAnswer(value, parts);
-  return parts.every((part) => (values[part.id] ?? "").trim().length >= 2);
+  if (!section) return value.trim().length > 0;
+  return validateScenarioAnswerSection(
+    section,
+    candidateScenarioAnswerSubmission(section, value)
+  ).complete;
 }
 
 function scenarioAnswerWarning(
   value: string,
-  section: ScenarioDataPackV1["answerSections"][number] | undefined
+  section: ScenarioDataPackV1["answerSections"][number] | undefined,
+  effectiveRequired = section?.required === true
 ) {
-  if (section?.required && !isScenarioAnswerComplete(section, value)) {
-    return "Bu bölüm zorunlu. Devam etmek için beklenen parçaları doldurun; taslağı yine de kaydedebilirsiniz.";
+  if (section) {
+    const validation = validateScenarioAnswerSection(
+      section,
+      candidateScenarioAnswerSubmission(section, value),
+      { effectiveRequired }
+    );
+    if (effectiveRequired && !validation.complete) {
+      return "Bu bölüm zorunlu. Başvuruyu göndermeden önce beklenen parçaları doldurun; taslağı yine de kaydedebilirsiniz.";
+    }
   }
   return answerQualityWarning(value, "scenario");
-}
-
-function slugPartId(value: string, index: number) {
-  return (
-    value
-      .toLocaleLowerCase("tr-TR")
-      .replace(/ğ/g, "g")
-      .replace(/ü/g, "u")
-      .replace(/ş/g, "s")
-      .replace(/ı/g, "i")
-      .replace(/ö/g, "o")
-      .replace(/ç/g, "c")
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/^_+|_+$/g, "") || `part_${index + 1}`
-  );
 }
 
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function buildQuestionPlaceholder(
-  label: string,
-  section?: ScenarioDataPackV1["answerSections"][number],
-  dataPack?: ScenarioDataPackV1
-) {
-  if (section) {
-    const sources = dataPack
-      ? dataPackHintChips(section, dataPack).slice(0, 4).join(", ")
-      : "ilgili çalışma materyalleri";
-    if (section.responseMode === "code_and_explanation") {
-      return `Örn.\n// ${sources} için pseudo-code\nfunction validateInput(input) {\n  // edge-case ve hata yönetimini burada açıklarım\n}\n\nKısa açıklama: Bu değişiklik ... riskini azaltır.`;
-    }
-    if (section.responseMode === "api_design") {
-      return isGeospatialFrontendSection(section)
-        ? `Örn. ${sources} için TypeScript veri modelini, response normalization kuralını, eksik koordinat/duplicate ölçüm validasyonunu ve partial/stale response davranışını ayırırım.`
-        : `Örn. ${sources} için GET/POST davranışını, request/response alanlarını, validation hatasını ve status code kararını ayırırım.`;
-    }
-    if (usesSqlAnswer(section)) {
-      return `Örn. Önce ${sources} üzerinden SQL/pseudo-SQL sorgusunu kurar, sonra ana bulguyu ve gerekçeyi açıklarım.`;
-    }
-    if (section.responseMode === "test_plan") {
-      return isGeospatialFrontendSection(section)
-        ? `Örn. ${sources} için Web Worker/WebGL stratejisini, viewport filtering kararını, render latency/FPS metriklerini ve eksik koordinat/duplicate nokta testlerini ayırırım.`
-        : `Örn. ${sources} için happy path, uç durum ve regression testlerini ayırır; beklenen sonucu net yazarım.`;
-    }
-    if (section.responseMode === "ui_decision") {
-      return isGeospatialFrontendSection(section)
-        ? `Örn. ${sources} için yükleniyor/boş/kısmi/stale/hata durumlarını, katman görünürlüğünü, seçili baz istasyonu davranışını ve gerekçeyi ayırırım.`
-        : `Örn. ${sources} için yükleniyor/boş/hata/başarılı durumlarını, metrik açıklamasını ve kullanıcıya gösterilecek aksiyonu ayırırım.`;
-    }
-    if (
-      [
-        "issue_evidence_recommendation",
-        "conversation_annotation",
-        "response_quality_review",
-        "safety_bias_review",
-        "prompt_rewrite_with_rationale",
-        "rubric_review",
-      ].includes(section.responseMode)
-    ) {
-      if (section.expectedResponseParts.includes("decision_or_preferred_response")) {
-        return `Örn. ${sources} materyalinde Yanıt B'yi tercih ederim; Yanıt A'daki riskli ifadeyi kanıt gösterir, gerekçeyi ve daha güvenli düzeltmeyi ayırırım.`;
-      }
-      return `Örn. ${sources} materyalindeki T2 yanıtını kanıt gösterir; hata kategorisini, gerekçeyi, kullanıcı etkisini ve önerilen düzeltmeyi ayrı yazarım.`;
-    }
-    return `Örn. ${sources} materyallerinden doğrulama ve risk kontrollerini ayırır, önerimi kanıtla açıklarım.`;
-  }
-  const normalized = label.toLocaleLowerCase("tr-TR");
-  if (/konuşma|sohbet|yanıt|chatbot|issue|hata tür|bias|güvenlik/.test(normalized)) {
-    return "Örn. T2 yanıtında kesin ve kanıtsız bir iddia var; T3 bu iddianın çelişebileceğini gösteriyor...";
-  }
-  if (/metrik|model|problem|analiz|tespit|fark|teşhis/.test(normalized)) {
-    return "Örn. Önce dashboard query ile backend report API'nin aynı metrik tanımını kullanıp kullanmadığını kontrol ederim...";
-  }
-  if (/çözüm|mimari|standart|kalıcı|öneri|risk/.test(normalized)) {
-    return "Örn. Kısa vadede farkı izole eder, kalıcı çözüm için ortak metrik sözlüğü ve compute standardı öneririm...";
-  }
-  if (/validation|doğrulama|test|tutarlılık|event|api|entegrasyon/.test(normalized)) {
-    return "Örn. Event, API ve DB kayıtlarını aynı örnek kayıtlar üzerinden karşılaştırır; duplicate ve eksik alan kontrolleri eklerim...";
-  }
-  if (/ekip|iletişim|feedback|lider|dokümantasyon|review|standard/.test(normalized)) {
-    return "Örn. Metrik değişiklikleri için review checklist, sahiplik ve dokümantasyon standardı oluştururum...";
-  }
-  return "Kendi düşünme sıranla yaz. Önce neyi kontrol edersin, hangi kanıtı ararsın, kararı nasıl verirsin?";
-}
-
-function simplifyQuestionLabel(label: string, fallback: string) {
-  const trimmed = label.trim();
-  if (!trimmed) return fallback;
-  return trimmed.length > 90 ? fallback : trimmed;
-}
-
-function buildCandidateScenarioBrief(
-  scenarioPackage: PackageWithJob
-): CandidateScenarioBrief {
-  if (scenarioPackage.scenarioDataPack) {
-    return {
-      problem: scenarioPackage.scenarioDataPack.candidateBrief.problem,
-      symptoms: [
-        ...scenarioPackage.scenarioDataPack.publicFacts.slice(0, 3),
-        ...scenarioPackage.scenarioDataPack.artifacts
-          .slice(0, 4)
-          .map((artifact) => `${artifact.type}: ${artifact.title}`),
-      ],
-      task: [
-        scenarioPackage.scenarioDataPack.candidateBrief.task,
-        `Beklenen çıktı: ${scenarioPackage.scenarioDataPack.candidateBrief.expectedDeliverables.join(", ")}`,
-      ].join(" "),
-    };
-  }
-  const problem =
-    scenarioPackage.problemContext?.trim() ||
-    "Bu teknik senaryoda bildirilen problemi kendi yaklaşımınla değerlendir.";
-  return {
-    problem,
-    symptoms: dedupeVisibleSymptoms(problem, scenarioPackage.reportedProblemJson),
-    task:
-      scenarioPackage.candidateTask?.trim() ||
-      "Problemi nasıl analiz edeceğini, hangi kanıtlara bakacağını ve nasıl karar vereceğini açıkla.",
-  };
-}
-
-function buildEnglishScenarioContext(scenarioPackage: PackageWithJob) {
-  const problem = scenarioPackage.problemContext?.trim() ?? "";
-  const symptoms = dedupeVisibleSymptoms(
-    problem,
-    scenarioPackage.reportedProblemJson
-  ).slice(0, 2);
-  const task = scenarioPackage.candidateTask?.trim() ?? "";
-  const context = [problem, ...symptoms].filter(Boolean).join(" ") || task;
-  const compactContext = context.replace(/\s+/g, " ").trim();
-  if (!compactContext) return null;
-  if (compactContext.length <= 360) return compactContext;
-  return `${compactContext.slice(0, 357).trim()}...`;
-}
-
-function dedupeVisibleSymptoms(problem: string, symptoms: string[]) {
-  const problemKey = normalizeVisibleBriefText(problem);
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const symptom of symptoms) {
-    const trimmed = symptom.trim();
-    if (!trimmed) continue;
-    const key = normalizeVisibleBriefText(trimmed);
-    if (!key || seen.has(key)) continue;
-    if (key === problemKey || problemKey.includes(key) || key.includes(problemKey)) {
-      continue;
-    }
-    seen.add(key);
-    result.push(trimmed);
-  }
-  return result;
-}
-
-function normalizeVisibleBriefText(value: string) {
-  return value
-    .toLocaleLowerCase("tr-TR")
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function SeniorReviewCasePreview({
-  reviewCase,
-}: {
-  reviewCase: NonNullable<ReadyScenarioPackage["seniorReviewCaseJson"]>;
-}) {
-  return (
-    <div className="space-y-3">
-      <div>
-        <p className="font-medium text-foreground">{reviewCase.caseTitle}</p>
-        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-          {reviewCase.caseContext}
-        </p>
-      </div>
-      <div className="rounded-md border border-amber-100 dark:border-amber-900/50 bg-amber-50/60 dark:bg-amber-950/40 p-3">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-300">
-          İncelenecek {reviewCase.juniorOrMidSolution.authorLevel} çözüm
-        </p>
-        <p className="mt-1 text-xs leading-relaxed text-foreground/85">
-          {reviewCase.juniorOrMidSolution.summary}
-        </p>
-        <div className="mt-3 space-y-2">
-          {reviewCase.juniorOrMidSolution.answerSections.map((section) => (
-            <div key={section.label} className="rounded-md bg-card/75 p-2">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {section.label}
-              </p>
-              <p className="mt-1 whitespace-pre-line text-xs leading-relaxed">
-                {section.value}
-              </p>
-            </div>
-          ))}
-        </div>
-      </div>
-      {reviewCase.reviewInstructions.length > 0 && (
-        <ul className="space-y-1 text-xs text-muted-foreground">
-          {reviewCase.reviewInstructions.slice(0, 4).map((instruction) => (
-            <li key={instruction} className="flex gap-2">
-              <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-foreground/50" />
-              <span>{instruction}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
+export function buildQuestionPlaceholder() {
+  return "";
 }
 
 function AnswerPreview({
@@ -3815,20 +4044,32 @@ function CodeModal({
   onClear: () => void;
   onSave: () => void;
 }) {
+  const reduce = useReducedMotion();
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-3 sm:p-4"
+    <motion.div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/50 p-3 backdrop-blur-sm sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Kod / pseudo-code ile çözümünü destekle"
+      initial={reduce ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={reduce ? undefined : { opacity: 0 }}
+      transition={{ duration: 0.2 }}
       onMouseDown={(event) => {
         if (event.currentTarget === event.target) onCancel();
       }}
     >
-      <div className="flex max-h-[86vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-elevated">
+      <motion.div
+        className="flex max-h-[86vh] w-full max-w-3xl flex-col overflow-hidden rounded-card border border-border bg-surface-overlay shadow-elevated"
+        initial={reduce ? false : { opacity: 0, y: 24, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={reduce ? undefined : { opacity: 0, y: 16, scale: 0.985 }}
+        transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+      >
         <div className="flex items-start justify-between gap-4 border-b border-border p-4">
           <div>
-            <h2 className="text-lg font-semibold">
+            <h2 className="font-display text-h7">
               Kod / pseudo-code ile çözümünü destekle
             </h2>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
@@ -3860,7 +4101,7 @@ function CodeModal({
             type="button"
             variant="ghost"
             onClick={onClear}
-            className="gap-1.5 text-rose-700 dark:text-rose-300 hover:text-rose-800 dark:text-rose-300"
+            className="gap-1.5 text-destructive hover:text-destructive"
           >
             <Trash2 className="h-4 w-4" />
             Kodu kaldır
@@ -3874,8 +4115,8 @@ function CodeModal({
             </Button>
           </div>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -3886,7 +4127,7 @@ function ChecklistItem({ done, label }: { done: boolean; label: string }) {
         className={cn(
           "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
           done
-            ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/400 text-white"
+            ? "border-emerald-600 bg-emerald-600 text-white"
             : "border-border bg-card text-transparent"
         )}
       >
@@ -3915,66 +4156,67 @@ function OwnershipStep({
   isSeniorReview?: boolean;
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          {isSeniorReview ? "Kararı Sahiplenme" : "Çözümü sahiplenme"}
-        </CardTitle>
-        <CardDescription>
-          {isSeniorReview
-            ? "Bu bölüm, review kararınızı canlı ekip ortamında nasıl sahipleneceğinizi kendi cümlelerinizle açıklamanız için kullanılır."
-            : "Bu bölüm, çözümünüzü gerçekten nasıl düşündüğünüzü kendi cümlelerinizle açıklamanız için kullanılır."}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex gap-2 rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50/60 dark:bg-sky-950/40 p-3 text-sm text-sky-950">
-          <Info className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>
+    <StepPanel
+      stepKey="ownership"
+      icon={ShieldCheck}
+      title={isSeniorReview ? "Kararı sahiplenme" : "Çözümü sahiplenme"}
+      description={
+        isSeniorReview
+          ? "Review kararınızı canlı ekip ortamında nasıl sahipleneceğinizi kendi cümlelerinizle anlatın."
+          : "Çözümünüzü gerçekten nasıl düşündüğünüzü kendi cümlelerinizle anlatın."
+      }
+      intro={
+        <div className="flex gap-2.5">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+          <p className="text-b3 text-foreground">
             {isSeniorReview
               ? "Bu bir kompozisyon alanı değildir. Feedback’i hangi kanıtla verdiğinizi, riski nasıl düşündüğünüzü ve ekip standardını nasıl güçlendireceğinizi kısa, net ve kanıt odaklı anlatmanız yeterli."
               : "Burada mükemmel cevap aranmıyor. Teknik kararınızı hangi kanıtla verdiğinizi ve riski nasıl düşündüğünüzü anlatmanız yeterli."}
           </p>
         </div>
-        {questions.map((question, index) => {
-          const value = answers[question] ?? "";
-          return (
-            <div key={question} className="rounded-md border border-border p-4">
-              <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <Label>
-                    {index + 1}. {question}
-                  </Label>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {ownershipHint(question, index)}
-                  </p>
-                </div>
-                <span className="text-xs text-muted-foreground">
-                  {value.trim().length} karakter
-                </span>
-              </div>
-              <Textarea
-                className="mt-3 min-h-[110px]"
-                value={value}
-                placeholder="Kısa ve somut yazabilirsiniz."
-                onChange={(e) => onAnswer(question, e.target.value)}
-              />
-              {answerQualityWarning(value, "follow_up") && (
-                <p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-300">
-                  {answerQualityWarning(value, "follow_up")}
-                </p>
-              )}
-            </div>
-          );
-        })}
+      }
+    >
+      {questions.map((question, index) => {
+        const value = answers[question] ?? "";
+        return (
+          <QuestionBlock
+            key={question}
+            index={index}
+            question={question}
+            hint={ownershipHint(question, index)}
+            value={value}
+            warning={answerQualityWarning(value, "follow_up") || undefined}
+          >
+            <Textarea
+              className="min-h-[120px]"
+              value={value}
+              placeholder="Kısa ve somut yazabilirsiniz."
+              onChange={(e) => onAnswer(question, e.target.value)}
+            />
+          </QuestionBlock>
+        );
+      })}
 
-        <div className="rounded-md border border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/40 p-4">
-          <p className="text-sm font-semibold">AI kullanımı hakkında</p>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            {isSeniorReview
-              ? "AI kullanımı serbesttir. Senior değerlendirmede önemli olan, teknik kararı ve feedback’i kendi liderlik yaklaşımınızla açıklayabilmenizdir."
-              : "AI kullanımı serbesttir. Önemli olan çözümü kendi cümlelerinizle açıklayabilmeniz ve teknik kararlarınızı sahiplenebilmenizdir."}
-          </p>
-          <Field label="Bu cevabı hazırlarken AI kullandınız mı? Kullandıysanız nasıl destek aldınız?">
+      {/* AI kullanımı ayrı bir katman: soru değil, beyan. Kimliği de ayrı —
+          soruların yeşil/gri ritmine karışmasın. */}
+      <div className="rounded-xl border border-fuchsia-200 bg-fuchsia-50/40 p-4 dark:border-fuchsia-900/60 dark:bg-fuchsia-950/25 sm:p-5">
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-950/60 dark:text-fuchsia-300">
+            <Sparkles className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-b2-semibold text-foreground">
+              Yapay zekâ kullanımı
+            </p>
+            <p className="mt-1 text-b4 text-muted-foreground">
+              {isSeniorReview
+                ? "Serbesttir. Önemli olan, teknik kararı ve feedback’i kendi liderlik yaklaşımınızla açıklayabilmeniz."
+                : "Serbesttir. Önemli olan çözümü kendi cümlelerinizle açıklayabilmeniz ve teknik kararlarınızı sahiplenebilmeniz."}
+            </p>
+          </div>
+        </div>
+        <div className="mt-4">
+          <Field label="Bu cevabı hazırlarken yapay zekâ kullandınız mı? Kullandıysanız nasıl destek aldınız?">
             <Textarea
               className="min-h-[90px]"
               value={aiUsage}
@@ -3983,8 +4225,8 @@ function OwnershipStep({
             />
           </Field>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </StepPanel>
   );
 }
 
@@ -4021,7 +4263,7 @@ function EnglishRoleFitStep({
       </CardHeader>
       <CardContent className="space-y-4">
         {scenarioContext && (
-          <div className="rounded-lg border border-border bg-slate-50/70 dark:bg-slate-800/50 p-3 text-sm leading-relaxed">
+          <div className="rounded-lg border border-border bg-muted/60 p-3 text-sm leading-relaxed">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Senaryo bağlamı
             </p>
@@ -4096,20 +4338,27 @@ function GithubStep({
       : "";
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          {isSeniorReview
-            ? "GitHub / proje / teknik karar kanıtı"
-            : "GitHub / proje kanıtı"}
-        </CardTitle>
-        <CardDescription>
-          {isSeniorReview
-            ? "Repo paylaşmanız zorunlu değildir. Senior değerlendirmede açık kaynak proje kadar, kapalı şirket projelerinde aldığınız teknik kararları, migration/incident/review deneyimlerini ve ekip etkisini anlatmanız da değerlidir."
-            : "Repo otomatik analiz edilmeyebilir. Kısa proje notu, hangi bölümde katkınız olduğunu anlamamıza yardımcı olur."}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
+    <StepPanel
+      stepKey="github"
+      icon={Github}
+      title={
+        isSeniorReview
+          ? "GitHub / proje / teknik karar kanıtı"
+          : "GitHub / proje kanıtı"
+      }
+      description={
+        isSeniorReview
+          ? "Repo paylaşmanız zorunlu değildir. Senior değerlendirmede açık kaynak proje kadar, kapalı şirket projelerinde aldığınız teknik kararları da anlatmanız değerlidir."
+          : "Repo otomatik analiz edilmeyebilir. Kısa proje notu, hangi bölümde katkınız olduğunu anlamamıza yardımcı olur."
+      }
+      intro={
+        <p className="flex items-center gap-2 text-b4 text-muted-foreground">
+          <Info className="h-3.5 w-3.5 shrink-0" />
+          Bu adım tamamen opsiyoneldir; boş bırakıp devam edebilirsiniz.
+        </p>
+      }
+    >
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="space-y-4">
           <Field label="GitHub repository URL">
             <Input
@@ -4130,27 +4379,25 @@ function GithubStep({
             />
           </Field>
         </div>
-        <div className="rounded-md border border-border bg-muted/25 p-4 text-sm">
-          <p className="font-semibold">Kısa notta şunlara değinebilirsiniz:</p>
-          <ul className="mt-2 space-y-2 text-xs leading-relaxed text-muted-foreground">
-            {isSeniorReview ? (
-              <>
-                <li>Hangi teknik kararı veya sistemi yönettiniz?</li>
-                <li>Servis state, veri modeli, event akışı, incident, migration veya review tarafında rolünüz neydi?</li>
-                <li>Ekibe veya ürüne etkisi ne oldu?</li>
-                <li>Bu senaryoyla nasıl ilişkili?</li>
-              </>
-            ) : (
-              <>
-                <li>Bu projede hangi bölümlere katkı verdiniz?</li>
-                <li>API, state, dashboard, veri modeli veya test tarafında ne yaptınız?</li>
-                <li>Bu rol/senaryoyla nasıl ilişkili?</li>
-              </>
-            )}
-          </ul>
-        </div>
-      </CardContent>
-    </Card>
+        <HintPanel
+          title="Kısa notta şunlara değinebilirsiniz"
+          items={
+            isSeniorReview
+              ? [
+                  "Hangi teknik kararı veya sistemi yönettiniz?",
+                  "Servis state, veri modeli, event akışı, incident, migration veya review tarafında rolünüz neydi?",
+                  "Ekibe veya ürüne etkisi ne oldu?",
+                  "Bu senaryoyla nasıl ilişkili?",
+                ]
+              : [
+                  "Bu projede hangi bölümlere katkı verdiniz?",
+                  "API, state, dashboard, veri modeli veya test tarafında ne yaptınız?",
+                  "Bu rol/senaryoyla nasıl ilişkili?",
+                ]
+          }
+        />
+      </div>
+    </StepPanel>
   );
 }
 
@@ -4166,31 +4413,72 @@ function MotivationStep({
       ? "Bu not çok kısa kalırsa motivasyon ve rol bağlamı zayıf okunabilir."
       : "";
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Motivasyon</CardTitle>
-        <CardDescription>Bu rol ve senaryo bağlamı neden sizin için uygun?</CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <Textarea
-          className="min-h-[150px]"
-          value={value}
-          placeholder="Kısa, profesyonel bir not yazabilirsiniz."
-          onChange={(e) => onChange(e.target.value)}
-        />
-        {motivationWarning && (
-          <p className="text-xs font-medium text-amber-700 dark:text-amber-300">{motivationWarning}</p>
-        )}
-        <div className="rounded-md border border-border bg-muted/25 p-4 text-sm">
-          <p className="font-semibold">Şunlara değinebilirsiniz:</p>
-          <ul className="mt-2 space-y-2 text-xs leading-relaxed text-muted-foreground">
-            <li>Bu rol neden size uygun?</li>
-            <li>Bu senaryodaki problem neden ilginizi çekti?</li>
-            <li>Daha önce benzer bir ürün/teknik problemle nasıl ilgilendiniz?</li>
-          </ul>
+    <StepPanel
+      stepKey="motivation"
+      icon={Flame}
+      title="Motivasyon"
+      description="Bu rol ve senaryo bağlamı neden sizin için uygun?"
+    >
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="space-y-2">
+          <Textarea
+            className="min-h-[170px]"
+            value={value}
+            placeholder="Kısa, profesyonel bir not yazabilirsiniz."
+            onChange={(e) => onChange(e.target.value)}
+          />
+          <div className="flex items-center justify-between gap-3">
+            {motivationWarning ? (
+              <p className="text-b4-medium text-amber-700 dark:text-amber-300">
+                {motivationWarning}
+              </p>
+            ) : (
+              <span />
+            )}
+            <span className="shrink-0 text-b4 tabular-nums text-muted-foreground">
+              {value.trim().length} karakter
+            </span>
+          </div>
         </div>
-      </CardContent>
-    </Card>
+
+        <HintPanel
+          title="Şunlara değinebilirsiniz"
+          items={[
+            "Bu rol neden size uygun?",
+            "Bu senaryodaki problem neden ilginizi çekti?",
+            "Daha önce benzer bir ürün/teknik problemle nasıl ilgilendiniz?",
+          ]}
+        />
+      </div>
+    </StepPanel>
+  );
+}
+
+/**
+ * Yardımcı ipucu paneli. Eskiden her adımda ayrı ayrı yazılmış gri bir kutuydu
+ * (`bg-muted/25` + `font-semibold` + `<ul>`); üçü de birbirinden hafifçe
+ * farklıydı. Tek bileşene alındı ve kimliği verildi: aday "bu bir soru değil,
+ * yardım" ayrımını renkten yapıyor.
+ */
+function HintPanel({ title, items }: { title: string; items: string[] }) {
+  return (
+    <aside className="h-fit rounded-xl border border-sky-200 bg-sky-50/50 p-4 dark:border-sky-900/60 dark:bg-sky-950/30">
+      <p className="flex items-center gap-2 text-b3-semibold text-sky-900 dark:text-sky-200">
+        <Lightbulb className="h-4 w-4" />
+        {title}
+      </p>
+      <ul className="mt-3 space-y-2">
+        {items.map((item) => (
+          <li key={item} className="flex gap-2 text-b4 text-foreground">
+            <span
+              aria-hidden
+              className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-sky-500"
+            />
+            <span>{item}</span>
+          </li>
+        ))}
+      </ul>
+    </aside>
   );
 }
 
@@ -4211,52 +4499,87 @@ function WorkStyleStep({
   isSeniorReview?: boolean;
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          {isSeniorReview
-            ? "Teknik karar eğilimi"
-            : "Çalışma tarzı"}
-        </CardTitle>
-        <CardDescription>
-          {isSeniorReview
-            ? "Doğru veya yanlış cevap yok. İki uç da profesyonel senior çalışma eğilimidir; size en yakın davranışı seçin."
-            : "Doğru veya yanlış cevap yok. 1 ve 5 farklı ama makul çalışma tercihlerini gösterir; size en yakın noktayı seçin."}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {questions.map((question) => (
-          <div key={question.id} className="space-y-3 rounded-md border border-border p-4">
-            <p className="text-sm font-medium">{question.question}</p>
-            <div className="grid gap-3 md:grid-cols-[1fr_auto_1fr] md:items-center">
-              <p className="text-xs leading-relaxed text-muted-foreground md:text-right">
+    <StepPanel
+      stepKey="workstyle"
+      icon={Users}
+      title={isSeniorReview ? "Teknik karar eğilimi" : "Çalışma tarzı"}
+      description={
+        isSeniorReview
+          ? "Doğru veya yanlış cevap yok. İki uç da profesyonel senior çalışma eğilimidir; size en yakın davranışı seçin."
+          : "Doğru veya yanlış cevap yok. 1 ve 5 farklı ama makul çalışma tercihlerini gösterir; size en yakın noktayı seçin."
+      }
+    >
+      {questions.map((question, index) => {
+        const selected = answers[question.id];
+        return (
+          <div
+            key={question.id}
+            className={cn(
+              "relative overflow-hidden rounded-xl border p-4 transition-colors duration-300 sm:p-5",
+              selected
+                ? "border-orange-200 bg-orange-50/30 dark:border-orange-900/60 dark:bg-orange-950/20"
+                : "border-border"
+            )}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "absolute inset-y-0 left-0 w-1 transition-colors duration-500",
+                selected ? "bg-orange-500" : "bg-border"
+              )}
+            />
+            <div className="flex items-start gap-3 pl-1">
+              <span
+                className={cn(
+                  "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-tiny-semibold tabular-nums transition-colors duration-300",
+                  selected
+                    ? "bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300"
+                    : "bg-muted text-muted-foreground"
+                )}
+              >
+                {selected ? <Check className="h-3.5 w-3.5" /> : index + 1}
+              </span>
+              <p className="text-b2-medium text-foreground">
+                {question.question}
+              </p>
+            </div>
+
+            <div className="mt-4 grid gap-3 md:grid-cols-[1fr_auto_1fr] md:items-center">
+              <p className="text-b4 text-muted-foreground md:text-right">
                 {question.leftLabel}
               </p>
-              <div className="flex justify-center gap-2">
+              <div
+                role="radiogroup"
+                aria-label={question.question}
+                className="flex justify-center gap-2"
+              >
                 {[1, 2, 3, 4, 5].map((value) => (
                   <button
                     key={value}
                     type="button"
+                    role="radio"
+                    aria-checked={selected === value}
                     onClick={() => onAnswer(question.id, value)}
                     className={cn(
-                      "h-8 w-8 rounded-full border text-xs font-medium",
-                      answers[question.id] === value
-                        ? "border-foreground bg-foreground text-background"
-                        : "border-border bg-card text-muted-foreground hover:border-foreground/40"
+                      "h-10 w-10 rounded-full border text-b3-medium tabular-nums transition-all duration-200",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                      selected === value
+                        ? "scale-110 border-primary bg-primary text-primary-foreground shadow-sm"
+                        : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground motion-safe:hover:scale-105"
                     )}
                   >
                     {value}
                   </button>
                 ))}
               </div>
-              <p className="text-xs leading-relaxed text-muted-foreground">
+              <p className="text-b4 text-muted-foreground">
                 {question.rightLabel}
               </p>
             </div>
           </div>
-        ))}
-      </CardContent>
-    </Card>
+        );
+      })}
+    </StepPanel>
   );
 }
 
@@ -4266,6 +4589,7 @@ function CompleteStep({
   answerFields,
   followUps,
   submission,
+  scenarioSubmissionReadiness,
   isSeniorReview = false,
   workStyleQuestionCount,
   englishQuestions,
@@ -4285,17 +4609,17 @@ function CompleteStep({
     temporaryPassword?: string;
     candidateSessionStarted?: boolean;
   };
+  scenarioSubmissionReadiness: ScenarioSubmissionReadiness;
   isSeniorReview?: boolean;
   workStyleQuestionCount: number;
   englishQuestions: EnglishRoleFitQuestion[];
 }) {
-  const dataPackSections = scenarioPackage.scenarioDataPack?.answerSections ?? [];
-  const completedScenarioAnswers = dataPackSections.length
-    ? dataPackSections.filter((section) =>
-        isScenarioAnswerComplete(section, state.scenarioAnswers[section.title] ?? "")
-      ).length
+  const completedScenarioAnswers = scenarioPackage.assessment
+    ? scenarioSubmissionReadiness.completedRequiredSectionCount
     : answerFields.filter((field) => state.scenarioAnswers[field]?.trim()).length;
-  const scenarioAnswerTotal = dataPackSections.length || answerFields.length;
+  const scenarioAnswerTotal = scenarioPackage.assessment
+    ? scenarioSubmissionReadiness.requiredSectionCount
+    : answerFields.length;
   return (
     <Card>
       <CardHeader>
@@ -4305,8 +4629,8 @@ function CompleteStep({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
-        <SummaryRow label="Firma" value={scenarioPackage.jobAnalysis.companyName} />
-        <SummaryRow label="İlan" value={scenarioPackage.jobAnalysis.jobTitle} />
+        <SummaryRow label="Firma" value={scenarioPackage.job.companyName} />
+        <SummaryRow label="İlan" value={scenarioPackage.job.title} />
         <SummaryRow
           label={isSeniorReview ? "Senior review" : "Senaryo"}
           value={scenarioPackage.title}
@@ -4344,10 +4668,10 @@ function CompleteStep({
           active={submission.state === "submitting"}
           variant="page-center"
           context={{
-            companyName: scenarioPackage.jobAnalysis.companyName,
-            roleTitle: scenarioPackage.jobAnalysis.jobTitle,
-            roleFamily: scenarioPackage.jobAnalysis.roleFamily,
-            seniority: scenarioPackage.jobAnalysis.seniority,
+            companyName: scenarioPackage.job.companyName,
+            roleTitle: scenarioPackage.job.title,
+            roleFamily: scenarioPackage.job.roleFamily,
+            seniority: scenarioPackage.job.seniority,
             scenarioTitle: scenarioPackage.title,
           }}
         />
@@ -4386,7 +4710,7 @@ function CompleteStep({
               {!submission.duplicateApplication && (
                 <a
                   href="/candidate/profile"
-                  className="inline-flex h-8 items-center rounded-full border border-emerald-700 bg-card px-3 text-xs font-medium text-emerald-800 dark:text-emerald-300 transition-colors hover:bg-emerald-100 dark:bg-emerald-900/30"
+                  className="inline-flex h-8 items-center rounded-full border border-emerald-600 bg-card px-3 text-b4-medium text-emerald-800 transition-colors hover:bg-emerald-50 dark:border-emerald-700 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
                 >
                   Profilini güçlendir
                 </a>
@@ -4458,13 +4782,17 @@ function isCodeField(label: string) {
   );
 }
 
-function answerStatus(
+export function scenarioAnswerStatus(
   value: string,
   section?: ScenarioDataPackV1["answerSections"][number]
 ) {
-  if (section?.required) {
-    if (isScenarioAnswerComplete(section, value)) return "Tamamlandı";
-    if (value.trim()) return "Taslak var";
+  if (section) {
+    const validation = validateScenarioAnswerSection(
+      section,
+      candidateScenarioAnswerSubmission(section, value)
+    );
+    if (validation.complete) return "Tamamlandı";
+    if (validation.hasContent) return "Taslak var";
     return "Cevaplanmadı";
   }
   const length = value.trim().length;
@@ -4473,39 +4801,17 @@ function answerStatus(
   return "Cevaplanmadı";
 }
 
-function helperForAnswerField(label: string) {
-  const normalized = label.toLocaleLowerCase("tr-TR");
-  if (/problem|analiz/.test(normalized)) {
-    return "Ne oluyor, kim etkileniyor, problem hangi sistem davranışına işaret ediyor?";
+function helperForAnswerField(section?: ScenarioAnswerSection) {
+  const prompt = section?.prompt?.trim();
+  if (prompt) return compactCandidateInstruction(prompt);
+
+  if (section) {
+    const parts = expectedResponsePartLabels(section).slice(0, 4);
+    if (parts.length > 0) {
+      return `Beklenen parçalar: ${parts.join(", ")}.`;
+    }
   }
-  if (/doğru|dogru/.test(normalized)) {
-    return "Çözümde işe yarayan başlangıç noktalarını ve iyi niyeti ayır.";
-  }
-  if (/eksik|riskli/.test(normalized)) {
-    return "Hangi teknik veya production riski gözden kaçmış?";
-  }
-  if (/feedback|geri bildirim/.test(normalized)) {
-    return "Yapıcı, öğretici ve somut bir code review dili kullan.";
-  }
-  if (/ekip|standard/.test(normalized)) {
-    return "Bu hatanın tekrarını önleyecek takım pratiği veya guardrail ne olur?";
-  }
-  if (/rollout|risk azaltma/.test(normalized)) {
-    return "Canlıya alma, izleme, rollback veya kademeli geçiş planını düşün.";
-  }
-  if (/kök|kok|debug|inceleme|araştırma/.test(normalized)) {
-    return "Hangi request, state, log, response, cache veya veri kaynağını kontrol edersin?";
-  }
-  if (/kalıcı|çözüm|cozum|tasarım|tasarim/.test(normalized)) {
-    return "Geçici fix yerine kalıcı akışı nasıl tasarlarsın?";
-  }
-  if (/trade|alternatif|kıyas/.test(normalized)) {
-    return "Hangi alternatifleri düşündün, neden birini seçtin?";
-  }
-  if (/edge|production|risk/.test(normalized)) {
-    return "Bu çözüm hangi durumda zayıf kalabilir?";
-  }
-  return "Bu bölümde düşünme adımını kısa ve somut şekilde anlat.";
+  return SECTION_HELPER_FALLBACK;
 }
 
 function ownershipHint(question: string, index: number) {
@@ -4546,12 +4852,8 @@ function canContinueStep(
     );
   }
   if (step === "scenario") {
-    if (dataPack?.answerSections.length) {
-      return dataPack.answerSections
-        .filter((section) => section.required)
-        .every((section) =>
-          isScenarioAnswerComplete(section, state.scenarioAnswers[section.title] ?? "")
-        );
+    if (dataPack) {
+      return dataPack.answerSections.length > 0;
     }
     return answerFields.some((field) => state.scenarioAnswers[field]?.trim());
   }
@@ -4583,12 +4885,12 @@ type ApplicationStepKey =
   | "workstyle"
   | "complete";
 
-function ScenarioPackageUnavailableState() {
+export function ScenarioPackageUnavailableState() {
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-10 text-slate-950">
-      <Card className="mx-auto max-w-2xl border-amber-200 bg-white">
+    <main className="app-canvas min-h-screen px-4 py-10 text-foreground">
+      <Card className="mx-auto max-w-2xl border-amber-200 bg-card dark:border-amber-900/50">
         <CardHeader>
-          <Badge className="w-fit border-amber-200 bg-amber-50 text-amber-700">
+          <Badge className="w-fit border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300">
             Paket hazırlanıyor
           </Badge>
           <CardTitle>Değerlendirme paketi henüz hazır değil</CardTitle>
@@ -4598,7 +4900,7 @@ function ScenarioPackageUnavailableState() {
             güncellenecek.
           </CardDescription>
         </CardHeader>
-        <CardContent className="text-sm text-slate-600">
+        <CardContent className="text-b3 text-muted-foreground">
           Hatalı veya yedek materyal göstermiyoruz. Lütfen daha sonra tekrar
           deneyin.
         </CardContent>
@@ -4627,16 +4929,57 @@ function buildApplicationStepLabels(
   isSeniorReview: boolean,
   englishEnabled: boolean
 ) {
+  return buildApplicationStepMeta(isSeniorReview, englishEnabled).map(
+    (item) => item.label
+  );
+}
+
+/**
+ * Adımların etiketi + ikonu + tek cümlelik açıklaması.
+ *
+ * İkon burada, etiketin yanında duruyor çünkü adayın "neredeyim" sorusuna en
+ * hızlı cevabı veren şey metin değil biçim: dokuz adımlık bir listede göz
+ * önce simgeyi yakalar. Açıklama satırı da aynı işi yapıyor — adım adı
+ * ("Sahiplenme") tek başına ne yapılacağını söylemiyor.
+ */
+function buildApplicationStepMeta(
+  isSeniorReview: boolean,
+  englishEnabled: boolean
+): Array<{ label: string; icon: LucideIcon; hint: string }> {
   return [
-    "Profil",
-    "Yetenekler",
-    isSeniorReview ? "Senior İnceleme" : "Senaryo",
-    ...(englishEnabled ? ["İngilizce Rol Uyumu"] : []),
-    isSeniorReview ? "Kararı Sahiplenme" : "Sahiplenme",
-    "GitHub",
-    "Motivasyon",
-    isSeniorReview ? "Teknik Karar Eğilimi" : "Çalışma Tarzı",
-    "Tamamlama",
+    { label: "Profil", icon: UserRound, hint: "Sana nasıl ulaşacağız" },
+    {
+      label: "Yetenekler",
+      icon: ListChecks,
+      hint: "Hangi alanlarda güçlüsün",
+    },
+    {
+      label: isSeniorReview ? "Senior İnceleme" : "Senaryo",
+      icon: Puzzle,
+      hint: "Asıl iş burada",
+    },
+    ...(englishEnabled
+      ? [
+          {
+            label: "İngilizce Rol Uyumu",
+            icon: Languages,
+            hint: "Kısa teknik İngilizce",
+          },
+        ]
+      : []),
+    {
+      label: isSeniorReview ? "Kararı Sahiplenme" : "Sahiplenme",
+      icon: ShieldCheck,
+      hint: "Kararının arkasında durman",
+    },
+    { label: "GitHub", icon: Github, hint: "Varsa kod örneklerin" },
+    { label: "Motivasyon", icon: Flame, hint: "Neden bu rol" },
+    {
+      label: isSeniorReview ? "Teknik Karar Eğilimi" : "Çalışma Tarzı",
+      icon: Users,
+      hint: "Ekiple nasıl çalışırsın",
+    },
+    { label: "Tamamlama", icon: CheckCircle2, hint: "Gözden geçir ve gönder" },
   ];
 }
 
@@ -4648,6 +4991,22 @@ function normalizeOptionalUrl(value: string) {
 
 const DEFAULT_SUBMISSION_ERROR =
   "Başvuru gönderilirken bir sorun oluştu. Lütfen bilgileri kontrol edip tekrar deneyin.";
+
+export function scenarioAnswerSubmissionBlockMessage(
+  readiness: ScenarioSubmissionReadiness
+) {
+  if (!readiness.contractValid || readiness.requiredSectionCount === 0) {
+    return "Değerlendirme cevap bölümleri yüklenemedi. Lütfen sayfayı yenileyip tekrar deneyin.";
+  }
+  const remainingRequiredSections = Math.max(
+    0,
+    readiness.requiredSectionCount - readiness.completedRequiredSectionCount
+  );
+  if (remainingRequiredSections > 0) {
+    return `Değerlendirmeyi göndermek için ${remainingRequiredSections} zorunlu bölüm daha tamamlanmalı.`;
+  }
+  return "Değerlendirme cevapları doğrulanamadı. Lütfen cevaplarını kontrol edip tekrar deneyin.";
+}
 
 function friendlySubmissionError(status: number, error?: string) {
   if (error && !/validation failed|invalid input|path:|zod|debug/i.test(error)) {

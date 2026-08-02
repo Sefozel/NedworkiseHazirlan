@@ -6,7 +6,21 @@ import {
   type JobAnalysisInput,
 } from "@/lib/job-analysis";
 import { buildAiFirstJobAnalysisOutput } from "@/lib/ai-job-analysis/draft";
+import { getEvaluationPlanConfig } from "@/lib/evaluation-framework/env";
+import { buildEvaluationPlanInput } from "@/lib/evaluation-framework/input";
+import { isEvaluationPlanStale } from "@/lib/evaluation-framework/plan";
+import {
+  EVALUATION_PLAN_STALE_ACTION,
+  EVALUATION_PLAN_STALE_CODE,
+  EVALUATION_PLAN_STALE_MESSAGE,
+} from "@/lib/evaluation-framework/stale-error";
 import { buildJobAnalysisCreateData } from "@/lib/job-analysis-create-data";
+import {
+  isSameJobSectorIdentity,
+  resolveIncomingJobSectorSelection,
+  resolvePersistedJobSectorSelection,
+  type JobSectorSelection,
+} from "@/lib/job-sector-selection";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(request: Request) {
@@ -32,7 +46,51 @@ export async function POST(request: Request) {
       );
     }
 
-    const input = parsed.data;
+    if (!auth.companyProfileId) {
+      return NextResponse.json(
+        { ok: false, error: "Şirket profili bulunamadı." },
+        { status: 409 }
+      );
+    }
+    const companyProfile = await prisma.companyProfile.findUnique({
+      where: { id: auth.companyProfileId },
+      select: {
+        id: true,
+        companyName: true,
+        sector: true,
+        productType: true,
+        targetUsers: true,
+        companyDescription: true,
+        realBusinessProblems: true,
+      },
+    });
+    if (!companyProfile) {
+      return NextResponse.json(
+        { ok: false, error: "Şirket profili bulunamadı." },
+        { status: 409 }
+      );
+    }
+    const sectorResolution = resolveIncomingJobSectorSelection({
+      sectorSelection: parsed.data.sectorSelection,
+      legacySector: parsed.data.sector,
+      companyProfileSector: companyProfile.sector,
+    });
+    if (!sectorResolution.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Job analysis validation failed",
+          details: sectorResolution.issues,
+        },
+        { status: 400 }
+      );
+    }
+    const jobSectorSelection = sectorResolution.selection;
+    const input: JobAnalysisInput = {
+      ...parsed.data,
+      sector: jobSectorSelection.label,
+      sectorSelection: jobSectorSelection,
+    };
     if (!input.approvedEvaluationPlan) {
       return NextResponse.json(
         {
@@ -49,46 +107,46 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const companyProfile = auth.companyProfileId
-      ? await prisma.companyProfile.findUniqueOrThrow({
-          where: { id: auth.companyProfileId },
-          select: {
-            id: true,
-            companyName: true,
-            sector: true,
-            productType: true,
-            targetUsers: true,
-            companyDescription: true,
-            realBusinessProblems: true,
-          },
-        })
-      : await prisma.companyProfile.upsert({
-          where: { companyName: input.companyName },
-          create: {
-            companyName: input.companyName,
-            sector: input.sector,
-            productType: input.productType,
-            targetUsers: input.targetUsers,
-            companyDescription: input.companyDescription,
-            realBusinessProblems: input.realBusinessProblems,
-          },
-          update: {
-            sector: input.sector,
-            productType: input.productType,
-            targetUsers: input.targetUsers,
-            companyDescription: input.companyDescription,
-            realBusinessProblems: input.realBusinessProblems,
-          },
-          select: {
-            id: true,
-            companyName: true,
-            sector: true,
-            productType: true,
-            targetUsers: true,
-            companyDescription: true,
-            realBusinessProblems: true,
-          },
-        });
+    const evaluationPlanConfig = getEvaluationPlanConfig();
+    const evaluationInput = buildEvaluationPlanInput({
+      approvedJobAnalysisId: draftId || "pending-job-analysis",
+      jobTitle: input.jobTitle,
+      roleFamily: input.roleFamily,
+      specialization: aiDraftSpecialization(input.aiJobAnalysisDraft),
+      seniority: input.seniority,
+      sector: input.sector,
+      sectorCatalogId: jobSectorSelection.catalogId,
+      productType: input.productType,
+      targetUsers: input.targetUsers,
+      realJobProblem: input.realBusinessProblems,
+      responsibilities: input.firstMonthResponsibilities,
+      coreSkills: input.mustHaveSkills,
+      supportingSkills: input.techStack.filter(
+        (skill) => !input.mustHaveSkills.includes(skill)
+      ),
+      preferredSkills: input.niceToHaveSkills,
+      evaluationIntent: input.evaluationIntent ?? "balanced_evidence",
+      model: evaluationPlanConfig.model,
+    });
+    if (
+      isEvaluationPlanStale({
+        plan: input.approvedEvaluationPlan,
+        input: evaluationInput,
+        model: evaluationPlanConfig.model,
+      })
+    ) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: EVALUATION_PLAN_STALE_CODE,
+          error: EVALUATION_PLAN_STALE_MESSAGE,
+          message: EVALUATION_PLAN_STALE_MESSAGE,
+          retryable: true,
+          requiredAction: EVALUATION_PLAN_STALE_ACTION,
+        },
+        { status: 409 }
+      );
+    }
     const normalizedInput = normalizeEvaluationPlanJobId(
       input,
       draftId || "pending-job-analysis"
@@ -111,6 +169,7 @@ export async function POST(request: Request) {
           draftId,
           companyProfileId: companyProfile.id,
           data: createData,
+          sectorSelection: jobSectorSelection,
         })
       : await prisma.jobAnalysis.create({
           data: createData,
@@ -141,6 +200,12 @@ export async function POST(request: Request) {
       }
     );
   } catch (error) {
+    if (error instanceof JobAnalysisConflictError) {
+      return NextResponse.json(
+        { ok: false, error: error.message },
+        { status: error.status }
+      );
+    }
     const serverError = safeServerError(error);
     console.error("[job-analysis] create failed", serverError);
     const isProduction = process.env.NODE_ENV === "production";
@@ -207,20 +272,59 @@ async function updateExistingDraft({
   draftId,
   companyProfileId,
   data,
+  sectorSelection,
 }: {
   draftId: string;
   companyProfileId: string;
   data: Prisma.JobAnalysisUncheckedCreateInput;
+  sectorSelection: JobSectorSelection;
 }) {
   const existing = await prisma.jobAnalysis.findFirst({
     where: { id: draftId, companyProfileId },
-    select: { id: true, publicationStatus: true, createdAt: true },
+    select: {
+      id: true,
+      publicationStatus: true,
+      createdAt: true,
+      sectorCatalogId: true,
+      sectorLabel: true,
+      sectorSource: true,
+      sectorNormalized: true,
+      draftInputJson: true,
+      scenarioBriefJson: true,
+      companyProfile: { select: { sector: true } },
+      scenarioPackage: { select: { id: true } },
+      _count: {
+        select: {
+          scenarioSuggestions: true,
+          scenarioGenerationJobs: true,
+        },
+      },
+    },
   });
   if (!existing) {
-    throw new Error("Draft job analysis not found");
+    throw new JobAnalysisConflictError("Draft job analysis not found", 404);
   }
   if (existing.publicationStatus === "PUBLISHED") {
-    throw new Error("Published job analysis cannot be updated as draft");
+    throw new JobAnalysisConflictError(
+      "Published job analysis cannot be updated as draft",
+      409
+    );
+  }
+  const existingSector = resolvePersistedJobSectorSelection(existing);
+  const sectorChanged = !isSameJobSectorIdentity(
+    existingSector,
+    sectorSelection
+  );
+  if (
+    sectorChanged &&
+    (existing.scenarioPackage ||
+      existing._count.scenarioSuggestions > 0 ||
+      existing._count.scenarioGenerationJobs > 0)
+  ) {
+    throw new JobAnalysisConflictError(
+      "Sektör değiştiği için mevcut senaryo veya work-pack bu draft üzerinde yeniden kullanılamaz. Yeni bir ilan analizi oluşturun.",
+      409
+    );
   }
 
   const { companyProfileId: _companyProfileId, ...updateData } = data;
@@ -232,6 +336,26 @@ async function updateExistingDraft({
     },
   });
   return { id: existing.id, createdAt: existing.createdAt };
+}
+
+class JobAnalysisConflictError extends Error {
+  constructor(
+    message: string,
+    readonly status: 404 | 409
+  ) {
+    super(message);
+    this.name = "JobAnalysisConflictError";
+  }
+}
+
+function aiDraftSpecialization(value: unknown) {
+  if (!value || typeof value !== "object") return null;
+  const role = (value as Record<string, unknown>).role;
+  if (!role || typeof role !== "object") return null;
+  const specialization = (role as Record<string, unknown>).specialization;
+  if (!specialization || typeof specialization !== "object") return null;
+  const label = (specialization as Record<string, unknown>).value;
+  return typeof label === "string" && label.trim() ? label.trim() : null;
 }
 
 function safeServerError(error: unknown) {

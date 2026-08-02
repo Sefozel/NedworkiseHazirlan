@@ -46,7 +46,7 @@ export function NedaShortNoteDialog({
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-3 sm:p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/40 p-3 sm:p-4"
           role="presentation"
           onMouseDown={(event) => {
             if (!dialogRef.current?.contains(event.target as Node)) {

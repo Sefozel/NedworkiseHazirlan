@@ -32,10 +32,26 @@ const SOMA_SEFA_TEXT = `Soma Sefa Taşımacılık için Junior Full-Stack Develo
 Rol, iç operasyon panelinde araç yakıt ve kilometre takibi için React tabanlı UI, Node.js API, veri doğrulama ve CRUD akışlarını geliştirecek.
 Lojistik operasyon ekipleri için dashboard ve raporlama ekranları üretilecek.`;
 
+const HIREFEED_ML_TEXT = `Company: Hire Feed
+Role: Machine Learning Engineer (Remote)
+Location: Remote
+Job Type: Contract
+Payout: $20 - $90/hour
+
+HireFeed is hiring for one of our clients.
+Required Skills & Qualifications:
+Experience with Python, TensorFlow or PyTorch, SQL, Git, and cloud platforms like AWS, Google Cloud, or Azure.
+Strong understanding of Machine Learning, model development, model deployment, data preprocessing, feature engineering, model training, model optimization, statistical modeling, MLOps, model monitoring, and hyperparameter tuning.
+
+Key Responsibilities:
+Develop and train machine learning models.
+Prepare data, build feature engineering pipelines, deploy models to production cloud platforms, monitor model behavior with logging, maintain continuous integration workflows, optimize model performance, and work independently as a contract ML engineer.`;
+
 function main() {
   assertAlignerrAiEvaluator();
   assertGoodJobGamesBackend();
   assertSomaSefaLogisticsFullStack();
+  assertHireFeedMachineLearningEngineer();
   assertMinimalNoTechnicalGuard();
   assertAlignerrEvaluationPlanCalibration();
   assertUiPolishSource();
@@ -347,6 +363,104 @@ function assertSomaSefaLogisticsFullStack() {
   assert.doesNotMatch(analysis.role.family.value ?? "", /AI|DevOps/);
   assert.match(analysis.prefill.realBusinessProblems ?? "", /araç|yakıt|kilometre|operasyon/i);
   assert.match(analysis.prefill.mustHaveSkillsText ?? "", /React|Node\.js API|Data validation/i);
+}
+
+function assertHireFeedMachineLearningEngineer() {
+  const draft = buildAiJobAnalysisDraft({
+    output: jobOutput({
+      companyName: "Hire Feed",
+      sector: "Technology",
+      productType: "AI-driven solutions",
+      title: "Machine Learning Engineer (Remote)",
+      primaryRole: "Machine Learning Engineer",
+      roleFamily: "ai_engineering",
+      specialization: "Machine Learning / MLOps",
+      seniority: "junior",
+      summary: "Machine Learning Engineer for a client role.",
+      responsibilities: [
+        ["Develop and train models", "Develop and train machine learning models."],
+        ["Deploy models", "deploy models to production cloud platforms"],
+        ["Monitor models", "monitor model behavior with logging"],
+      ],
+      coreSkills: [
+        ["Machine Learning", "Machine Learning", "core"],
+        ["Model development", "model development", "core"],
+        ["Python", "Python", "core"],
+        ["SQL", "SQL", "core"],
+        ["Git", "Git", "core"],
+      ],
+      supportingSkills: [
+        ["AWS", "AWS", "supporting"],
+        ["Azure", "Azure", "supporting"],
+      ],
+      preferredSkills: [
+        ["Feature engineering", "feature engineering", "preferred"],
+        ["Model training", "model training", "preferred"],
+        ["Model monitoring", "model monitoring", "preferred"],
+        ["Continuous integration", "continuous integration", "preferred"],
+      ],
+    }),
+    analysisRunId: "hirefeed_ml_engineer",
+    model: "gpt-5.4-mini",
+    generatedAt: "2026-06-30T09:20:00.000Z",
+    sourceHash: sourceHashForText(HIREFEED_ML_TEXT),
+  });
+  const analysis = aiDraftToImportAnalysis({
+    draft,
+    accountCompanyName: "Hire Feed",
+    canUseImportedContextOverride: false,
+    rawJobPostText: HIREFEED_ML_TEXT,
+  });
+
+  assert.equal(analysis.role.family.value, "AI Engineering");
+  assert.equal(analysis.role.seniority.value, "Mid");
+  assert.notEqual(analysis.role.seniority.value, "Junior");
+
+  const technologies = analysis.technologies.value ?? [];
+  for (const expected of [
+    "Python",
+    "TensorFlow",
+    "PyTorch",
+    "SQL",
+    "AWS",
+    "Google Cloud",
+    "Azure",
+    "Git",
+  ]) {
+    assert.ok(
+      technologies.some((item) => item.toLowerCase() === expected.toLowerCase()),
+      `expected technology ${expected}; got ${technologies.join(", ")}`
+    );
+  }
+
+  const required = analysis.prefill.mustHaveSkillsText ?? "";
+  for (const expected of [
+    "Machine Learning",
+    "Model development",
+    "Model deployment",
+    "Data preprocessing",
+    "Feature engineering",
+    "Model training",
+    "Model optimization",
+    "Statistical modeling",
+    "MLOps",
+    "Model monitoring",
+    "Hyperparameter tuning",
+  ]) {
+    assert.match(required, new RegExp(escapeRegExp(expected), "i"));
+  }
+
+  const preferred = analysis.prefill.niceToHaveSkillsText ?? "";
+  for (const expected of [
+    "Cloud deployment",
+    "Logging",
+    "CI/CD",
+    "Production ML systems",
+    "Pipeline maintenance",
+  ]) {
+    assert.match(preferred, new RegExp(escapeRegExp(expected), "i"));
+  }
+  assert.doesNotMatch(preferred, /Feature engineering|Model training|Model monitoring|Hyperparameter tuning/i);
 }
 
 function assertMinimalNoTechnicalGuard() {

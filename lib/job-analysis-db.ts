@@ -28,12 +28,21 @@ import {
   parseApprovedEvaluationPlan,
 } from "@/lib/evaluation-framework/schema";
 import { buildPublishedJobPresentation } from "@/lib/published-job-presentation";
+import type {
+  JobSectorSelection,
+  JobSectorSource,
+} from "@/lib/job-sector-selection";
+import { hashApprovedEvaluationPlanJson } from "@/lib/evaluation-approach-resolution";
 
 export type SavedJobAnalysis = {
   id: string;
   companyProfileId: string;
   companyName: string;
   sector: string;
+  sectorSelection?: JobSectorSelection;
+  sectorCatalogId?: string;
+  sectorSource?: JobSectorSource;
+  sectorNormalized?: string;
   productType: string;
   targetUsers: string;
   companyDescription: string;
@@ -71,6 +80,7 @@ export type SavedJobAnalysis = {
   aiEvaluationPlanDraft?: AiEvaluationPlanDraft;
   aiEvaluationPlanRunId?: string;
   approvedEvaluationPlan?: ApprovedEvaluationPlan;
+  approvedEvaluationPlanHash?: string;
   evaluationPlanInputHash?: string;
   evaluationPlanApprovedAt?: string;
   aiScenarioGenerationCount: number;
@@ -174,7 +184,13 @@ function mapJobAnalysis(row: JobAnalysisRow, applicationCount = 0): SavedJobAnal
     id: row.id,
     companyProfileId: row.companyProfileId,
     companyName: presentation.displayCompanyName,
-    sector: presentation.postingContext.sector ?? row.companyProfile.sector,
+    sector: presentation.postingContext.sector ?? "",
+    sectorSelection: presentation.postingContext.sectorSelection ?? undefined,
+    sectorCatalogId:
+      presentation.postingContext.sectorSelection?.catalogId ?? undefined,
+    sectorSource:
+      presentation.postingContext.sectorSelection?.source ?? undefined,
+    sectorNormalized: row.sectorNormalized ?? undefined,
     productType:
       presentation.postingContext.productType ?? row.companyProfile.productType,
     targetUsers:
@@ -235,6 +251,9 @@ function mapJobAnalysis(row: JobAnalysisRow, applicationCount = 0): SavedJobAnal
     approvedEvaluationPlan: parseApprovedEvaluationPlanJson(
       row.approvedEvaluationPlanJson
     ),
+    approvedEvaluationPlanHash: row.approvedEvaluationPlanJson
+      ? hashApprovedEvaluationPlanJson(row.approvedEvaluationPlanJson)
+      : undefined,
     evaluationPlanInputHash: row.evaluationPlanInputHash ?? undefined,
     evaluationPlanApprovedAt: row.evaluationPlanApprovedAt?.toISOString(),
     aiScenarioGenerationCount: row.aiScenarioGenerationCount,

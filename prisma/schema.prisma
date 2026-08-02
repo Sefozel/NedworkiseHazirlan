@@ -69,6 +69,7 @@ model CompanyMembership {
 model CandidateProfile {
   id                   String                 @id @default(cuid())
   userId               String                 @unique
+  nedworkUserId        String?                @unique
   name                 String
   email                String
   phone                String?
@@ -162,6 +163,7 @@ model CandidateApplication {
   candidateProfileId        String?
   scenarioPackageId         String?
   jobAnalysisId             String?
+  nedworkUserId             String?
   companyProfileId          String?
   applicationSource         String      @default("FIXED_PRODUCT_FRONTEND")
   scenarioPackageSnapshotJson String?
@@ -216,6 +218,7 @@ model CandidateApplication {
   @@index([excludedFromReevaluation])
   @@index([isTestApplication])
   @@index([applicationSource])
+  @@index([nedworkUserId])
   @@index([scenarioPackageId])
   @@index([jobAnalysisId])
 }
@@ -302,6 +305,10 @@ model CompanyProfile {
 model JobAnalysis {
   id                         String         @id @default(cuid())
   companyProfileId           String
+  sectorCatalogId            String?
+  sectorLabel                String?
+  sectorSource               String?
+  sectorNormalized           String?
   jobTitle                   String
   roleFamily                 String
   seniority                  String
@@ -356,11 +363,16 @@ model JobAnalysis {
   companyProfile             CompanyProfile @relation(fields: [companyProfileId], references: [id], onDelete: Cascade)
   scenarioSuggestions        ScenarioSuggestion[]
   scenarioPackage            ScenarioPackage?
+  scenarioPackageStagings    ScenarioPackageStaging[]
+  scenarioPackageGenerationFlights ScenarioPackageGenerationFlight[]
   aiScenarioGenerationAttempts AiScenarioGenerationAttempt[]
   scenarioGenerationJobs     ScenarioGenerationJob[]
 
   @@index([companyProfileId, createdAt])
   @@index([companyProfileId, publicationStatus, updatedAt])
+  @@index([sectorCatalogId])
+  @@index([sectorSource])
+  @@index([sectorNormalized])
   @@index([roleFamily, seniority])
   @@index([aiJobAnalysisRunId])
   @@index([aiEvaluationPlanRunId])
@@ -537,6 +549,8 @@ model ScenarioSuggestion {
   createdAt                  DateTime    @default(now())
   updatedAt                  DateTime    @updatedAt
   jobAnalysis                JobAnalysis @relation(fields: [jobAnalysisId], references: [id], onDelete: Cascade)
+  scenarioPackageStagings    ScenarioPackageStaging[]
+  scenarioPackageGenerationFlights ScenarioPackageGenerationFlight[]
 
   @@unique([jobAnalysisId, source, variant])
   @@index([jobAnalysisId, isSelected])
@@ -545,10 +559,36 @@ model ScenarioSuggestion {
   @@index([generationKey])
 }
 
+model GenerationContractSnapshotRecord {
+  snapshotHash                     String   @id
+  semanticHash                     String
+  contractVersion                  String
+  canonicalHashVersion             String
+  jobAnalysisId                    String
+  companyProfileId                 String
+  selectedScenarioId               String
+  snapshotJson                     String
+  createdAt                        DateTime @default(now())
+  scenarioPackages                 ScenarioPackage[]
+  scenarioPackageStagings          ScenarioPackageStaging[]
+  scenarioPackageGenerationFlights ScenarioPackageGenerationFlight[]
+
+  @@index([semanticHash])
+  @@index([jobAnalysisId])
+  @@index([companyProfileId])
+  @@index([selectedScenarioId])
+}
+
 model ScenarioPackage {
   id                         String      @id @default(cuid())
   jobAnalysisId              String      @unique
   sourceScenarioSuggestionId String
+  generationLineageMode      String      @default("SNAPSHOT_BOUND")
+  generationContractVersion  String?
+  generationContractSemanticHash String?
+  generationContractSnapshotHash String?
+  generationExecutionIdentityHash String?
+  workPackAttemptId          String?
   status                     String      @default("READY")
   title                      String
   variant                    String
@@ -583,9 +623,102 @@ model ScenarioPackage {
   createdAt                  DateTime    @default(now())
   updatedAt                  DateTime    @updatedAt
   jobAnalysis                JobAnalysis @relation(fields: [jobAnalysisId], references: [id], onDelete: Cascade)
+  generationContractSnapshot GenerationContractSnapshotRecord? @relation(fields: [generationContractSnapshotHash], references: [snapshotHash], onDelete: Restrict, onUpdate: Restrict)
+  stagingOutput              ScenarioPackageStaging?
+  generationFlights          ScenarioPackageGenerationFlight[]
 
   @@index([status])
   @@index([sourceScenarioSuggestionId])
+  @@index([generationContractSnapshotHash])
+  @@index([workPackAttemptId])
+}
+
+model ScenarioPackageStaging {
+  id                            String             @id @default(cuid())
+  stagingKey                    String             @unique
+  stagingPayloadVersion         String
+  jobAnalysisId                 String
+  scenarioSuggestionId          String
+  generationLineageMode         String             @default("SNAPSHOT_BOUND")
+  generationContractVersion     String?
+  generationContractSemanticHash String?
+  generationContractSnapshotHash String?
+  generationExecutionIdentityHash String?
+  workPackAttemptId             String?
+  selectedScenarioGenerationKey String
+  selectedScenarioInputHash     String
+  approvedJobContextHash        String?
+  approvedEvaluationPlanHash    String?
+  promptVersion                 String
+  schemaVersion                 String
+  compilerVersion               String
+  status                        String             @default("VALIDATED")
+  caseId                        String
+  caseHash                      String
+  packHash                      String
+  source                        String
+  cacheStatus                   String
+  preparedPackageJson           String
+  originGenerationEventId       String?
+  originDebugEventIdsJson       String             @default("[]")
+  validatedAt                   DateTime           @default(now())
+  committedScenarioPackageId    String?            @unique
+  committedAt                   DateTime?
+  createdAt                     DateTime           @default(now())
+  updatedAt                     DateTime           @updatedAt
+  jobAnalysis                   JobAnalysis        @relation(fields: [jobAnalysisId], references: [id], onDelete: Cascade)
+  scenarioSuggestion            ScenarioSuggestion @relation(fields: [scenarioSuggestionId], references: [id], onDelete: Cascade)
+  generationContractSnapshot    GenerationContractSnapshotRecord? @relation(fields: [generationContractSnapshotHash], references: [snapshotHash], onDelete: Restrict, onUpdate: Restrict)
+  committedScenarioPackage      ScenarioPackage?   @relation(fields: [committedScenarioPackageId], references: [id], onDelete: SetNull)
+  generationFlights             ScenarioPackageGenerationFlight[]
+
+  @@index([jobAnalysisId])
+  @@index([scenarioSuggestionId])
+  @@index([status])
+  @@index([generationContractSnapshotHash])
+  @@index([workPackAttemptId])
+}
+
+model ScenarioPackageGenerationFlight {
+  id                      String             @id @default(cuid())
+  flightKey               String             @unique
+  stagingKey              String
+  jobAnalysisId           String
+  scenarioSuggestionId    String
+  generationLineageMode   String             @default("SNAPSHOT_BOUND")
+  generationContractVersion String?
+  generationContractSemanticHash String?
+  generationContractSnapshotHash String?
+  generationExecutionIdentityHash String?
+  workPackAttemptId       String?
+  status                  String             @default("RUNNING")
+  ownerToken              String?
+  attemptNumber           Int                @default(1)
+  leaseExpiresAt          DateTime?
+  heartbeatAt             DateTime           @default(now())
+  startedAt               DateTime           @default(now())
+  stagingId               String?
+  scenarioPackageId       String?
+  originGenerationEventId String?
+  completedAt             DateTime?
+  failedAt                DateTime?
+  lastErrorCode           String?
+  lastErrorPhase          String?
+  lastErrorMessage        String?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+  jobAnalysis             JobAnalysis        @relation(fields: [jobAnalysisId], references: [id], onDelete: Cascade)
+  scenarioSuggestion      ScenarioSuggestion @relation(fields: [scenarioSuggestionId], references: [id], onDelete: Cascade)
+  generationContractSnapshot GenerationContractSnapshotRecord? @relation(fields: [generationContractSnapshotHash], references: [snapshotHash], onDelete: Restrict, onUpdate: Restrict)
+  staging                 ScenarioPackageStaging? @relation(fields: [stagingId], references: [id], onDelete: SetNull)
+  scenarioPackage         ScenarioPackage?   @relation(fields: [scenarioPackageId], references: [id], onDelete: SetNull)
+
+  @@index([jobAnalysisId])
+  @@index([scenarioSuggestionId])
+  @@index([status])
+  @@index([leaseExpiresAt])
+  @@index([generationContractSnapshotHash])
+  @@index([workPackAttemptId])
 }
 
 model AiScenarioGenerationAttempt {
@@ -615,6 +748,45 @@ model AiScenarioGenerationAttempt {
   @@index([scenarioGenerationJobId, createdAt])
   @@index([status])
   @@index([provider, model])
+}
+
+model AiDebugEvent {
+  id                       String   @id @default(cuid())
+  eventId                  String   @unique
+  jobAnalysisId            String?
+  draftAnalysisId          String?
+  scenarioSuggestionId     String?
+  scenarioPackageId        String?
+  generationKey            String?
+  workPackAttemptId         String?
+  stage                    String
+  provider                 String
+  model                    String?
+  status                   String
+  requestPayloadJson       String?
+  requestMessagesJson      String?
+  responseRawJson          String?
+  responseParsedJson       String?
+  normalizedOutputJson     String?
+  openaiRequestJson        String?
+  openaiResponseJson       String?
+  systemOutputJson         String?
+  errorJson                String?
+  metadataJson             String?
+  eventJson                String
+  createdAt                DateTime @default(now())
+  completedAt              DateTime?
+  durationMs               Int?
+  updatedAt                DateTime @updatedAt
+
+  @@index([jobAnalysisId])
+  @@index([draftAnalysisId])
+  @@index([scenarioSuggestionId])
+  @@index([scenarioPackageId])
+  @@index([generationKey])
+  @@index([workPackAttemptId])
+  @@index([stage, status])
+  @@index([createdAt])
 }
 
 model ScenarioGenerationJob {

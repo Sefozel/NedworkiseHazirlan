@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   CalendarClock,
   CheckCircle2,
+  ChevronRight,
   ClipboardCheck,
   FileText,
   Languages,
@@ -21,6 +22,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import {
+  RAISED_SURFACE,
+  tone,
+  type ToneKey,
+} from "@/components/site/visual-language";
+import { cn } from "@/lib/utils";
 import { requireCompanyUser } from "@/lib/auth/guards";
 import { requireCompanyJobDetail } from "@/lib/company-jobs-db";
 import { buildPublicJobPath } from "@/lib/job-publication";
@@ -97,37 +104,40 @@ export default async function CompanyJobDetailPage({
         </div>
 
         <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-          <Card className="border-border/70">
+          <Card className="rounded-card border-border/80">
             <CardHeader className="pb-4">
-              <CardTitle className="text-base">Rol bilgileri</CardTitle>
+              <CardTitle className="text-h8">Rol bilgileri</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {/* Kimlikler başvuru ekranındakiyle AYNI anlamda: mavi = veri /
+                  bağlam, yeşil = beklenen çıktı, kırmızı = problem. Firma ile
+                  aday aynı renk sözlüğünü öğreniyor. */}
               <RoleInfoCard
                 label="Rol özeti"
                 value={job.jobPostText}
                 icon={FileText}
-                tone="blue"
+                toneKey="data"
               />
               <RoleInfoCard
                 label="Başarı beklentisi"
                 value={job.successDefinition}
                 icon={ClipboardCheck}
-                tone="green"
+                toneKey="outcome"
               />
               <RoleInfoCard
                 label="Gerçek iş problemi"
                 value={job.realBusinessProblems}
                 icon={Target}
-                tone="amber"
+                toneKey="problem"
               />
             </CardContent>
           </Card>
 
-          <Card className="border-border/70">
+          <Card className="rounded-card border-border/80">
             <CardHeader className="pb-4">
-              <CardTitle className="text-base">İşe alım bilgileri</CardTitle>
+              <CardTitle className="text-h8">İşe alım bilgileri</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4 pt-0">
+            <CardContent className="space-y-2.5 pt-0">
               <DefinitionRow label="Kıdem" value={job.seniority} />
               <DefinitionRow label="Hesap sahibi" value={job.accountCompanyName} />
               <DefinitionRow label="İlan bağlamı" value={job.companyName} />
@@ -142,7 +152,7 @@ export default async function CompanyJobDetailPage({
                 label="Sesli mülakat dili"
                 value={voiceLanguageLabel(job.voiceInterviewLanguageMode)}
               />
-              <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+              <p className="mt-4 rounded-lg bg-surface-sunken px-3 py-2.5 text-b4 text-muted-foreground">
                 Henüz belirtilmeyenler:{" "}
                 {job.missingPracticalInfo.length
                   ? job.missingPracticalInfo.join(", ")
@@ -153,9 +163,9 @@ export default async function CompanyJobDetailPage({
         </section>
 
         <section className="grid gap-6 xl:grid-cols-[0.8fr_1.2fr]">
-          <Card className="border-border/70">
+          <Card className="rounded-card border-border/80">
             <CardHeader>
-              <CardTitle className="text-base">Yetkinlikler</CardTitle>
+              <CardTitle className="text-h8">Yetkinlikler</CardTitle>
             </CardHeader>
             <CardContent className="space-y-5">
               <LimitedChipList label="Zorunlu yetkinlikler" values={job.mustHaveSkills} />
@@ -164,8 +174,8 @@ export default async function CompanyJobDetailPage({
                 values={job.niceToHaveSkills}
               />
               <LimitedChipList label="Teknolojiler" values={job.techStack} />
-              <div className="rounded-lg border border-border bg-card p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <div className={cn("rounded-xl p-3.5", RAISED_SURFACE)}>
+                <p className="text-tiny-semibold uppercase tracking-[0.1em] text-muted-foreground">
                   İngilizce değerlendirme
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -177,7 +187,7 @@ export default async function CompanyJobDetailPage({
                         : "Kullanılmıyor"}
                   </Badge>
                   {job.englishModuleEnabled ? (
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-b4 text-muted-foreground">
                       {job.englishModuleUseCases.slice(0, 2).join(" · ")}
                     </span>
                   ) : null}
@@ -202,7 +212,7 @@ function NedaAssessmentPlan({
 
   if (!scenario) {
     return (
-      <Card className="border-border/70">
+      <Card className="rounded-card border-border/80">
         <EmptyState
           icon={FileText}
           title="Değerlendirme planı hazırlanmadı"
@@ -221,21 +231,39 @@ function NedaAssessmentPlan({
   }
 
   return (
-    <Card className="border-border/70">
+    <Card className="rounded-card border-border/80">
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <CardTitle className="text-base">NEDA Değerlendirme Planı</CardTitle>
-          <Badge variant="outline">{scenario.estimatedDurationMinutes} dakika</Badge>
+          <CardTitle className="text-h8">NEDA Değerlendirme Planı</CardTitle>
+          {scenario.estimatedDurationMinutes ? (
+            <Badge variant="outline">
+              {scenario.estimatedDurationMinutes} dakika
+            </Badge>
+          ) : null}
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {/* Senaryo başlığı bu kartın çapası: firmanın ilanda ilk aradığı şey
+            "aday neyi çözecek". Kimliği başvuru ekranındaki `task` tonuyla
+            aynı — aday ve firma aynı senaryoyu aynı renkte görüyor. */}
+        <div className={cn("relative overflow-hidden rounded-xl p-4 pt-5", RAISED_SURFACE)}>
+          <span
+            aria-hidden
+            className={cn("absolute inset-x-0 top-0 h-1", tone("task").bar)}
+          />
+          <p
+            className={cn(
+              "text-tiny-semibold uppercase tracking-[0.1em]",
+              tone("task").label
+            )}
+          >
             Senaryo
           </p>
-          <h2 className="mt-1 font-semibold text-foreground">{scenario.title}</h2>
+          <h2 className="mt-1.5 text-b1-semibold text-foreground">
+            {scenario.title}
+          </h2>
         </div>
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-x-6 md:grid-cols-2">
           <DefinitionRow label="Format" value={scenario.scenarioType} />
           <DefinitionRow
             label="İngilizce değerlendirme"
@@ -257,11 +285,12 @@ function NedaAssessmentPlan({
           values={scenario.measuredSkillAreasJson}
         />
 
-        <details className="rounded-lg border border-border bg-card p-4">
-          <summary className="cursor-pointer text-sm font-semibold text-foreground outline-none focus-visible rounded focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+        <details className="group rounded-xl bg-surface-sunken p-4">
+          <summary className="flex cursor-pointer list-none items-center gap-2 rounded text-b3-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+            <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform duration-300 ease-brand group-open:rotate-90" />
             Senaryo ayrıntısını gör
           </summary>
-          <div className="mt-4 space-y-4 text-sm">
+          <div className="mt-4 space-y-4">
             <TextBlock label="Problem" value={scenario.problemContext} expanded />
             <TextBlock label="Aday görevi" value={scenario.candidateTask} expanded />
             <LimitedChipList
@@ -281,6 +310,11 @@ function NedaAssessmentPlan({
   );
 }
 
+/**
+ * Kokpit sayısı. Sayı satırın en ağır öğesi olmalı — eskiden etiketle aynı
+ * ağırlıktaydı ve firma dört kutuya bakıp hangisinin rakam olduğunu ayırt
+ * edemiyordu.
+ */
 function CompactInfoCard({
   label,
   value,
@@ -293,62 +327,78 @@ function CompactInfoCard({
   icon: typeof Users;
 }) {
   return (
-    <Card className="h-full border-border/70 bg-card transition-colors hover:border-accent/30">
-      <CardContent className="p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground">{label}</p>
-            <p className="mt-1 truncate text-lg font-semibold text-foreground">{value}</p>
-            <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{helper}</p>
-          </div>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400">
-            <Icon className="h-4 w-4" />
-          </span>
+    <div className={cn("h-full rounded-xl p-4", RAISED_SURFACE)}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-b4-medium text-muted-foreground">{label}</p>
+          <p className="mt-1.5 truncate text-h6 tabular-nums text-foreground">
+            {value}
+          </p>
+          <p className="mt-1 line-clamp-2 text-b4 text-muted-foreground">
+            {helper}
+          </p>
         </div>
-      </CardContent>
-    </Card>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+          <Icon className="h-4 w-4" />
+        </span>
+      </div>
+    </div>
   );
 }
 
+/**
+ * Rol bilgisi kartı.
+ *
+ * ⚠ Eski hâli tasarım sistemindeki "derinlik nötr ton, anlam renk" kuralını
+ * ihlal ediyordu: kartın kenarlığı, zemini VE metni aynı anda tonluydu; üç
+ * kart yan yana gelince sayfa renk yamasına dönüyordu ve gövde metni
+ * `text-sky-900` gibi bir renkte olduğu için okuma yorucuydu.
+ *
+ * Artık başvuru ekranıyla aynı dil: nötr `raised` yüzey + üstte aksan çubuğu
+ * + aksan ikon kutusu. Gövde metni normal `foreground`.
+ */
 function RoleInfoCard({
   label,
   value,
   icon: Icon,
-  tone,
+  toneKey,
 }: {
   label: string;
   value?: string | null;
   icon: typeof FileText;
-  tone: "blue" | "green" | "amber";
+  toneKey: ToneKey;
 }) {
   const text = value?.trim();
-  const toneClass =
-    tone === "blue"
-      ? "border-sky-200/80 dark:border-sky-900/50 bg-sky-50/70 dark:bg-sky-950/40 text-sky-900 dark:text-sky-300"
-      : tone === "green"
-        ? "border-emerald-200/80 dark:border-emerald-900/50 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300"
-        : "border-amber-200/80 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-950/40 text-amber-950";
-  const iconClass =
-    tone === "blue"
-      ? "border-sky-200 dark:border-sky-900/50 bg-card/75 text-sky-700 dark:text-sky-300"
-      : tone === "green"
-        ? "border-emerald-200 dark:border-emerald-900/50 bg-card/75 text-emerald-700 dark:text-emerald-300"
-        : "border-amber-200 dark:border-amber-900/50 bg-card/75 text-amber-700 dark:text-amber-300";
+  const t = tone(toneKey);
 
   return (
     <article
-      className={`flex min-h-[220px] flex-col rounded-lg border p-4 shadow-xs ${toneClass}`}
+      className={cn(
+        "relative flex min-h-[220px] flex-col overflow-hidden rounded-xl p-4 pt-5",
+        RAISED_SURFACE
+      )}
     >
-      <div className="flex items-start gap-3">
+      <span aria-hidden className={cn("absolute inset-x-0 top-0 h-1", t.bar)} />
+      <div className="flex items-center gap-2.5">
         <span
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${iconClass}`}
+          className={cn(
+            "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
+            t.chip
+          )}
           aria-hidden="true"
         >
           <Icon className="h-4 w-4" />
         </span>
-        <h2 className="pt-1 text-sm font-semibold text-foreground">{label}</h2>
+        <h2
+          className={cn(
+            "text-tiny-semibold uppercase tracking-[0.1em]",
+            t.label
+          )}
+        >
+          {label}
+        </h2>
       </div>
-      <p className="mt-4 whitespace-pre-line text-sm leading-6 text-slate-700 dark:text-slate-300">
+      <p className="mt-3.5 whitespace-pre-line text-b3 text-foreground">
         {text || "—"}
       </p>
     </article>
@@ -369,22 +419,22 @@ function TextBlock({
 
   return (
     <div className="min-w-0">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+      <p className="text-tiny-semibold uppercase tracking-[0.1em] text-muted-foreground">
         {label}
       </p>
       {!text ? (
-        <p className="mt-1 text-sm text-muted-foreground">—</p>
+        <p className="mt-1.5 text-b3 text-muted-foreground">—</p>
       ) : shouldCollapse ? (
         <details className="mt-1">
-          <summary className="cursor-pointer text-sm font-medium text-accent outline-none focus-visible rounded focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+          <summary className="cursor-pointer rounded text-b3-medium text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
             Devamını göster
           </summary>
-          <p className="mt-2 whitespace-pre-line text-sm leading-6 text-foreground">
+          <p className="mt-2 whitespace-pre-line text-b3 text-foreground">
             {text}
           </p>
         </details>
       ) : (
-        <p className="mt-1 whitespace-pre-line text-sm leading-6 text-foreground">
+        <p className="mt-1.5 whitespace-pre-line text-b3 text-foreground">
           {text}
         </p>
       )}
@@ -392,13 +442,18 @@ function TextBlock({
   );
 }
 
+/**
+ * Künye satırı. Sekiz alan alt alta dizildiğinde etiket+değer çiftleri tek bir
+ * gri duvar oluyordu; iki sütuna açılıp aralara ayırıcı konarak tarama
+ * kolaylaştırıldı — firma burada okumuyor, gözüyle ARIYOR.
+ */
 function DefinitionRow({ label, value }: { label: string; value?: string | null }) {
   return (
-    <div>
-      <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {label}
-      </dt>
-      <dd className="mt-1 text-sm font-medium text-foreground">{value || "—"}</dd>
+    <div className="flex items-baseline justify-between gap-4 border-b border-border/60 pb-2.5 last:border-0 last:pb-0">
+      <dt className="shrink-0 text-b4 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 truncate text-b3-medium text-foreground">
+        {value || "—"}
+      </dd>
     </div>
   );
 }
@@ -417,7 +472,7 @@ function LimitedChipList({
 
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+      <p className="text-tiny-semibold uppercase tracking-[0.1em] text-muted-foreground">
         {label}
       </p>
       <div className="mt-2 flex flex-wrap gap-1.5">
@@ -428,7 +483,7 @@ function LimitedChipList({
             </Badge>
           ))
         ) : (
-          <span className="text-sm text-muted-foreground">—</span>
+          <span className="text-b3 text-muted-foreground">—</span>
         )}
         {remaining > 0 ? (
           <Badge variant="muted" size="sm">

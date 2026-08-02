@@ -681,9 +681,9 @@ export function NedaRegressionRunsViewer({
                 />
 
                 <div className="overflow-x-auto rounded-lg border border-border">
-                  <table className="w-full text-sm">
+                  <table className="w-full text-b3">
                     <thead>
-                      <tr className="border-b border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                      <tr className="border-b border-border bg-muted/40 text-left text-b4-medium uppercase tracking-wide text-muted-foreground">
                         <th className="px-3 py-2 font-medium">Fixture</th>
                         <th className="px-3 py-2 font-medium">Status</th>
                         <th className="px-3 py-2 font-medium">Technical</th>
@@ -697,7 +697,7 @@ export function NedaRegressionRunsViewer({
                       {selectedRunFile.json.fixtures.map((fixture) => (
                         <tr
                           key={fixture.id}
-                          className="border-b border-border/60 last:border-0"
+                          className="border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40"
                         >
                           <td className="px-3 py-2 align-top font-medium">
                             {fixture.id}
@@ -877,9 +877,9 @@ function ScoreDriftPanel({
       ) : null}
 
       <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-sm">
+        <table className="w-full text-b3">
           <thead>
-            <tr className="border-b border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <tr className="border-b border-border bg-muted/40 text-left text-b4-medium uppercase tracking-wide text-muted-foreground">
               <th className="px-3 py-2 font-medium">Fixture</th>
               <th className="px-3 py-2 font-medium">Overall</th>
               <th className="px-3 py-2 font-medium">Technical</th>
@@ -894,7 +894,7 @@ function ScoreDriftPanel({
               (drift) => (
                 <tr
                   key={drift.fixtureId}
-                  className="border-b border-border/60 last:border-0"
+                  className="border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40"
                 >
                   <td className="px-3 py-2 align-top font-medium">
                     {drift.fixtureId}
@@ -1222,9 +1222,9 @@ function ApplicationReevaluationPanel({
           </div>
 
           <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-sm">
+            <table className="w-full text-b3">
               <thead>
-                <tr className="border-b border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <tr className="border-b border-border bg-muted/40 text-left text-b4-medium uppercase tracking-wide text-muted-foreground">
                   <th className="px-3 py-2 font-medium">Seç</th>
                   <th className="px-3 py-2 font-medium">Firma / Rol</th>
                   <th className="px-3 py-2 font-medium">Aday</th>
@@ -1241,7 +1241,7 @@ function ApplicationReevaluationPanel({
                 {visibleDrifts.map((item) => (
                   <tr
                     key={item.applicationId}
-                    className="border-b border-border/60 last:border-0"
+                    className="border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40"
                   >
                     <td className="px-3 py-2 align-top">
                       <input
@@ -1356,7 +1356,7 @@ function CompatibilityWarningSummary({ item }: { item: ApplicationDrift }) {
             ? "border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300"
             : highest === "MEDIUM"
               ? "border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300"
-              : "border-border bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300"
+              : "border-border bg-muted text-foreground"
         )}
       >
         {highest} warning
@@ -1467,7 +1467,7 @@ function DriftRiskBadge({
         ? "border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300"
         : risk === "LOW"
           ? "border-emerald-200 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300"
-          : "border-border bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300";
+          : "border-border bg-muted text-foreground";
   return (
     <Badge variant="outline" className={cn("gap-1", classes)}>
       {risk === "HIGH" || risk === "MEDIUM" ? (

@@ -131,7 +131,7 @@ export default async function CompanyJobsPage() {
                         key={job.id}
                         className={cn(
                           "border-b border-border/60 last:border-0 hover:bg-muted/30",
-                          !hasApplications && "bg-slate-50/35 dark:bg-slate-800/50"
+                          !hasApplications && "bg-muted/40"
                         )}
                       >
                         <td className="min-w-[280px] px-4 py-4">
@@ -256,10 +256,10 @@ function SummaryCard({
 }) {
   const accent =
     tone === "success"
-      ? "bg-emerald-50 dark:bg-emerald-950/400"
+      ? "bg-emerald-500"
       : tone === "warning"
-        ? "bg-amber-50 dark:bg-amber-950/400"
-        : "bg-sky-50 dark:bg-sky-950/400";
+        ? "bg-amber-500"
+        : "bg-sky-500";
   return (
     <Card className="border-border/70 bg-card">
       <CardContent className="p-4">
@@ -270,11 +270,11 @@ function SummaryCard({
             </p>
             <p className="mt-2 text-2xl font-semibold text-foreground">{value}</p>
           </div>
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
             <Icon className="h-4 w-4" />
           </span>
         </div>
-        <div className="mt-3 h-0.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800/60">
+        <div className="mt-3 h-0.5 overflow-hidden rounded-full bg-muted">
           <div className={cn("h-full w-10 rounded-full", accent)} />
         </div>
       </CardContent>
@@ -337,14 +337,14 @@ function JobActions({
       {hasApplications ? (
         <Link
           href={`/company/jobs/${jobId}/applications`}
-          className="inline-flex h-8 items-center rounded-full bg-slate-900 px-3 text-xs font-medium text-white shadow-xs transition-colors hover:bg-slate-800"
+          className="inline-flex h-8 items-center rounded-full bg-primary px-3 text-b4-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
         >
           {isPaused ? "Geçmiş başvuruları gör" : "Başvuruları gör"}
         </Link>
       ) : null}
       <Link
         href={`/company/jobs/${jobId}`}
-        className="inline-flex h-8 items-center rounded-full border border-border bg-card px-3 text-xs font-medium text-slate-700 dark:text-slate-300 shadow-xs transition-colors hover:border-accent/40 hover:bg-accent/5 hover:text-accent"
+        className="inline-flex h-8 items-center rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground shadow-xs transition-colors hover:border-accent/40 hover:bg-accent/5 hover:text-accent"
       >
         Detay
       </Link>

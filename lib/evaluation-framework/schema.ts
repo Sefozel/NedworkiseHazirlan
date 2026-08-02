@@ -25,6 +25,7 @@ export const aiEvaluationPlanDraftSchema = z
   .object({
     schemaVersion: z.literal(AI_EVALUATION_PLAN_SCHEMA_VERSION),
     catalogVersion: z.literal(EVALUATION_FRAMEWORK_VERSION),
+    // Provider compatibility only. Server boundaries always overwrite this value.
     inputHash: z.string().min(16),
     planRunId: z.string().min(1),
     model: z.string().min(1),

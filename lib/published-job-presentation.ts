@@ -9,9 +9,18 @@ import { parseApprovedEvaluationPlan } from "@/lib/evaluation-framework/schema";
 import { evaluationPlanSummary } from "@/lib/evaluation-framework/summary";
 import type { ApprovedEvaluationPlan } from "@/lib/evaluation-framework/types";
 import {
+  parseAssessmentDurationMinutes,
+  resolveEffectiveAssessmentDuration,
+} from "@/lib/assessment-duration";
+import { parseScenarioDataPack } from "@/lib/scenario-data-pack";
+import {
   resolveEnglishAssessmentMode,
   type EnglishAssessmentMode,
 } from "@/lib/english-role-fit";
+import {
+  resolvePersistedJobSectorSelection,
+  type JobSectorSelection,
+} from "@/lib/job-sector-selection";
 
 export type { EnglishAssessmentMode } from "@/lib/english-role-fit";
 
@@ -24,6 +33,7 @@ export type PublishedJobPresentation = {
   postingContext: {
     companyName: string | null;
     sector: string | null;
+    sectorSelection: JobSectorSelection | null;
     productType: string | null;
     targetUsers: string[];
     companyDescription: string | null;
@@ -70,6 +80,10 @@ export type PublishedJobPresentation = {
 export type PublishedJobPresentationRow = {
   id: string;
   companyProfileId: string;
+  sectorCatalogId?: string | null;
+  sectorLabel?: string | null;
+  sectorSource?: string | null;
+  sectorNormalized?: string | null;
   jobTitle: string;
   roleFamily: string;
   seniority: string;
@@ -95,6 +109,7 @@ export type PublishedJobPresentationRow = {
     estimatedDurationMinutes: number;
     problemContext: string;
     candidateTask: string;
+    scenarioDataPackJson?: string | null;
     publishedAt?: Date | string | null;
   } | null;
   companyProfile: {
@@ -116,6 +131,16 @@ export function buildPublishedJobPresentation(
   const practical = parsePracticalHiringInfo(row.practicalHiringInfoJson);
   const approvedPlan = parsePlan(row.approvedEvaluationPlanJson);
   const planSummary = approvedPlan ? evaluationPlanSummary(approvedPlan) : null;
+  const finalWorkPack = parseScenarioDataPack(
+    row.scenarioPackage?.scenarioDataPackJson
+  );
+  const durationResolution = resolveEffectiveAssessmentDuration({
+    workPack: finalWorkPack,
+    approvedEvaluationPlanDurationMinutes: approvedPlan?.durationMinutes,
+    candidateTimeLimitMinutes: parseAssessmentDurationMinutes(
+      row.candidateTimeLimit
+    ),
+  });
   const accountCompanyName = cleanText(row.companyProfile.companyName);
   const importedContext = objectAt(draftInput, "importContext");
   const approvedUsePostingCompany =
@@ -148,11 +173,8 @@ export function buildPublishedJobPresentation(
       ? "approved_job_analysis"
       : "ai_job_analysis"
     : "account_fallback";
-  const sector =
-    cleanSector(scenarioBrief?.sector) ||
-    cleanSector(stringAt(draftInput, "sector")) ||
-    cleanSector(stringAt(objectAt(objectAt(aiDraft, "companyContext"), "sector"), "value")) ||
-    cleanSector(row.companyProfile.sector);
+  const sectorSelection = resolvePersistedJobSectorSelection(row);
+  const sector = sectorSelection?.label ?? null;
   const productType =
     cleanText(scenarioBrief?.productType) ||
     cleanText(stringAt(draftInput, "productType")) ||
@@ -169,7 +191,7 @@ export function buildPublishedJobPresentation(
         title: cleanText(row.scenarioPackage.title),
         problem: cleanPublicText(row.scenarioPackage.problemContext),
         candidateTask: cleanPublicText(row.scenarioPackage.candidateTask),
-        durationMinutes: row.scenarioPackage.estimatedDurationMinutes,
+        durationMinutes: durationResolution.durationMinutes,
         scenarioType: cleanText(row.scenarioPackage.scenarioType),
       }
     : null;
@@ -178,10 +200,7 @@ export function buildPublishedJobPresentation(
     cleanPublicText(selectedScenario?.problem) ||
     approvedRealProblem ||
     null;
-  const durationMinutes =
-    selectedScenario?.durationMinutes ??
-    approvedPlan?.durationMinutes ??
-    minutesFromText(row.candidateTimeLimit);
+  const durationMinutes = durationResolution.durationMinutes;
   const englishMode = resolveEnglishAssessmentMode({
     explicitMode: row.englishAssessmentMode,
     enabled: row.englishModuleEnabled,
@@ -198,6 +217,7 @@ export function buildPublishedJobPresentation(
     postingContext: {
       companyName: postingCompanyName || null,
       sector,
+      sectorSelection,
       productType: productType || null,
       targetUsers,
       companyDescription: usesPostingCompany
@@ -330,14 +350,6 @@ function formatSalaryRange(info: PracticalHiringInfo, rawJson: string) {
   return [range, currency].filter(Boolean).join(" ");
 }
 
-function cleanSector(value?: string | null) {
-  const cleaned = cleanText(value);
-  if (!cleaned) return null;
-  const normalized = cleaned.toLocaleLowerCase("tr-TR");
-  if (normalized === "other" || normalized === "diğer") return null;
-  return cleaned;
-}
-
 function cleanPublicText(value?: string | null) {
   const cleaned = cleanText(value);
   if (!cleaned) return "";
@@ -399,11 +411,6 @@ function splitSentences(value: string) {
 
 function splitTargetUsers(value: string) {
   return uniqueByNormalized(parseJsonArray(value).length ? parseJsonArray(value) : value.split(/[,;\n]/));
-}
-
-function minutesFromText(value?: string | null) {
-  const match = cleanText(value).match(/(\d+)/);
-  return match ? Number(match[1]) : null;
 }
 
 function stringAt(value: unknown, key: string) {

@@ -23,12 +23,21 @@ function main() {
   }).publicPack;
 
   const modes = new Set(pack.answerSections.map((section) => section.responseMode));
-  for (const mode of ["sql_and_findings", "api_design", "code_and_explanation", "test_plan", "ui_decision"] as const) {
+  for (const mode of ["sql_and_findings", "api_design", "code_and_explanation"] as const) {
     assert.ok(modes.has(mode), `missing response mode ${mode}`);
   }
+  assert.equal(
+    pack.artifacts.length,
+    4,
+    "response-mode fixture must follow the balanced candidate evidence budget"
+  );
 
   const source = readFileSync(
     "components/candidate/dynamic-scenario-application.tsx",
+    "utf8"
+  );
+  const artifactPresentationSource = readFileSync(
+    "lib/candidate-artifact-presentation-model.ts",
     "utf8"
   );
   assert.match(source, /responseModeGuidance/);
@@ -36,9 +45,13 @@ function main() {
   assert.match(source, /function ResponseModeEditor/);
   assert.match(source, /answer-api-method-path/);
   assert.match(source, /answer-ui-loading/);
+  assert.match(source, /case "test_plan"/);
+  assert.match(source, /ui_decision/);
   assert.match(source, /isScenarioAnswerComplete/);
+  assert.match(source, /return value \? `### \$\{part\.label\}\\n\$\{value\}` : ""/);
+  assert.doesNotMatch(source, /const value = values\[part\.id\]\?\.trim\(\)/);
   assert.doesNotMatch(source, /3-6 net cümle yeterli/);
-  assert.match(source, /artifactDisplayLabel/);
+  assert.match(artifactPresentationSource, /artifactDisplayLabel/);
 
   console.log("response-mode-editors tests passed");
 }

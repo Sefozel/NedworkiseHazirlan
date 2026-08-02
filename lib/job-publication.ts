@@ -88,11 +88,7 @@ export async function publishJobAnalysis({
   }
 
   const currentStatus = normalizeJobPublicationStatus(row.publicationStatus);
-  if (currentStatus === "PUBLISHED") {
-    return row;
-  }
-
-  if (!hasRequiredJobFields(row)) {
+  if (currentStatus !== "PUBLISHED" && !hasRequiredJobFields(row)) {
     throw new JobPublicationError(
       "MISSING_REQUIRED_FIELDS",
       "İlanı yayınlamak için zorunlu rol bilgilerini tamamlayın."
@@ -100,7 +96,7 @@ export async function publishJobAnalysis({
   }
 
   let scenarioPackage = row.scenarioPackage;
-  if (!scenarioPackage) {
+  if (!scenarioPackage && currentStatus !== "PUBLISHED") {
     const selectedScenario = await prisma.scenarioSuggestion.findFirst({
       where: { jobAnalysisId, isSelected: true },
       select: { id: true },
@@ -133,9 +129,39 @@ export async function publishJobAnalysis({
       "Seçili senaryo bu ilana ait değil."
     );
   }
+  const { assertScenarioPackagePublicationGenerationLineage } = await import(
+    "@/lib/scenario-packages-db"
+  );
 
   const now = new Date();
   return prisma.$transaction(async (tx) => {
+    const durable = await tx.jobAnalysis.findFirst({
+      where: { id: jobAnalysisId, companyProfileId },
+      include: { scenarioPackage: true },
+    });
+    if (!durable?.scenarioPackage) {
+      throw new JobPublicationError(
+        "MISSING_SCENARIO_PACKAGE",
+        "Senaryo paketi yayın sınırında bulunamadı."
+      );
+    }
+    if (durable.scenarioPackage.jobAnalysisId !== durable.id) {
+      throw new JobPublicationError(
+        "INVALID_SCENARIO_PACKAGE",
+        "Seçili senaryo bu ilana ait değil."
+      );
+    }
+    await assertScenarioPackagePublicationGenerationLineage(
+      durable.scenarioPackage,
+      tx
+    );
+    if (
+      normalizeJobPublicationStatus(durable.publicationStatus) ===
+      "PUBLISHED"
+    ) {
+      return durable;
+    }
+
     const updated = await tx.jobAnalysis.updateMany({
       where: {
         id: jobAnalysisId,
@@ -144,7 +170,7 @@ export async function publishJobAnalysis({
       },
       data: {
         publicationStatus: "PUBLISHED",
-        publishedAt: row.publishedAt ?? now,
+        publishedAt: durable.publishedAt ?? now,
       },
     });
 
@@ -159,7 +185,7 @@ export async function publishJobAnalysis({
       where: { jobAnalysisId },
       data: {
         status: "PUBLISHED",
-        publishedAt: scenarioPackage?.publishedAt ?? now,
+        publishedAt: durable.scenarioPackage.publishedAt ?? now,
       },
     });
 

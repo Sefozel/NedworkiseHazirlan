@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getAiScenarioGenerationConfig } from "@/lib/ai-scenario-generation/env";
 import { generateAiScenarioDrafts } from "@/lib/ai-scenario-generation/generator";
+import { recordAiDebugPayloadEvent } from "@/lib/ai-debug-payloads";
 import { getJobAnalysisById } from "@/lib/job-analysis-db";
 import { parseJsonArray } from "@/lib/job-analysis";
 import {
@@ -14,6 +15,19 @@ import {
   type ScenarioVariant,
 } from "@/lib/scenario-engine";
 import { getScenarioEngineV2Metadata } from "@/lib/scenario-template-registry";
+import {
+  parseEvaluationApproachSnapshot,
+  type EvaluationApproachSnapshot,
+} from "@/lib/evaluation-approach-material-contract";
+
+const scenarioSuggestionRoleContextInclude = {
+  jobAnalysis: {
+    select: {
+      roleFamily: true,
+      jobTitle: true,
+    },
+  },
+} as const;
 
 export type SavedScenarioSuggestion = ScenarioSuggestionDraft & {
   id: string;
@@ -27,6 +41,8 @@ export type SavedScenarioSuggestion = ScenarioSuggestionDraft & {
   selectedAt?: string;
   createdAt: string;
   updatedAt: string;
+  evaluationApproach?: EvaluationApproachSnapshot | null;
+  approvedEvaluationPlanHash?: string | null;
 };
 
 export type ScenarioGenerationUsage = {
@@ -56,6 +72,7 @@ async function findScenarioSuggestionRows(jobAnalysisId: string) {
   return prisma.scenarioSuggestion.findMany({
     where: { jobAnalysisId },
     orderBy: { createdAt: "asc" },
+    include: scenarioSuggestionRoleContextInclude,
   });
 }
 
@@ -76,6 +93,7 @@ export async function ensureDefaultScenarioSuggestions(
   const existingDefaultRows = await prisma.scenarioSuggestion.findMany({
     where: { jobAnalysisId, source: "DEFAULT" },
     orderBy: { createdAt: "asc" },
+    include: scenarioSuggestionRoleContextInclude,
   });
   if (existingDefaultRows.length > 0) {
     return sortScenarioSuggestionSources(
@@ -380,14 +398,30 @@ export async function selectScenarioSuggestion(
 
   const selected = await prisma.scenarioSuggestion.findUniqueOrThrow({
     where: { id: suggestionId },
+    include: scenarioSuggestionRoleContextInclude,
   });
 
-  return mapScenarioSuggestion(selected);
+  const mapped = mapScenarioSuggestion(selected);
+  recordAiDebugPayloadEvent({
+    stage: "scenario_selection",
+    provider: "internal",
+    jobAnalysisId: mapped.jobAnalysisId,
+    scenarioSuggestionId: mapped.id,
+    status: "success",
+    requestPayload: { suggestionId },
+    normalizedOutput: mapped,
+    metadata: {
+      scenarioKind: mapped.scenarioFormat || mapped.scenarioType,
+      source: mapped.source,
+    },
+  });
+  return mapped;
 }
 
 function mapScenarioSuggestion(
   row: ScenarioSuggestionRow
 ): SavedScenarioSuggestion {
+  const durableMetadata = parseJsonObject(row.aiMetadataJson) ?? {};
   const metadata = getScenarioEngineV2Metadata({
     scenarioMode: row.scenarioMode,
     rubricProfile: row.rubricProfile,
@@ -400,7 +434,11 @@ function mapScenarioSuggestion(
   const expectedStrongSignalsJson = parseJsonArray(row.expectedStrongSignalsJson);
   const weakSignalsJson = parseJsonArray(row.weakSignalsJson);
   const followUpQuestionsJson = parseJsonArray(row.followUpQuestionsJson);
+  const roleFamily = row.jobAnalysis.roleFamily;
+  const jobTitle = row.jobAnalysis.jobTitle;
   const format = deriveScenarioTaxonomy({
+    roleFamily,
+    jobTitle,
     scenarioMode: row.scenarioMode,
     scenarioType: row.scenarioType,
     title: row.title,
@@ -411,6 +449,8 @@ function mapScenarioSuggestion(
     measuredSkillAreas: measuredSkillAreasJson,
   });
   const domain = deriveScenarioDomains({
+    roleFamily,
+    jobTitle,
     scenarioMode: row.scenarioMode,
     scenarioType: row.scenarioType,
     scenarioTitle: row.title,
@@ -432,6 +472,13 @@ function mapScenarioSuggestion(
     scenarioMode: row.scenarioMode,
     title: row.title,
     scenarioType: row.scenarioType,
+    evaluationApproach: parseEvaluationApproachSnapshot(
+      durableMetadata.evaluationApproach
+    ),
+    approvedEvaluationPlanHash:
+      typeof durableMetadata.approvedEvaluationPlanHash === "string"
+        ? durableMetadata.approvedEvaluationPlanHash
+        : null,
     difficulty: row.difficulty,
     estimatedDurationMinutes: row.estimatedDurationMinutes,
     companyContext: row.companyContext,
@@ -488,6 +535,17 @@ export function suggestionCreateData({
     metadata: Record<string, unknown>;
   };
 }) {
+  const durableMetadata = {
+    ...(aiMetadata?.metadata ?? {}),
+    evaluationApproach: draft.evaluationApproach ?? null,
+    approvedEvaluationPlanHash:
+      draft.approvedEvaluationPlanHash ?? null,
+  };
+  const hasDurableMetadata = Boolean(
+    aiMetadata ||
+      draft.evaluationApproach ||
+      draft.approvedEvaluationPlanHash
+  );
   return {
     jobAnalysisId,
     variant: draft.variant,
@@ -520,7 +578,9 @@ export function suggestionCreateData({
     aiPromptVersion: aiMetadata?.promptVersion,
     aiSchemaVersion: aiMetadata?.schemaVersion,
     aiAttemptId: aiMetadata?.attemptId,
-    aiMetadataJson: aiMetadata ? JSON.stringify(aiMetadata.metadata) : undefined,
+    aiMetadataJson: hasDurableMetadata
+      ? JSON.stringify(durableMetadata)
+      : undefined,
   };
 }
 

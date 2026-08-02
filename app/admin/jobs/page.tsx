@@ -60,9 +60,9 @@ export default async function AdminJobsPage({ searchParams }: { searchParams?: A
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-b3">
                 <thead>
-                  <tr className="border-b border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <tr className="border-b border-border bg-muted/40 text-left text-b4-medium uppercase tracking-wide text-muted-foreground">
                     <th className="px-4 py-3">İlan</th>
                     <th className="px-4 py-3">Firma</th>
                     <th className="px-4 py-3">Rol</th>
@@ -76,7 +76,7 @@ export default async function AdminJobsPage({ searchParams }: { searchParams?: A
                 </thead>
                 <tbody>
                   {page.rows.map((job) => (
-                    <tr key={job.id} className="border-b border-border/60 last:border-0">
+                    <tr key={job.id} className="border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40">
                       <td className="px-4 py-3">
                         <div className="min-w-[240px]">
                           <div className="font-medium">{job.jobTitle}</div>

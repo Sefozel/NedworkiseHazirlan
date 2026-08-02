@@ -72,9 +72,9 @@ export default async function AdminApplicationsPage() {
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-b3">
                 <thead>
-                  <tr className="border-b border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <tr className="border-b border-border bg-muted/40 text-left text-b4-medium uppercase tracking-wide text-muted-foreground">
                     <th className="px-4 py-3 font-medium">Aday</th>
                     <th className="px-4 py-3 font-medium">Firma / ilan</th>
                     <th className="px-4 py-3 font-medium">Rol</th>
@@ -108,7 +108,7 @@ function AdminApplicationRow({
 }) {
   const c = row.application;
   return (
-    <tr className="border-b border-border/60 last:border-0 hover:bg-muted/30">
+    <tr className="border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40">
       <td className="px-4 py-3">
         <div className="flex min-w-[220px] items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">

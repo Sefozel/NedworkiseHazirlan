@@ -43,7 +43,7 @@ export function JobAnalysisListActions({
               ? `/company/job-analysis/${jobAnalysisId}`
               : `/company/jobs/${jobAnalysisId}`
           }
-          className="inline-flex h-8 items-center rounded-full border border-border bg-card px-3 text-xs font-medium text-slate-700 dark:text-slate-300 shadow-xs transition-colors hover:border-accent/40 hover:bg-accent/5 hover:text-accent"
+          className="inline-flex h-8 items-center rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground shadow-xs transition-colors hover:border-accent/40 hover:bg-accent/5 hover:text-accent"
         >
           {status === "Taslak"
             ? "Taslağı tamamla"

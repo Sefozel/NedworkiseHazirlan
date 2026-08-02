@@ -161,7 +161,7 @@ export function AiUsageCompanySection({
                 "Follow-up cevapları henüz ölçülmedi."}
             </p>
             {evaluation.showAiUsageToCompany && (
-              <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-950">
+              <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
                 <p className="text-[11px] font-semibold uppercase tracking-wide">
                   AI kullanım beyanı
                 </p>

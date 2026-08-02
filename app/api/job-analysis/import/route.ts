@@ -7,10 +7,17 @@ import {
   sourceHashForText,
 } from "@/lib/ai-job-analysis/draft";
 import { isOpenAiCacheBypass } from "@/lib/ai-call-cache";
+import { recordAiDebugPayloadEvent } from "@/lib/ai-debug-payloads";
 import { requestJobIntelligenceWithCache } from "@/lib/job-intelligence/cache";
 import { getJobIntelligenceConfig } from "@/lib/job-intelligence/config";
 import type { JobIntelligenceSnapshotOutput } from "@/lib/job-intelligence/schema";
 import { canUseImportedCompanyContextOverride } from "@/lib/job-post-import/context-override";
+import {
+  ensureResearchCompatibility,
+  reconcileJobAndCompanyContext,
+  researchCompanyContext,
+  resolveCurrentCompanyIdentity,
+} from "@/lib/company-research";
 import { prisma } from "@/lib/prisma";
 
 const MIN_JOB_POST_LENGTH = 80;
@@ -94,11 +101,129 @@ export async function POST(request: Request) {
       canUseImportedContextOverride: canUseContextOverride,
       rawJobPostText,
     });
+    const bodyCompanyName =
+      typeof body?.currentCompanyName === "string"
+        ? body.currentCompanyName
+        : typeof body?.companyName === "string"
+          ? body.companyName
+          : undefined;
+    const currentCompanyIdentity = resolveCurrentCompanyIdentity({
+      formCompanyName: bodyCompanyName,
+      companyProfileName: companyProfile?.companyName,
+      jobText: rawJobPostText,
+      analysisCompanyName: analysis.importContext.importedCompanyName,
+      companyDescription: analysis.company.companyDescription.value,
+      sourceLines: [
+        analysis.company.name.sourceSnippet,
+        analysis.company.companyDescription.sourceSnippet,
+        analysis.company.productContext.sourceSnippet,
+      ],
+    });
+    if (process.env.NODE_ENV !== "production") {
+      console.info("[company-research] identity", {
+        jobAnalysisId: draft.analysisRunId,
+        companyName: currentCompanyIdentity?.displayName ?? null,
+        normalizedCompanyName: currentCompanyIdentity?.normalizedName ?? null,
+        source: currentCompanyIdentity?.source ?? null,
+      });
+    }
+    const researchCompany = currentCompanyIdentity?.displayName ??
+      researchCompanyName({
+        importedCompanyName: analysis.importContext.importedCompanyName,
+        accountCompanyName: companyProfile?.companyName,
+        bodyCompanyName,
+      });
+    const companyResearch = await researchCompanyContext({
+      companyName: researchCompany,
+      jobAnalysisId: draft.analysisRunId,
+      website:
+        typeof body?.companyWebsite === "string" ? body.companyWebsite : undefined,
+      linkedinUrl:
+        typeof body?.companyLinkedinUrl === "string"
+          ? body.companyLinkedinUrl
+          : undefined,
+      jobText: rawJobPostText,
+    });
+    const companyNameResolved = resolveVisibleCompanyName({
+      accountCompanyName: companyProfile?.companyName,
+      importedCompanyName: analysis.importContext.importedCompanyName,
+      bodyCompanyName,
+    });
+    const scopedCompanyResearch = ensureResearchCompatibility(
+      currentCompanyIdentity?.displayName ||
+        companyNameResolved ||
+        researchCompanyName({
+          importedCompanyName: analysis.importContext.importedCompanyName,
+          accountCompanyName: companyProfile?.companyName,
+          bodyCompanyName,
+        }),
+      companyResearch
+    );
+    const analysisWithCompany = companyNameResolved
+      ? applyCompanyNameToImportAnalysis(analysis, companyNameResolved)
+      : analysis;
+    const reconciledContext = reconcileJobAndCompanyContext({
+      jobAnalysisId: draft.analysisRunId,
+      jobText: rawJobPostText,
+      companyResearch: scopedCompanyResearch,
+      currentValues: {
+        companyName: analysisWithCompany.prefill.companyName,
+        sector: analysisWithCompany.prefill.sector,
+        productType: analysisWithCompany.prefill.productType,
+        targetUsers: analysisWithCompany.prefill.targetUsers,
+        companyDescription: analysisWithCompany.prefill.companyDescription,
+        realWorkProblem: analysisWithCompany.prefill.realBusinessProblems,
+        roleSummary: analysisWithCompany.prefill.jobPostText,
+      },
+    });
+    recordAiDebugPayloadEvent({
+      stage: "company_reconciliation",
+      provider: "internal",
+      jobAnalysisId: draft.analysisRunId,
+      draftAnalysisId: draft.analysisRunId,
+      status: reconciledContext.status === "skipped" ? "skipped" : "success",
+      requestPayload: {
+        jobTextHash: sourceHashForText(rawJobPostText),
+        companyResearch: scopedCompanyResearch,
+        currentValues: {
+          companyName: analysisWithCompany.prefill.companyName,
+          sector: analysisWithCompany.prefill.sector,
+          productType: analysisWithCompany.prefill.productType,
+          targetUsers: analysisWithCompany.prefill.targetUsers,
+          companyDescription: analysisWithCompany.prefill.companyDescription,
+          realWorkProblem: analysisWithCompany.prefill.realBusinessProblems,
+          roleSummary: analysisWithCompany.prefill.jobPostText,
+        },
+      },
+      normalizedOutput: reconciledContext,
+      metadata: {
+        companyName: companyNameResolved ?? researchCompany,
+        roleTitle: analysisWithCompany.prefill.jobTitle,
+        roleFamily: analysisWithCompany.prefill.roleFamily,
+        source: currentCompanyIdentity?.source,
+      },
+    });
+    const enrichedAnalysis = {
+      ...analysisWithCompany,
+      companyResearch: scopedCompanyResearch.compatibilityStatus === "incompatible"
+        ? {
+            ...scopedCompanyResearch,
+            status: "skipped" as const,
+            recommendedFormFields: undefined,
+            sources: [],
+            uncertaintyNotes: [
+              ...scopedCompanyResearch.uncertaintyNotes,
+              "Önceki firma araştırması bu analizle eşleşmediği için yok sayıldı.",
+            ],
+          }
+        : scopedCompanyResearch,
+      reconciledContext,
+    };
 
     return NextResponse.json({
       ok: true,
       source: "openai_job_intelligence",
-      analysis,
+      analysis: enrichedAnalysis,
       aiDraft: draft,
       openAi: {
         status: response.status,
@@ -117,6 +242,70 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
+}
+
+function resolveVisibleCompanyName({
+  accountCompanyName,
+  importedCompanyName,
+  bodyCompanyName,
+}: {
+  accountCompanyName?: string | null;
+  importedCompanyName?: string | null;
+  bodyCompanyName?: string | null;
+}) {
+  return (
+    bodyCompanyName?.trim() ||
+    accountCompanyName?.trim() ||
+    importedCompanyName?.trim() ||
+    ""
+  );
+}
+
+function applyCompanyNameToImportAnalysis<
+  T extends ReturnType<typeof aiDraftToImportAnalysis>,
+>(analysis: T, companyName: string): T {
+  if (!companyName.trim()) return analysis;
+  const current = analysis.company.name.value?.trim();
+  if (current) return analysis;
+  return {
+    ...analysis,
+    company: {
+      ...analysis.company,
+      name: {
+        value: companyName,
+        confidence: "HIGH",
+        sourceSnippet: "Hesap/profil veya şirket araştırması",
+        reason: "Firma adı hesap/profil, ilan veya şirket araştırması ile çözümlendi.",
+        needsHumanReview: false,
+      },
+    },
+    importContext: {
+      ...analysis.importContext,
+      importedCompanyName:
+        analysis.importContext.importedCompanyName ?? companyName,
+    },
+    prefill: {
+      ...analysis.prefill,
+      companyName,
+    },
+  };
+}
+
+function researchCompanyName({
+  importedCompanyName,
+  accountCompanyName,
+  bodyCompanyName,
+}: {
+  importedCompanyName?: string | null;
+  accountCompanyName?: string | null;
+  bodyCompanyName?: string | null;
+}) {
+  return (
+    bodyCompanyName?.trim() ||
+    accountCompanyName?.trim() ||
+    importedCompanyName?.trim() ||
+    ""
+  );
 }
 
 function splitTargetUsers(value: string) {

@@ -32,11 +32,16 @@ function main() {
   assert.doesNotMatch(serialized, /Invalid date range or entity id/i);
   assert.doesNotMatch(serialized, /km\/litre|km\/liter|km_per_liter|kilometers_per_liter|litres_per_100_km/i);
   assert.doesNotMatch(serialized, /için\s+[a-z0-9_]+\s+alanı/i);
-  for (const type of ["data", "database", "api", "code", "ui_ux", "testing"]) {
+  for (const type of ["data", "database", "api", "code"]) {
     const artifact = result.publicPack.artifacts.find((item) => item.type === type);
     assert.ok(artifact, `missing ${type}`);
     assert.match(JSON.stringify(artifact), /liters_per_100_km/, `${type} misses canonical metric`);
   }
+  assert.equal(
+    result.publicPack.artifacts.length,
+    4,
+    "the balanced evidence budget must not be treated as a six-item target"
+  );
 
   console.log("metric-contract-consistency tests passed");
 }

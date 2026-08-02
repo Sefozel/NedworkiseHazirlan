@@ -1,0 +1,151 @@
+/*
+ * Yazdırma katmanı — aday raporu NEDA'nın satılan çıktısı, kâğıt birinci sınıf
+ * bir hedef. Bu dosya globals.css'ten AYRILDI ki token/tema değişiklikleri
+ * yanlışlıkla print davranışını bozmasın.
+ *
+ * Kurallar korunur, tek ekleme sondaki hareket savunma katmanı.
+ */
+
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  /* Dark mode aktifken yazdırırsak token değişkenleri açık (light) kalır;
+     aksi halde beyaz kâğıda açık metin = okunmaz ve kartlar koyu basılır.
+     Burada .dark dahil tüm scope'lar için light paleti zorluyoruz, böylece
+     bg-card / text-foreground / bg-muted / border-border otomatik düzelir. */
+  :root,
+  .dark {
+    --background: 0 0% 100%;
+    --foreground: 222 47% 11%;
+    --canvas: 0 0% 100%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 9% 46%;
+    --border: 220 13% 91%;
+    --input: 220 13% 91%;
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 222 47% 11%;
+    /* Marka rengi dark'ta bir kademe açılıyor; kâğıtta light değeri basılsın. */
+    --primary: 244 69% 52%;
+    --primary-foreground: 0 0% 100%;
+    --ring: 244 69% 52%;
+  }
+
+  html,
+  body {
+    background: white !important;
+  }
+
+  body {
+    color: hsl(var(--foreground)) !important;
+    font-size: 11px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .app-canvas {
+    background: white !important;
+    background-image: none !important;
+  }
+
+  .no-print,
+  .print-hidden {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-container,
+  main.print-container,
+  .container.print-container {
+    width: 100% !important;
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .print-report {
+    width: 100% !important;
+    max-width: none !important;
+  }
+
+  .print-section {
+    gap: 14px !important;
+  }
+
+  .print-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    box-shadow: none !important;
+  }
+
+  .print-card + .print-card,
+  .print-section > .print-card {
+    margin-top: 12px;
+  }
+
+  details {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  details > summary {
+    cursor: default !important;
+  }
+
+  details > summary span:last-child {
+    display: none !important;
+  }
+
+  details:not([open]) > :not(summary),
+  details > :not(summary) {
+    display: block !important;
+  }
+
+  pre,
+  code {
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+  }
+
+  a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+
+  .sticky {
+    position: static !important;
+  }
+
+  /*
+   * Hareket savunma katmanı.
+   *
+   * Scroll ile beliren animasyonlar (motion/react `initial={{opacity:0}}`)
+   * elemana SATIR İÇİ `style="opacity:0"` basar. Viewport'a hiç girmemiş bir
+   * bölüm, window.print() anında BOŞ basılır — rapor sayfaları beyaz çıkar.
+   * Kural olarak .print-report altında motion sarmalayıcısı kullanılmaz;
+   * bu blok o kuralın unutulduğu durumda kâğıdı kurtarır.
+   */
+  .print-report [style*="opacity"],
+  .print-report [style*="transform"],
+  .print-card [style*="opacity"],
+  .print-card [style*="transform"] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .print-report *,
+  .print-card * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

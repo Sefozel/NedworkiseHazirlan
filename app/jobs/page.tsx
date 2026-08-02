@@ -12,15 +12,29 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { SiteHeader } from "@/components/candidate/site-header";
+import { Reveal } from "@/components/motion/reveal";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { getPublicJobsDiscovery } from "@/lib/public-jobs";
-import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
+
+/*
+ * Aday tarafının giriş kapısı. Üç şey düzeltildi (2026-07-31):
+ *
+ *  1. **Marka.** Rozet "İşeHazır iş ilanları" diyordu — o marka hiyerarşisi
+ *     kullanıcının kararıyla kalktı ([[app/page.tsx yorum bloğu]]).
+ *  2. **Elle yazılmış butonlar.** `bg-foreground text-background` desenindeydi;
+ *     bu, `primary` token'ı SİYAHKEN doğruydu. Artık primary Neda Indigo, o
+ *     yüzden ana eylem markanın rengini alıyor. Hepsi `<Button asChild>`.
+ *  3. **Ham palet.** Kart içi yüzeyler ham `slate` çiftleriyle yazılmıştı
+ *     (açık ton + `dark:` karşılığı, elle eşlenmiş). Token'a çevrildi:
+ *     aynı görünüm, ama tema ile birlikte hareket eden tek bir değer.
+ */
 
 export default async function PublicJobsPage({
   searchParams,
@@ -37,34 +51,35 @@ export default async function PublicJobsPage({
   );
 
   return (
-    <div className="app-canvas min-h-screen">
+    <div data-density="reading" className="app-canvas min-h-screen">
       <SiteHeader />
-      <main className="container py-8">
-        <section className="mb-7 grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-end">
+      <main className="container py-8 sm:py-10">
+        <section className="mb-8 grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-end">
           <div>
             <Badge variant="outline" shape="pill" className="gap-1.5">
               <BriefcaseBusiness className="h-3.5 w-3.5" />
-              İşeHazır iş ilanları
+              NEDA ile değerlendirilen açık roller
             </Badge>
-            <h1 className="mt-4 max-w-3xl text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
+            <h1 className="mt-4 max-w-3xl font-display text-h3 tracking-tight text-foreground">
               Sana uygun rolü keşfet
             </h1>
-            <p className="mt-3 max-w-2xl text-base leading-7 text-muted-foreground">
+            <p className="mt-3 max-w-2xl text-b2 text-muted-foreground">
               Rolü, çalışma koşullarını ve değerlendirme adımlarını baştan gör.
               Sana uygun ilana giriş yapmadan başvur.
             </p>
           </div>
-          <div className="rounded-lg border border-border bg-card p-4 shadow-xs">
-            <p className="text-sm font-semibold text-foreground">
-              {discovery.resultCount} açık rol
+          <Card className="rounded-card border-border/80 p-5">
+            <p className="text-h6 tabular-nums text-foreground">
+              {discovery.resultCount}
             </p>
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-0.5 text-b3-medium text-foreground">açık rol</p>
+            <p className="mt-2 text-b4 text-muted-foreground">
               Başvurunu giriş yapmadan başlatabilirsin.
             </p>
-          </div>
+          </Card>
         </section>
 
-        <Card className="mb-6 border-border/70 bg-card">
+        <Card className="mb-6 rounded-card border-border/80">
           <CardContent className="p-4 sm:p-5">
             <form className="grid gap-3 lg:grid-cols-[minmax(220px,1.4fr)_repeat(4,minmax(140px,1fr))_auto]">
               <label className="relative block">
@@ -101,20 +116,20 @@ export default async function PublicJobsPage({
                 value={discovery.filters.location}
                 options={discovery.facets.locations}
               />
-              <button
-                type="submit"
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-foreground px-4 text-sm font-medium text-background shadow-sm transition-colors hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              >
+              <Button type="submit" className="gap-2">
                 <SlidersHorizontal className="h-4 w-4" />
                 Filtrele
-              </button>
+              </Button>
             </form>
             {hasActiveFilters ? (
-              <div className="mt-3 flex items-center justify-between gap-3 text-sm">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-b3">
                 <span className="text-muted-foreground">
                   {discovery.resultCount} rol bu filtrelerle eşleşiyor.
                 </span>
-                <Link href="/jobs" className="font-medium text-accent hover:underline">
+                <Link
+                  href="/jobs"
+                  className="font-medium text-primary underline-offset-4 hover:underline"
+                >
                   Filtreleri temizle
                 </Link>
               </div>
@@ -123,7 +138,7 @@ export default async function PublicJobsPage({
         </Card>
 
         {discovery.allJobs.length === 0 ? (
-          <Card className="border-border/70">
+          <Card className="rounded-card border-border/80">
             <EmptyState
               icon={BriefcaseBusiness}
               title="Şu anda açık ilan bulunmuyor"
@@ -132,118 +147,113 @@ export default async function PublicJobsPage({
             />
           </Card>
         ) : discovery.jobs.length === 0 ? (
-          <Card className="border-border/70">
+          <Card className="rounded-card border-border/80">
             <EmptyState
               icon={Search}
               title="Bu filtrelerle eşleşen ilan bulunamadı"
               description="Arama terimini veya filtreleri değiştirerek tekrar deneyebilirsin."
               action={
-                <Link
-                  href="/jobs"
-                  className="inline-flex h-9 items-center justify-center rounded-md border border-input bg-card px-3 text-sm font-medium text-foreground shadow-xs transition-all hover:border-border hover:bg-muted"
-                >
-                  Filtreleri temizle
-                </Link>
+                <Button asChild variant="outline">
+                  <Link href="/jobs">Filtreleri temizle</Link>
+                </Button>
               }
               className="border-0 bg-transparent"
             />
           </Card>
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
-            {discovery.jobs.map((job) => (
-              <article
-                key={job.id}
-                className="flex h-full flex-col rounded-lg border border-border/70 bg-card p-5 shadow-card"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border bg-slate-50 dark:bg-slate-800/50 text-sm font-semibold text-slate-700 dark:text-slate-300">
-                      {job.companyInitial || <Building2 className="h-4 w-4" />}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-foreground">
-                        {job.company.companyName}
-                      </p>
-                      {job.company.sector ? (
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          {job.company.sector}
+            {discovery.jobs.map((job, index) => (
+              // Stagger yalnız ilk ekranda anlamlı; `index % 4` ile gecikme
+              // sıfırlanıyor, yoksa 40. kart yarım saniye geç geliyor.
+              <Reveal key={job.id} delay={0.05 * (index % 4)}>
+                <article className="flex h-full flex-col rounded-card border border-border/80 bg-card p-5 shadow-card transition-all duration-300 motion-safe:hover:-translate-y-0.5 hover:shadow-elevated">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-b3-semibold text-foreground">
+                        {job.companyInitial || <Building2 className="h-4 w-4" />}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-b3-medium text-foreground">
+                          {job.company.companyName}
                         </p>
-                      ) : null}
+                        {job.company.sector ? (
+                          <p className="mt-0.5 text-b4 text-muted-foreground">
+                            {job.company.sector}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                    {job.englishModuleEnabled ? (
+                      <Badge variant="info" shape="pill" size="sm">
+                        İngilizce değerlendirme
+                      </Badge>
+                    ) : null}
+                  </div>
+
+                  <div className="mt-4">
+                    <Link
+                      href={job.publicJobPath}
+                      className="font-display text-h6 tracking-tight text-foreground transition-colors hover:text-primary"
+                    >
+                      {job.jobTitle}
+                    </Link>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <MetaChip icon={BriefcaseBusiness} value={job.roleFamily} />
+                      <MetaChip value={job.seniority} />
+                      <MetaChip icon={MapPin} value={job.location} />
+                      <MetaChip value={job.workModel} />
+                      <MetaChip value={job.salaryRange} />
                     </div>
                   </div>
-                  {job.englishModuleEnabled ? (
-                    <Badge variant="info" shape="pill" size="sm">
-                      İngilizce değerlendirme
-                    </Badge>
-                  ) : null}
-                </div>
 
-                <div className="mt-4">
-                  <Link
-                    href={job.publicJobPath}
-                    className="text-xl font-semibold tracking-tight text-foreground hover:text-accent"
-                  >
-                    {job.jobTitle}
-                  </Link>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <MetaChip icon={BriefcaseBusiness} value={job.roleFamily} />
-                    <MetaChip value={job.seniority} />
-                    <MetaChip icon={MapPin} value={job.location} />
-                    <MetaChip value={job.workModel} />
-                    <MetaChip value={job.salaryRange} />
+                  <p className="mt-4 line-clamp-3 text-b3 text-muted-foreground">
+                    {job.summary ||
+                      "Bu rol için role özel değerlendirme ile başvuru alınır."}
+                  </p>
+
+                  <div className="mt-4 flex flex-wrap gap-1.5">
+                    {job.skillPreview.map((skill) => (
+                      <Badge key={skill} variant="outline" size="sm">
+                        {skill}
+                      </Badge>
+                    ))}
+                    {job.remainingSkillCount > 0 ? (
+                      <Badge variant="muted" size="sm">
+                        +{job.remainingSkillCount} daha
+                      </Badge>
+                    ) : null}
                   </div>
-                </div>
 
-                <p className="mt-4 line-clamp-3 text-sm leading-6 text-slate-700 dark:text-slate-300">
-                  {job.summary || "Bu rol için role özel değerlendirme ile başvuru alınır."}
-                </p>
-
-                <div className="mt-4 flex flex-wrap gap-1.5">
-                  {job.skillPreview.map((skill) => (
-                    <Badge key={skill} variant="outline" size="sm">
-                      {skill}
-                    </Badge>
-                  ))}
-                  {job.remainingSkillCount > 0 ? (
-                    <Badge variant="muted" size="sm">
-                      +{job.remainingSkillCount} daha
-                    </Badge>
-                  ) : null}
-                </div>
-
-                <div className="mt-4 grid gap-2 rounded-lg border border-border bg-slate-50/70 dark:bg-slate-800/50 p-3 text-sm text-slate-700 dark:text-slate-300 sm:grid-cols-2">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Clock3 className="h-4 w-4 text-muted-foreground" />
-                    {job.candidateTimeLimit}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Code2 className="h-4 w-4 text-muted-foreground" />
-                    {job.scenarioType}
-                  </span>
-                  {job.englishModuleEnabled ? (
-                    <span className="inline-flex items-center gap-1.5 sm:col-span-2">
-                      <Languages className="h-4 w-4 text-muted-foreground" />
-                      Kısa İngilizce değerlendirme
+                  <div className="mt-4 grid gap-2 rounded-lg border border-border bg-muted/60 p-3 text-b3 text-foreground sm:grid-cols-2">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock3 className="h-4 w-4 text-muted-foreground" />
+                      {job.candidateTimeLimit}
                     </span>
-                  ) : null}
-                </div>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Code2 className="h-4 w-4 text-muted-foreground" />
+                      {job.scenarioType}
+                    </span>
+                    {job.englishModuleEnabled ? (
+                      <span className="inline-flex items-center gap-1.5 sm:col-span-2">
+                        <Languages className="h-4 w-4 text-muted-foreground" />
+                        Kısa İngilizce değerlendirme
+                      </span>
+                    ) : null}
+                  </div>
 
-                <div className="mt-5 flex flex-col gap-2 pt-1 sm:mt-auto sm:flex-row">
-                  <Link
-                    href={job.publicJobPath}
-                    className="inline-flex h-10 flex-1 items-center justify-center rounded-md border border-input bg-card px-4 text-sm font-medium text-foreground shadow-xs transition-all hover:border-border hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                  >
-                    İlanı incele
-                  </Link>
-                  <Link
-                    href={job.publicApplyPath}
-                    className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-foreground px-4 text-sm font-medium text-background shadow-sm transition-colors hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                  >
-                    Başvur
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                </div>
-              </article>
+                  <div className="mt-5 flex flex-col gap-2 pt-1 sm:mt-auto sm:flex-row">
+                    <Button asChild variant="outline" className="flex-1">
+                      <Link href={job.publicJobPath}>İlanı incele</Link>
+                    </Button>
+                    <Button asChild className="flex-1 gap-2">
+                      <Link href={job.publicApplyPath}>
+                        Başvur
+                        <ArrowRight className="h-4 w-4" />
+                      </Link>
+                    </Button>
+                  </div>
+                </article>
+              </Reveal>
             ))}
           </div>
         )}
@@ -287,11 +297,7 @@ function MetaChip({
 }) {
   if (!value) return null;
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full border border-border bg-slate-50 dark:bg-slate-800/50 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300"
-      )}
-    >
+    <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-1 text-b4-medium text-foreground">
       {Icon ? <Icon className="h-3.5 w-3.5 text-muted-foreground" /> : null}
       {value}
     </span>

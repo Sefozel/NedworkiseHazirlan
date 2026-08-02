@@ -2,11 +2,16 @@ import {
   EVALUATION_PRIORITIES,
   ROLE_FAMILIES,
   SCENARIO_PREFERENCES,
-  SECTORS,
   SENIORITIES,
   SKILL_ATLAS_AREAS,
 } from "@/lib/job-analysis";
 import type { AiJobAnalysisDraft } from "@/lib/ai-job-analysis/draft";
+import {
+  findSectorCatalogMatch,
+  isLegacyOtherSector,
+  normalizeSectorLabel,
+  validateCustomSectorLabel,
+} from "@/lib/job-sector-selection";
 
 export const JOB_AUTOFILL_NORMALIZATION_VERSION = "job-autofill-normalization-v2" as const;
 
@@ -34,7 +39,7 @@ export type JobAutofillNormalizedDraft = {
   roleFamily: (typeof ROLE_FAMILIES)[number];
   specialization: string;
   seniority: (typeof SENIORITIES)[number];
-  sector: (typeof SECTORS)[number];
+  sector: string;
   productType: string;
   targetUsers: string[];
   companyDescription: string;
@@ -209,8 +214,11 @@ export function validateJobAutofillDraft(
   ) {
     errors.push("No-technical-background AI evaluator role cannot be classified as AI Engineering.");
   }
-  if (!SECTORS.includes(normalized.sector)) {
-    errors.push(`Invalid normalized sector: ${normalized.sector}`);
+  if (normalized.sector) {
+    const sectorValidation = validateCustomSectorLabel(normalized.sector);
+    if (!sectorValidation.ok) {
+      errors.push(`Invalid normalized sector: ${normalized.sector}`);
+    }
   }
   if (!ROLE_FAMILIES.includes(normalized.roleFamily)) {
     errors.push(`Invalid normalized role family: ${normalized.roleFamily}`);
@@ -273,28 +281,20 @@ function resolveRoleFamily({
 
 function resolveSector(
   draft: AiJobAnalysisDraft,
-  allText: string,
-  aiEvaluatorRole: boolean
-): (typeof SECTORS)[number] {
-  if (aiEvaluatorRole || /\b(ai|artificial intelligence|llm|large language model|machine learning|rag|chatbot|model evaluation)\b/.test(allText)) {
-    return "AI / ML";
+  _allText: string,
+  _aiEvaluatorRole: boolean
+): string {
+  const explicitSector = normalizeSectorLabel(draft.companyContext.sector.value);
+  if (explicitSector && !isLegacyOtherSector(explicitSector)) {
+    const catalogMatch = findSectorCatalogMatch(explicitSector);
+    if (catalogMatch) return catalogMatch.label;
+    const validation = validateCustomSectorLabel(explicitSector);
+    return validation.ok ? validation.label : "";
   }
-  if (/\b(gaming|game|mobile game|oyun)\b/.test(allText)) return "Gaming";
-  if (/\b(logistics|lojistik|fleet|transportation|tasimacilik|taşimacilik|yakıt|yakit|kilometre|vehicle)\b/.test(allText)) {
-    return "Logistics";
-  }
-  if (/\b(fintech|payment|payments|bank|finance|financial)\b/.test(allText)) return "Fintech";
-  if (/\b(ecommerce|e commerce|e-commerce|retail|marketplace)\b/.test(allText)) return "E-commerce";
-  if (/\b(telecom|telecommunication)\b/.test(allText)) return "Telecom";
-  if (/\b(edtech|education)\b/.test(allText)) return "EdTech";
-  if (/\b(healthtech|medical|health)\b/.test(allText)) return "HealthTech";
-  if (/\b(internal tool|admin panel|operations panel|dashboard)\b/.test(allText)) return "Internal Tools";
-  if (/\b(software platform|software product|technology services|software services|web based business application)\b/.test(allText)) {
-    return "Software / Technology";
-  }
-  const current = normalizeText(draft.companyContext.sector.value ?? "");
-  const exact = SECTORS.find((sector) => normalizeText(sector) === current);
-  return exact ?? "Other";
+  const exactProductMatch = findSectorCatalogMatch(
+    draft.companyContext.productType.value
+  );
+  return exactProductMatch?.label ?? "";
 }
 
 function resolveSpecialization(
@@ -318,20 +318,31 @@ function resolveSeniority(
   noTechnicalBackground: boolean
 ): (typeof SENIORITIES)[number] {
   const text = normalizeText(rawText);
+  const productionSignals = productionMlSenioritySignals(text);
+  const explicitJunior =
+    /\b(junior|entry level|entry-level|intern|internship|trainee|new grad|new graduate)\b/.test(
+      text
+    );
+  const explicitSenior =
+    /\b(senior|lead|principal|staff|architect|mentor|mentoring|architecture ownership|own ml platform strategy)\b/.test(
+      text
+    );
+  if (explicitSenior) return "Senior";
   const yearsMatch = text.match(/\b(?:minimum|min\.?|at least|en az)?\s*(\d+)\+?\s*(?:years?|yil|yıl)\b/);
   const years = yearsMatch ? Number(yearsMatch[1]) : null;
   if (years !== null) {
-    if (years <= 1) return "Junior";
-    if (years <= 2) return "Junior+";
+    if (years <= 1) return productionSignals >= 4 && !explicitJunior ? "Junior+" : "Junior";
+    if (years <= 2) return productionSignals >= 4 && !explicitJunior ? "Mid" : "Junior+";
     if (years <= 4) return "Mid";
     return "Senior";
   }
+  if (productionSignals >= 5 && !explicitJunior) return "Mid";
   const current = draft.role.seniority.value;
   if (current === "intern") return "Intern";
   if (current === "junior_plus") return "Junior+";
   if (current === "mid" || current === "mid_plus") return "Mid";
   if (current === "senior" || current === "lead") return "Senior";
-  if (current === "junior") return "Junior";
+  if (current === "junior") return productionSignals >= 4 && !explicitJunior ? "Mid" : "Junior";
   return noTechnicalBackground ? "Junior" : "Junior";
 }
 
@@ -452,6 +463,9 @@ function normalizeSkills(
     .map((item) => item.label)
     .filter((label) => !isEmploymentCondition(normalizeText(label)))
     .filter((label) => !isFamiliarityPhrase(normalizeText(label)));
+  const explicitTechnologies = extractExplicitTechnologies(context.allText);
+  const explicitRequiredMlSkills = extractExplicitRequiredMlSkills(context.allText);
+  const explicitPreferredMlSkills = extractExplicitPreferredMlSkills(context.allText);
 
   if (context.aiEvaluatorRole && !context.aiEngineeringEvidence) {
     const preferredSignals = preferredSignalsForAiEvaluator(context.allText);
@@ -489,11 +503,94 @@ function normalizeSkills(
   }
 
   return {
-    coreSkills: uniqueStrings(core).slice(0, 12),
+    coreSkills: uniqueStrings([
+      ...explicitRequiredMlSkills,
+      ...core,
+    ]).slice(0, 14),
     supportingSkills: uniqueStrings(supporting).slice(0, 12),
-    preferredSkills: uniqueStrings(preferred).slice(0, 12),
-    technologies: uniqueStrings(technologies).slice(0, 12),
+    preferredSkills: uniqueStrings([
+      ...preferred,
+      ...explicitPreferredMlSkills,
+    ])
+      .filter((skill) => !explicitRequiredMlSkills.some((required) => sameNormalized(required, skill)))
+      .slice(0, 14),
+    technologies: uniqueStrings([
+      ...explicitTechnologies,
+      ...technologies,
+    ]).slice(0, 14),
   };
+}
+
+function productionMlSenioritySignals(text: string) {
+  const patterns = [
+    /\bproduction deployment\b|\bdeploy(?:ment)?\b|\bproductionize\b/,
+    /\bcloud platforms?\b|\baws\b|\bgoogle cloud\b|\bgcp\b|\bazure\b/,
+    /\bmlops\b|\bmodel monitoring\b|\bmonitoring\b|\blogging\b/,
+    /\bci\/cd\b|\bcicd\b|\bcontinuous integration\b/,
+    /\bmodel optimization\b|\bhyperparameter tuning\b/,
+    /\bfeature engineering\b|\bdata preprocessing\b|\bmodel training\b/,
+    /\bwork independently\b|\bindependent contract\b|\bindependent contractor\b|\bcontract work\b/,
+    /\bend to end\b|\bpipeline ownership\b|\bproduction ml systems?\b/,
+  ];
+  return patterns.filter((pattern) => pattern.test(text)).length;
+}
+
+function extractExplicitTechnologies(text: string) {
+  const technologies: string[] = [];
+  const checks: Array<[RegExp, string]> = [
+    [/\bpython\b/, "Python"],
+    [/\btensorflow\b/, "TensorFlow"],
+    [/\bpytorch\b/, "PyTorch"],
+    [/\bsql\b/, "SQL"],
+    [/(?:^|\s)r(?:\s|$)/, "R"],
+    [/\baws\b|\bamazon web services\b/, "AWS"],
+    [/\bgoogle cloud\b|\bgcp\b/, "Google Cloud"],
+    [/\bazure\b|\bmicrosoft azure\b/, "Azure"],
+    [/\bgit\b/, "Git"],
+  ];
+  for (const [pattern, label] of checks) {
+    if (pattern.test(text)) technologies.push(label);
+  }
+  return technologies;
+}
+
+function extractExplicitRequiredMlSkills(text: string) {
+  const skills: string[] = [];
+  const checks: Array<[RegExp, string]> = [
+    [/\bmachine learning\b|\bml engineer\b/, "Machine Learning"],
+    [/\bmodel development\b|\bdevelop(?:ing)? machine learning models?\b/, "Model development"],
+    [/\bmodel deployment\b|\bdeploy(?:ing)? (?:machine learning )?models?\b|\bproduction deployment\b/, "Model deployment"],
+    [/\bdata preprocessing\b|\bpreprocess(?:ing)? data\b/, "Data preprocessing"],
+    [/\bfeature engineering\b/, "Feature engineering"],
+    [/\bmodel training\b|\btrain(?:ing)? (?:machine learning )?models?\b/, "Model training"],
+    [/\bmodel optimization\b|\boptimizing models?\b/, "Model optimization"],
+    [/\bstatistical modeling\b/, "Statistical modeling"],
+    [/\bmlops\b/, "MLOps"],
+    [/\bmodel monitoring\b|\bmonitor(?:ing)? models?\b/, "Model monitoring"],
+    [/\bhyperparameter tuning\b/, "Hyperparameter tuning"],
+  ];
+  for (const [pattern, label] of checks) {
+    if (pattern.test(text)) skills.push(label);
+  }
+  return skills;
+}
+
+function extractExplicitPreferredMlSkills(text: string) {
+  const skills: string[] = [];
+  const checks: Array<[RegExp, string]> = [
+    [/\bcloud deployment\b|\bcloud platforms?\b|\baws\b|\bgoogle cloud\b|\bgcp\b|\bazure\b/, "Cloud deployment"],
+    [/\bscalable inference\b|\binference\b/, "Scalable inference"],
+    [/\blogging\b/, "Logging"],
+    [/\bci\/cd\b|\bcicd\b|\bcontinuous integration\b/, "CI/CD"],
+    [/\bexperiment tracking\b/, "Experiment tracking"],
+    [/\bmodel drift\b|\bdrift detection\b/, "Model drift detection"],
+    [/\bproduction ml systems?\b|\bproduction machine learning\b|\bproduction cloud platforms?\b|\bdeploy(?:ing)? models? to production\b/, "Production ML systems"],
+    [/\bpipeline maintenance\b|\bmaintain(?:ing)? pipelines?\b|\bmaintain(?:ing)?.*workflows?\b/, "Pipeline maintenance"],
+  ];
+  for (const [pattern, label] of checks) {
+    if (pattern.test(text)) skills.push(label);
+  }
+  return skills;
 }
 
 function synthesizeBusinessProblem({
@@ -936,7 +1033,8 @@ function isBrokenConnectorChip(value: string) {
 }
 
 function isTechnology(text: string) {
-  return /\b(javascript|typescript|react|next\.?js|node\.?js|nestjs|html|css|java|spring|python|sql|mssql|postgresql|mysql|mongodb|docker|aws|azure|git|api|rest|vector db|rag|embeddings?|llm|ai tools?|language models?)\b/.test(text);
+  if (text === "r") return true;
+  return /\b(javascript|typescript|react|next\.?js|node\.?js|nestjs|html|css|java|spring|python|tensorflow|pytorch|sql|mssql|postgresql|mysql|mongodb|docker|aws|google cloud|gcp|azure|git|api|rest|vector db|rag|embeddings?|llm|ai tools?|language models?|data analysis tools?|analytics tools?)\b/.test(text);
 }
 
 function cleanListItem(value: string) {

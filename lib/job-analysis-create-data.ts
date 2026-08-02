@@ -4,9 +4,17 @@ import type {
   JobAnalysisOutput,
   ScenarioBrief,
 } from "./job-analysis";
+import {
+  buildLegacyJobSectorSelection,
+  normalizeSectorForGrouping,
+} from "./job-sector-selection";
 
 export const JOB_ANALYSIS_CREATE_FIELD_ALLOWLIST = [
   "companyProfileId",
+  "sectorCatalogId",
+  "sectorLabel",
+  "sectorSource",
+  "sectorNormalized",
   "jobTitle",
   "roleFamily",
   "seniority",
@@ -64,8 +72,30 @@ export function buildJobAnalysisCreateData({
   scenarioBrief,
   supportsPracticalHiringInfoJson = true,
 }: BuildJobAnalysisCreateDataArgs): Prisma.JobAnalysisUncheckedCreateInput {
+  const sectorSelection =
+    input.sectorSelection ?? buildLegacyJobSectorSelection(input.sector);
+  const snapshotInput = sectorSelection
+    ? {
+        ...input,
+        sector: sectorSelection.label,
+        sectorSelection,
+      }
+    : input;
+  const scenarioBriefSnapshot = sectorSelection
+    ? {
+        ...scenarioBrief,
+        sector: sectorSelection.label,
+        sectorSelection,
+      }
+    : scenarioBrief;
   const data: Record<string, unknown> = {
     companyProfileId,
+    sectorCatalogId: sectorSelection ? sectorSelection.catalogId : undefined,
+    sectorLabel: sectorSelection?.label ?? undefined,
+    sectorSource: sectorSelection?.source ?? undefined,
+    sectorNormalized: sectorSelection
+      ? normalizeSectorForGrouping(sectorSelection.label)
+      : undefined,
     jobTitle: input.jobTitle,
     roleFamily: input.roleFamily,
     seniority: input.seniority,
@@ -90,7 +120,7 @@ export function buildJobAnalysisCreateData({
     englishScoreImpact: input.englishScoreImpact,
     voiceInterviewLanguageMode: input.voiceInterviewLanguageMode,
     analysisOutputJson: JSON.stringify(analysisOutput),
-    scenarioBriefJson: JSON.stringify(scenarioBrief),
+    scenarioBriefJson: JSON.stringify(scenarioBriefSnapshot),
     aiJobAnalysisDraftJson: input.aiJobAnalysisDraft
       ? JSON.stringify(input.aiJobAnalysisDraft)
       : undefined,
@@ -113,7 +143,7 @@ export function buildJobAnalysisCreateData({
       : undefined,
     publicationStatus: "DRAFT",
     draftStep: 4,
-    draftInputJson: JSON.stringify(input),
+    draftInputJson: JSON.stringify(snapshotInput),
   };
 
   if (supportsPracticalHiringInfoJson) {

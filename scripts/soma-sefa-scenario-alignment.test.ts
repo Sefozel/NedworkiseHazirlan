@@ -65,6 +65,22 @@ async function main() {
         referencedArtifactIds: ["art_api_contract", "art_db_schema"],
         referencedEvidenceIds: ["rule_review_threshold"],
         measuredCapabilityIds: ["rest_api_design", "error_handling"],
+        rubricCriteria: [
+          {
+            id: "criterion_api_summary_contract",
+            capabilityId: "rest_api_design",
+            evidenceRefs: [
+              { artifactId: "art_api_contract", fieldId: "path" },
+              { artifactId: "art_api_contract", fieldId: "query" },
+            ],
+            strongSignal:
+              "Aday mevcut endpoint yolu ve query alanlarına dayanarak özet sözleşmesini ve validasyonu açıklar.",
+            weakSignal:
+              "Aday genel bir REST önerisi verir fakat mevcut endpoint ve filtre alanlarına bağlamaz.",
+            disqualifyingError:
+              "Aday materyalde bulunmayan endpoint davranışlarını doğrulanmış sözleşme olarak sunar.",
+          },
+        ],
       },
       {
         id: "q_ui_flow",
@@ -79,6 +95,22 @@ async function main() {
         referencedArtifactIds: ["art_ui_states", "art_usage_table"],
         referencedEvidenceIds: [],
         measuredCapabilityIds: ["frontend_state", "user_feedback"],
+        rubricCriteria: [
+          {
+            id: "criterion_ui_state_feedback",
+            capabilityId: "frontend_state",
+            evidenceRefs: [
+              { artifactId: "art_ui_states", fieldId: "states" },
+              { artifactId: "art_ui_states", fieldId: "fields" },
+            ],
+            strongSignal:
+              "Aday mevcut state kayıtlarını veri alanlarıyla ilişkilendirerek loading, empty, review ve error davranışlarını gerekçelendirir.",
+            weakSignal:
+              "Aday state adlarını sıralar fakat veri bağını ve kullanıcı geri bildirimini açıklamaz.",
+            disqualifyingError:
+              "Aday gözlemlenmemiş UI sonuçlarını uygulanmış ürün davranışı olarak raporlar.",
+          },
+        ],
       },
       {
         id: "q_api_duplicate",
@@ -93,6 +125,24 @@ async function main() {
         referencedArtifactIds: ["art_api_contract"],
         referencedEvidenceIds: [],
         measuredCapabilityIds: ["rest_api_design"],
+        rubricCriteria: [
+          {
+            id: "criterion_api_error_behavior",
+            capabilityId: "rest_api_design",
+            evidenceRefs: [
+              {
+                artifactId: "art_api_contract",
+                fieldId: "query",
+              },
+            ],
+            strongSignal:
+              "Aday mevcut hata response şemasından tutarlı error ve validation davranışı türetir.",
+            weakSignal:
+              "Aday hata kodlarını anar fakat response şemasının davranış sınırlarını açıklamaz.",
+            disqualifyingError:
+              "Aday sözleşmede yer almayan hata yanıtlarını üretimde doğrulanmış gerçekler olarak sunar.",
+          },
+        ],
       },
       {
         id: "q_tests",
@@ -107,6 +157,22 @@ async function main() {
         referencedArtifactIds: ["art_test_cases", "art_api_contract"],
         referencedEvidenceIds: ["rule_review_threshold"],
         measuredCapabilityIds: ["test_thinking"],
+        rubricCriteria: [
+          {
+            id: "criterion_minimum_test_plan",
+            capabilityId: "test_thinking",
+            evidenceRefs: [
+              { artifactId: "art_test_cases", fieldId: "testCases" },
+              { artifactId: "art_test_cases", fieldId: "requirements" },
+            ],
+            strongSignal:
+              "Aday mevcut test case ve gereksinimlerden metric, API ve UI sınır durumlarını kapsayan plan türetir.",
+            weakSignal:
+              "Aday genel test türlerini sıralar fakat mevcut case girdileriyle beklenen sonuçları bağlamaz.",
+            disqualifyingError:
+              "Aday yürütülmemiş testleri başarılı entegrasyon kanıtı olarak raporlar.",
+          },
+        ],
       },
     ],
   });
@@ -139,34 +205,61 @@ async function main() {
   assert.deepEqual(
     sectionSummary.map((section) => section.title),
     [
-      "Veri modeli ve tüketim metriğini kur",
-      "API sözleşmesi ve hata davranışını tasarla",
-      "Panel/tablo davranışını ve filtreleri açıkla",
-      "Doğrulama, test ve operasyon önerisini yaz",
+      "Aylık araç tüketim özetini tasarlama",
+      "Filtrelenebilir tablo davranışı",
+      "Endpoint hata davranışını ayrıca açıkla",
+      "Doğrulama kuralları ve test planı",
     ]
   );
   assert.deepEqual(
     sectionSummary.map((section) => section.responseMode),
-    ["sql_and_findings", "api_design", "ui_decision", "test_plan"]
+    ["api_design", "ui_decision", "api_design", "test_plan"]
   );
-  assert.ok(
-    sectionSummary[1]?.expectedResponseParts.includes("endpoint/method"),
-    "API section must ask for endpoint/method because the UI renders API fields"
+  assert.deepEqual(
+    sectionSummary.map((section) => section.expectedResponseParts),
+    output.questions.map((question) => question.requiredParts),
+    "authoritative AI question parts must not be replaced by deterministic defaults"
   );
-  assert.ok(
-    sectionSummary[2]?.expectedResponseParts.includes("filters"),
-    "UI section must ask for filters because the UI renders UI decision fields"
+
+  assert.deepEqual(
+    result.evaluatorPack.answerSectionRubric,
+    output.questions.map((question) => ({
+      answerSectionId: question.id,
+      measuredCapabilityIds: question.measuredCapabilityIds,
+      criteria: question.rubricCriteria,
+    })),
+    "each evaluator section must preserve only its authoritative question rubric"
   );
-  assert.ok(
-    sectionSummary[3]?.expectedResponseParts.includes("test case"),
-    "Test section must ask for test cases because the UI renders test-plan fields"
+  assert.equal(
+    new Set(
+      result.evaluatorPack.answerSectionRubric.map((section) =>
+        JSON.stringify(section.criteria)
+      )
+    ).size,
+    output.questions.length,
+    "question-specific rubric criteria must not be globally duplicated"
   );
+  for (const section of result.evaluatorPack.answerSectionRubric) {
+    const question = output.questions.find(
+      (candidate) => candidate.id === section.answerSectionId
+    );
+    assert.ok(question);
+    for (const rubricCriterion of section.criteria) {
+      assert.ok(question.measuredCapabilityIds.includes(rubricCriterion.capabilityId));
+      assert.ok(
+        rubricCriterion.evidenceRefs.every((ref) =>
+          question.referencedArtifactIds.includes(ref.artifactId)
+        )
+      );
+    }
+  }
 
   const publicText = JSON.stringify(result.publicPack);
   assert.doesNotMatch(
     publicText,
     /AI tarafından|AI-generated|fallback|cache|schemaVersion|deterministik validator|role-aware|generation metadata/i
   );
+  assert.doesNotMatch(publicText, /rubricCriteria|answerSectionRubric/);
 
   const capabilityIds = result.publicPack.roleCapabilityProfile.capabilityIds.join(" ");
   assert.equal(
@@ -183,7 +276,15 @@ async function main() {
   const measurementIds = result.caseSpec.artifactPlan.flatMap(
     (item) => item.supportedMeasurementAreaIds
   );
-  assert.ok(measurementIds.includes("data_validation_quality"));
+  assert.deepEqual(
+    Array.from(new Set(measurementIds)),
+    input.measuredSkillAreas.slice(0, 4),
+    "artifact plans must preserve the stable approved measurement-area prefix"
+  );
+  assert.doesNotMatch(
+    measurementIds.join(" "),
+    /github|excel|csv|harita|rota|tracking|AI_GENERATED|schemaVersion/i
+  );
   assert.ok(!measurementIds.includes("validation_quality"));
 
   console.log("soma-sefa-scenario-alignment tests passed");

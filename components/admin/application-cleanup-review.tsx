@@ -435,9 +435,9 @@ export function ApplicationCleanupReview({
       <Card>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-b3">
               <thead>
-                <tr className="border-b border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <tr className="border-b border-border bg-muted/40 text-left text-b4-medium uppercase tracking-wide text-muted-foreground">
                   <th className="px-3 py-2 font-medium">Seç</th>
                   <th className="px-3 py-2 font-medium">Firma</th>
                   <th className="px-3 py-2 font-medium">İlan / Rol</th>
@@ -584,10 +584,10 @@ export function ApplicationCleanupReview({
       </Card>
 
       {archiveDialogIds ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/45 p-4">
           <div className="w-full max-w-xl rounded-xl border border-border bg-card p-5 shadow-xl">
             <div className="flex items-start gap-3">
-              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300">
+              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
                 <ShieldAlert className="h-4 w-4" />
               </div>
               <div>

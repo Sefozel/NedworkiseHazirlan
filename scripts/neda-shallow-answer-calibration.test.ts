@@ -159,7 +159,9 @@ function candidate(input: AnswerSet): CandidateApplication {
 
 function evaluate(input: AnswerSet) {
   const app = candidate(input);
-  const result = runFreshDraftEvaluation(app);
+  const result = runFreshDraftEvaluation(app, {
+    allowLegacyGenericEvaluationForTest: true,
+  });
   const withEvaluation = {
     ...app,
     evaluation: result.evaluation,

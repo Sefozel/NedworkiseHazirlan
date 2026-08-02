@@ -45,9 +45,9 @@ export default async function AdminCandidateDetailPage({ params }: { params: { i
           </CardHeader>
           <CardContent className="p-0">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-b3">
                 <thead>
-                  <tr className="border-b border-border bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                  <tr className="border-b border-border bg-muted/40 text-left text-b4-medium uppercase tracking-wide text-muted-foreground">
                     <th className="px-4 py-3">Başvuru</th>
                     <th className="px-4 py-3">Durum</th>
                     <th className="px-4 py-3">Skor</th>
@@ -57,7 +57,7 @@ export default async function AdminCandidateDetailPage({ params }: { params: { i
                 </thead>
                 <tbody>
                   {candidate.applications.map((application) => (
-                    <tr key={application.id} className="border-b border-border/60 last:border-0">
+                    <tr key={application.id} className="border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40">
                       <td className="px-4 py-3 font-medium">{application.id}</td>
                       <td className="px-4 py-3"><Badge variant="outline">{application.status}</Badge></td>
                       <td className="px-4 py-3">{application.evaluation?.overallFit ?? "—"}</td>

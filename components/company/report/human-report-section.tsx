@@ -142,7 +142,7 @@ function MiniCard({
   description: string;
 }) {
   return (
-    <div className="print-card rounded-lg border border-border bg-white p-4">
+    <div className="print-card rounded-lg border border-border bg-card p-4">
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {title}
       </p>
@@ -164,7 +164,7 @@ function DetailBlock({
   body: string;
 }) {
   return (
-    <div className="print-card rounded-lg border border-border bg-white p-4">
+    <div className="print-card rounded-lg border border-border bg-card p-4">
       <div className="flex items-center gap-2">
         {icon}
         <p className="text-sm font-semibold">{title}</p>
@@ -193,7 +193,7 @@ function ListBlock({
         : "text-muted-foreground";
 
   return (
-    <div className="print-card rounded-lg border border-border bg-white p-4">
+    <div className="print-card rounded-lg border border-border bg-card p-4">
       <p className="text-sm font-semibold">{title}</p>
       {description ? (
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -224,7 +224,7 @@ function ReasoningBlock({
   footer: string;
 }) {
   return (
-    <div className="print-card rounded-lg border border-border bg-white p-4">
+    <div className="print-card rounded-lg border border-border bg-card p-4">
       <p className="text-sm font-semibold">{title}</p>
       <p className="mt-2 text-sm leading-relaxed text-foreground/90">{summary}</p>
       {items.length > 0 && (
@@ -247,11 +247,11 @@ function AiNarrativeDebugPanel({
   debugInfo: SafeAiNarrativeDebugInfo;
 }) {
   return (
-    <div className="no-print mt-5 rounded-lg border border-amber-200 bg-amber-50/60 p-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">
+    <div className="no-print mt-5 rounded-lg border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-900/50 dark:bg-amber-950/40">
+      <p className="text-xs font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-300">
         Dev Debug — NEDA Human Report AI
       </p>
-      <dl className="mt-3 grid gap-2 text-xs text-amber-950 sm:grid-cols-2">
+      <dl className="mt-3 grid gap-2 text-xs text-amber-950 sm:grid-cols-2 dark:text-amber-200">
         <DebugRow label="AI Narrative Status" value={debugInfo.status} />
         <DebugRow label="Provider" value={debugInfo.provider ?? "-"} />
         <DebugRow label="Model" value={debugInfo.model ?? "-"} />
@@ -271,7 +271,7 @@ function AiNarrativeDebugPanel({
         />
       </dl>
       {debugInfo.validationWarnings?.length ? (
-        <ul className="mt-3 space-y-1 text-xs text-amber-950">
+        <ul className="mt-3 space-y-1 text-xs text-amber-950 dark:text-amber-200">
           {debugInfo.validationWarnings.map((warning) => (
             <li key={warning}>- {warning}</li>
           ))}
@@ -284,7 +284,7 @@ function AiNarrativeDebugPanel({
 function DebugRow({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="font-semibold text-amber-900">{label}</dt>
+      <dt className="font-semibold text-amber-900 dark:text-amber-200">{label}</dt>
       <dd className="mt-0.5 break-words">{value}</dd>
     </div>
   );

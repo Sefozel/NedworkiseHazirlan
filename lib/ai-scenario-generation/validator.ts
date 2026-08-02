@@ -71,10 +71,10 @@ export function validateAiScenarioOutput(
       warnings
     );
     if (option.answerSections.length === 0) {
-      warnings.push(`${option.level}: answerSections is empty; defaults will be used.`);
+      warnings.push(`${option.level}: answerSections is empty; normalizer will not generate defaults.`);
     }
     if (option.followUpSeeds.length === 0) {
-      warnings.push(`${option.level}: followUpSeeds is empty; fallback follow-ups may be used.`);
+      warnings.push(`${option.level}: followUpSeeds is empty; normalizer will not generate fallback follow-ups.`);
     }
   }
 
@@ -199,7 +199,7 @@ function validateSignalList(
 
   if (observableCount === 0) {
     errors.push(
-      `${label} are too generic; include observable evidence such as SQL/event/metric/dashboard checks.`
+      `${label} validation failure: include observable role-specific evidence, concrete artifact references, checks, comparisons or missing-action signals.`
     );
     return;
   }
@@ -211,7 +211,7 @@ function validateSignalList(
 
   if (observableCount < 2) {
     warnings.push(
-      `${label} include limited observable evidence; normalizer should add SQL/event/metric/dashboard-style checks.`
+      `${label} include limited observable evidence; normalizer reports this without adding role-specific checks, comparisons or missing-action signals.`
     );
   }
 
@@ -235,9 +235,9 @@ function validateSignalList(
 function hasObservableSignalItem(item: string) {
   const text = item.toLocaleLowerCase("tr-TR");
   const evidenceTerms =
-    /sql|query|sorgu|event|tracking|metric|metrik|dashboard|funnel|retention|segment|cohort|parametre|parameter|tablo|table|timestamp|time range|zaman aralığı|zaman araligi|duplicate user|active user|aktif kullanıcı|aktif kullanici|data quality|veri kalite|log|api|db|database|request|response|test|monitor|alert|idempot|retry|kanıt|kanit|kayıt|kayit|state|reconciliation|transaction|doğrula|dogrula|validation|kontrol/i;
+    /sql|query|sorgu|event|tracking|metric|metrik|dashboard|funnel|retention|segment|cohort|parametre|parameter|tablo|table|timestamp|time range|zaman aralığı|zaman araligi|duplicate user|active user|aktif kullanıcı|aktif kullanici|data quality|veri kalite|log|api|db|database|request|response|test|monitor|alert|idempot|retry|kanıt|kanit|kayıt|kayit|state|reconciliation|transaction|doğrula|dogrula|validation|kontrol|artifact|artefact|eser|materyal|referans|callback|coroutine|profiler|frame|memory|allocation|pooling|instantiate|destroy|edge-case/i;
   const actionTerms =
-    /açıklar|aciklar|açıklamaz|aciklamaz|belirtir|belirtmez|karşılaştırır|karsilastirir|doğrular|dogrular|doğrulamaz|dogrulamaz|kontrol eder|kontrol etmez|kontrol edeceğini|kontrol edecegini|ayırt eder|ayirt eder|ayırmaz|ayirmaz|ilişkilendirir|iliskilendirir|önerir|onerir|sorgular|sorgulamaz|analiz eder|yorumlar|kabul eder|sayar|kurar|izler|yazar|varsayar|hesaplandığını|hesaplandigini/i;
+    /açıklar|aciklar|açıklamaz|aciklamaz|belirtir|belirtmez|belirtmeden|karşılaştırır|karsilastirir|karşılaştırmaz|karsilastirmaz|doğrular|dogrular|doğrulamaz|dogrulamaz|kontrol eder|kontrol etmez|kontrol edeceğini|kontrol edecegini|ayırt eder|ayirt eder|ayırmaz|ayirmaz|ilişkilendirir|iliskilendirir|bağlamaz|baglamaz|önerir|onerir|önermez|onermez|sunmaz|somutlaştırmaz|somutlastirmaz|sorgular|sorgulamaz|analiz eder|yorumlar|yorum yapar|kullanmaz|kullanmadan|kullanır|kullanir|kabul eder|sayar|kurar|izler|yazar|varsayar|hesaplandığını|hesaplandigini|kanıtlamaz|kanitlamaz|ölçmez|olcmez|test etmez|referans vermez/i;
   return evidenceTerms.test(text) && actionTerms.test(text);
 }
 

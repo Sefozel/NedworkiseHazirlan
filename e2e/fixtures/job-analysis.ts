@@ -40,9 +40,10 @@ export async function createPublishedE2EJob(page: Page): Promise<PublishedJobFix
       evaluationIntent: base.evaluationIntent,
       jobTitle: base.jobTitle,
       roleFamily: base.roleFamily,
-      specialization: "JavaScript Full Stack",
+      specialization: null,
       seniority: base.seniority,
       sector: base.sector,
+      sectorSelection: base.sectorSelection,
       productType: base.productType,
       targetUsers: base.targetUsers,
       realJobProblem: base.realBusinessProblems,
@@ -137,10 +138,15 @@ async function expectOkResponse(
   throw new Error(`[e2e ${label}] status=${response.status()} body=${body}`);
 }
 
-function baseJobAnalysisPayload() {
+export function baseJobAnalysisPayload() {
   return {
     companyName: "NEDWORK E2E Company",
     sector: "Internal Tools",
+    sectorSelection: {
+      source: "CATALOG" as const,
+      catalogId: "internal_tools",
+      label: "Internal Tools",
+    },
     productType: "Internal operations dashboard for transport workflows",
     targetUsers: "Operations coordinators and back-office users",
     companyDescription:

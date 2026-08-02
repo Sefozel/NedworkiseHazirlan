@@ -52,9 +52,9 @@ export default async function AdminCompanyDetailPage({ params }: { params: { id:
             </CardHeader>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full text-b3">
                   <thead>
-                    <tr className="border-b border-border bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                    <tr className="border-b border-border bg-muted/40 text-left text-b4-medium uppercase tracking-wide text-muted-foreground">
                       <th className="px-4 py-3">Başlık</th>
                       <th className="px-4 py-3">Rol</th>
                       <th className="px-4 py-3">Durum</th>
@@ -64,7 +64,7 @@ export default async function AdminCompanyDetailPage({ params }: { params: { id:
                   </thead>
                   <tbody>
                     {company.jobAnalyses.map((job) => (
-                      <tr key={job.id} className="border-b border-border/60 last:border-0">
+                      <tr key={job.id} className="border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40">
                         <td className="px-4 py-3 font-medium">{job.jobTitle}</td>
                         <td className="px-4 py-3 text-muted-foreground">{job.roleFamily} · {job.seniority}</td>
                         <td className="px-4 py-3"><Badge variant="outline">{job.publicationStatus}</Badge></td>

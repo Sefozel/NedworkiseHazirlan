@@ -1,11 +1,19 @@
+"use client";
+
 import * as React from "react";
+import * as LabelPrimitive from "@radix-ui/react-label";
 import { cn } from "@/lib/utils";
 
+/**
+ * Radix Label — `htmlFor` olmadan da sarmaladığı kontrolü odaklar ve etiket
+ * üzerinde çift tıklamada metin seçimini engeller. Prop sözleşmesi eskisiyle
+ * aynı (className + label attribute'ları), 40+ çağrı yeri değişmedi.
+ */
 export const Label = React.forwardRef<
-  HTMLLabelElement,
-  React.LabelHTMLAttributes<HTMLLabelElement>
+  React.ElementRef<typeof LabelPrimitive.Root>,
+  React.ComponentPropsWithoutRef<typeof LabelPrimitive.Root>
 >(({ className, ...props }, ref) => (
-  <label
+  <LabelPrimitive.Root
     ref={ref}
     className={cn(
       "text-sm font-medium leading-none text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-70",

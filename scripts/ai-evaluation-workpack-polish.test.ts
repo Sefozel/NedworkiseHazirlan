@@ -55,6 +55,7 @@ async function main() {
   const result = await generateScenarioDataPack({
     input,
     cacheEnabled: false,
+    allowDeterministicFallback: true,
     env: {
       AI_SCENARIO_PROVIDER: "disabled",
       AI_SCENARIO_MODEL: "unit-work-pack-model",
@@ -127,12 +128,44 @@ async function main() {
     "components/candidate/dynamic-scenario-application.tsx",
     "utf8"
   );
-  assert.match(candidateSource, /AI değerlendirme senaryosu cevabı/);
+  const candidateProjectorSource = readFileSync(
+    "lib/candidate-scenario-package.ts",
+    "utf8"
+  );
+  assert.match(
+    candidateProjectorSource,
+    /else if \(isAiEvaluation\)[\s\S]*answerHeading = "AI değerlendirme senaryosu cevabı"/,
+    "AI evaluation heading must be selected by the server-side candidate projector"
+  );
+  assert.match(
+    candidateProjectorSource,
+    /presentation:\s*buildCandidatePresentation|const presentation = buildCandidatePresentation/,
+    "candidate DTO projection must own presentation construction"
+  );
+  assert.doesNotMatch(
+    candidateSource,
+    /AI değerlendirme senaryosu cevabı/,
+    "the client renderer must consume projected presentation copy instead of owning the heading literal"
+  );
   assert.match(candidateSource, /ArtifactResponsePairPreview/);
   assert.match(candidateSource, /Karar \/ tercih edilen yanıt/);
   assert.match(candidateSource, /Açıkla \/ raporla/);
   assert.match(candidateSource, /uniqueStrings/);
+  assert.match(candidateSource, /sourceOfTruthSectionTitle/);
+  assert.match(candidateSource, /sourceOfTruthSectionPrompt/);
   assert.doesNotMatch(candidateSource, /İnceleme odağı: \{turn\.expected_review_focus\}/);
+  assert.doesNotMatch(
+    candidateSource,
+    /productionMlQuestionFocusText|isProductionMlDataPack|isProductionMlScenario/
+  );
+  assert.doesNotMatch(
+    candidateSource,
+    /Offline AUC|online başarı oranı|veri pipeline|model sürümü|serving katmanı|request parametresi|feature değeri|validation kontrolü/
+  );
+  assert.doesNotMatch(
+    candidateSource,
+    /Kalıcı çözüm nasıl kurulur\?|Kararını nasıl toparlarsın\?/
+  );
 
   console.log("ai-evaluation-workpack-polish tests passed");
 }

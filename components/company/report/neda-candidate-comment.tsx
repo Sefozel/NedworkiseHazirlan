@@ -27,10 +27,10 @@ export function NedaCandidateCommentSection({
   const cards = buildCommentCards(evaluation, candidate);
 
   return (
-    <Card className="border-sky-200 bg-sky-50/35 shadow-sm">
+    <Card className="border-sky-200 bg-sky-50/35 shadow-sm dark:border-sky-900/50 dark:bg-sky-950/40">
       <CardHeader className="pb-4">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-sky-100 text-sky-700">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
             <MessageSquareText className="h-4 w-4" />
           </div>
           <div>
@@ -52,7 +52,7 @@ export function NedaCandidateCommentSection({
         {hasComment ? (
           <div className="space-y-4 text-sm leading-relaxed">
             {evaluation.nedaCandidateCommentShort && (
-              <p className="rounded-md border border-sky-100 bg-white/80 p-3 text-[15px] font-medium leading-relaxed text-foreground">
+              <p className="rounded-md border border-sky-100 bg-card/80 p-3 text-[15px] font-medium leading-relaxed text-foreground">
                 {evaluation.nedaCandidateCommentShort}
               </p>
             )}
@@ -91,7 +91,7 @@ export function NedaCandidateCommentSection({
             </div>
 
             {evaluation.nedaCandidateCommentDetailed && (
-              <details className="rounded-md border border-sky-100 bg-white/70">
+              <details className="rounded-md border border-sky-100 bg-card/70">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-foreground">
                   <span>Detaylı yorumu göster</span>
                   <span className="text-xs font-normal text-muted-foreground">
@@ -295,13 +295,13 @@ function SignalCard({
   tone: "success" | "warning" | "info";
 }) {
   const toneClass = {
-    success: "border-emerald-100 bg-emerald-50/60 text-emerald-700",
-    warning: "border-amber-100 bg-amber-50/60 text-amber-700",
-    info: "border-sky-100 bg-sky-50/70 text-sky-700",
+    success: "border-emerald-100 bg-emerald-50/60 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300",
+    warning: "border-amber-100 bg-amber-50/60 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300",
+    info: "border-sky-100 bg-sky-50/70 text-sky-700 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-300",
   }[tone];
 
   return (
-    <div className={`rounded-md border bg-white/80 p-3 ${toneClass}`}>
+    <div className={`rounded-md border bg-card/80 p-3 ${toneClass}`}>
       <div className="flex items-center gap-2">
         <Icon className="h-4 w-4 shrink-0" />
         <p className="text-[11px] font-semibold uppercase tracking-wide">

@@ -8,6 +8,8 @@ import {
   searchParam,
   type AdminSearchParams,
 } from "@/lib/admin/admin-utils";
+import { resolveEffectiveJobSector } from "@/lib/job-sector-selection";
+import { buildPublishedJobPresentation } from "@/lib/published-job-presentation";
 
 export async function getAdminJobsPage(params?: AdminSearchParams) {
   const pagination = paginationFromParams(params);
@@ -22,7 +24,6 @@ export async function getAdminJobsPage(params?: AdminSearchParams) {
     ...(companyProfileId ? { companyProfileId } : {}),
     ...(status ? { publicationStatus: status } : {}),
     ...(roleFamily ? { roleFamily } : {}),
-    ...(sector ? { companyProfile: { sector } } : {}),
     ...(query
       ? {
           OR: [
@@ -35,8 +36,7 @@ export async function getAdminJobsPage(params?: AdminSearchParams) {
       : {}),
   };
 
-  const [total, jobs, companies, sectors, roleFamilies, applications] = await Promise.all([
-    prisma.jobAnalysis.count({ where }),
+  const [jobs, companies, sectorEvidence, roleFamilies, applications] = await Promise.all([
     prisma.jobAnalysis.findMany({
       where,
       include: {
@@ -44,17 +44,21 @@ export async function getAdminJobsPage(params?: AdminSearchParams) {
         scenarioPackage: true,
       },
       orderBy: { createdAt: "desc" },
-      skip: pagination.skip,
-      take: pagination.take,
     }),
     prisma.companyProfile.findMany({
       select: { id: true, companyName: true },
       orderBy: { companyName: "asc" },
     }),
-    prisma.companyProfile.findMany({
-      select: { sector: true },
-      distinct: ["sector"],
-      orderBy: { sector: "asc" },
+    prisma.jobAnalysis.findMany({
+      select: {
+        sectorCatalogId: true,
+        sectorLabel: true,
+        sectorSource: true,
+        sectorNormalized: true,
+        draftInputJson: true,
+        scenarioBriefJson: true,
+        companyProfile: { select: { sector: true } },
+      },
     }),
     prisma.jobAnalysis.findMany({
       select: { roleFamily: true },
@@ -72,13 +76,13 @@ export async function getAdminJobsPage(params?: AdminSearchParams) {
       .filter((row) => row.jobAnalysisId)
       .map((row) => [row.jobAnalysisId ?? "", row._count._all])
   );
-  const rows = jobs
+  const filteredRows = jobs
     .map((job) => ({
       id: job.id,
       jobTitle: job.jobTitle,
       companyName: job.companyProfile.companyName,
       companyProfileId: job.companyProfileId,
-      sector: job.companyProfile.sector,
+      sector: resolveEffectiveJobSector(job) ?? "—",
       roleFamily: job.roleFamily,
       seniority: job.seniority,
       location: readPracticalInfo(job.practicalHiringInfoJson).location,
@@ -93,14 +97,20 @@ export async function getAdminJobsPage(params?: AdminSearchParams) {
     }))
     .filter((row) =>
       workPackSource ? row.workPackSource === workPackSource : true
-    );
+    )
+    .filter((row) => (sector ? row.sector === sector : true));
+  const rows = filteredRows.slice(
+    pagination.skip,
+    pagination.skip + pagination.take
+  );
+  const total = filteredRows.length;
 
   return {
     rows,
-    total: workPackSource ? rows.length : total,
+    total,
     page: pagination.page,
     pageSize: pagination.pageSize,
-    pageCount: pageCount(workPackSource ? rows.length : total, pagination.pageSize),
+    pageCount: pageCount(total, pagination.pageSize),
     filters: {
       q: query,
       companyProfileId,
@@ -109,7 +119,13 @@ export async function getAdminJobsPage(params?: AdminSearchParams) {
       status,
       workPackSource,
       companies,
-      sectors: sectors.map((item) => item.sector).filter(Boolean),
+      sectors: Array.from(
+        new Set(
+          sectorEvidence
+            .map((item) => resolveEffectiveJobSector(item))
+            .filter((item): item is string => Boolean(item))
+        )
+      ).sort((left, right) => left.localeCompare(right, "tr")),
       roleFamilies: roleFamilies.map((item) => item.roleFamily).filter(Boolean),
     },
   };
@@ -134,7 +150,11 @@ export async function getAdminJobDetail(id: string) {
     orderBy: { appliedAt: "desc" },
     take: 50,
   });
-  return { job, applications };
+  return {
+    job,
+    applications,
+    presentation: buildPublishedJobPresentation(job),
+  };
 }
 
 function readPracticalInfo(value: string) {

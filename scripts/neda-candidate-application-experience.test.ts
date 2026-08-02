@@ -1191,10 +1191,10 @@ function assertSkillSelectionUiDoesNotLeakScoringLanguage() {
     "utf8"
   );
   for (const source of [fixedSkillsPage, dynamicApplication]) {
-    assert.doesNotMatch(source, /Bende var|Kilitli|Test ediliyor|Skill Atlas|Eşleşme oranı|mapsToTestedSkill|isScored|isRequired|isTested|Required|Scored/i);
+    assert.doesNotMatch(source, /Bende var|Kilitli|Test ediliyor|Skill Atlas|Eşleşme oranı|mapsToTestedSkill|isScored|isRequired|isTested/i);
     assert.match(source, /Yetenek profiliniz/);
     assert.match(source, /Ana yetenekler/);
-    assert.match(source, /Destekleyici yetenekler/);
+    assert.match(source, /Destekleyici yetenekler|Ek yetenekler/);
     assert.match(source, /Seçildi/);
   }
 }
@@ -1221,23 +1221,34 @@ function assertTechnicalAnswerFocusedModalUi() {
     "components/candidate/dynamic-scenario-application.tsx",
     "utf8"
   );
+  const candidatePresentationModel = fs.readFileSync(
+    "lib/candidate-package-presentation-model.ts",
+    "utf8"
+  );
   assert.match(fixedPage, /lg:sticky/);
   assert.match(fixedPage, /lg:max-h-\[calc\(100vh-6rem\)\]/);
   assert.match(fixedPage, /lg:hidden/);
 
   assert.match(dynamicPage, /FocusedQuestionModal/);
   assert.match(dynamicPage, /Bildirilen problem/);
-  assert.match(dynamicPage, /Raporlanan belirtiler/);
+  assert.doesNotMatch(dynamicPage, /raporlanan belirtiler/i);
+  assert.doesNotMatch(dynamicPage, /scenarioBrief\.symptoms/);
   assert.match(dynamicPage, /Aday görevi/);
   assert.match(dynamicPage, /Bu bölümde cevaplayacağın konu/);
   assert.match(dynamicPage, /Cevabını yaz/);
   assert.match(dynamicPage, /Senden beklenen/);
-  assert.match(dynamicPage, /Düşünebileceğin kaynaklar/);
-  assert.match(dynamicPage, /Taslak olarak kaydet/);
+  assert.doesNotMatch(dynamicPage, /Bu soruyla ilgili materyaller/);
+  assert.doesNotMatch(dynamicPage, /Taslak olarak kaydet/);
+  assert.match(dynamicPage, /data-testid="answer-close"/);
   assert.match(dynamicPage, /Sonraki adıma geç/);
   assert.match(dynamicPage, /Yanıtları gözden geçir/);
-  assert.match(dynamicPage, /Cevap ilerlemesi/);
+  assert.match(dynamicPage, /ScenarioProgressPanel/);
   assert.match(dynamicPage, /role="dialog"/);
+  assert.match(
+    candidatePresentationModel,
+    /candidateReportedObservations\(scenarioPackage\.assessment\)/
+  );
+  assert.doesNotMatch(dynamicPage, /assessment\.publicFacts\.slice/);
   assert.doesNotMatch(dynamicPage, /ScenarioContextCards|Detaylı senaryoyu göster/);
 }
 

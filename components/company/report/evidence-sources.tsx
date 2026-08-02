@@ -333,7 +333,7 @@ function DynamicScenarioTask({ candidate }: { candidate: CandidateApplication })
       )}
       {pack.scenarioMode === "SENIOR_REVIEW_SIMULATION" &&
       pack.seniorReviewCase ? (
-        <div className="rounded-md border border-amber-100 bg-amber-50/60 p-3">
+        <div className="rounded-md border border-amber-100 bg-amber-50/60 p-3 dark:border-amber-900/50 dark:bg-amber-950/40">
           <p className="font-medium text-foreground">
             İncelenen Junior/Mid çözüm
           </p>
@@ -346,7 +346,7 @@ function DynamicScenarioTask({ candidate }: { candidate: CandidateApplication })
           <div className="mt-3 space-y-2">
             {pack.seniorReviewCase.juniorOrMidSolution.answerSections.map(
               (section) => (
-                <div key={section.label} className="rounded-md bg-white/80 p-2">
+                <div key={section.label} className="rounded-md bg-card/80 p-2">
                   <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                     {section.label}
                   </p>
@@ -453,7 +453,7 @@ function EvidenceDisclosure({
   children: React.ReactNode;
 }) {
   return (
-    <details className="group rounded-md border border-border bg-white">
+    <details className="group rounded-md border border-border bg-card">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-foreground">
         <span className="flex items-center gap-2">
           {title}

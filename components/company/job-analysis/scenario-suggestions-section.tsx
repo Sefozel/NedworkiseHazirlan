@@ -2,7 +2,14 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { CheckCircle2, Clock3, Eye, Loader2, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock3,
+  Eye,
+  Loader2,
+  Sparkles,
+} from "lucide-react";
 import { NedaAiProcessingOverlay } from "@/components/ai/neda-ai-processing-overlay";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -30,6 +37,12 @@ import type {
   ScenarioGenerationUsage,
 } from "@/lib/scenario-suggestions-db";
 import { getScenarioSuggestionDisplayModel } from "@/lib/scenario-suggestion-display";
+import type {
+  CompanyWorkPackDiagnosticsView,
+  CompanyWorkPackDegradedView,
+  WorkPackIssueOriginStage,
+  WorkPackPipelineStage,
+} from "@/lib/work-pack-diagnostics";
 
 type ApiResponse = {
   ok: boolean;
@@ -42,11 +55,37 @@ type ApiResponse = {
   fallbackUsed?: boolean;
   warnings?: string[];
   code?: string;
+  phase?: string;
+  retryMode?: string;
   retryable?: boolean;
   attempts?: number;
   elapsedMs?: number;
   error?: string;
   message?: string;
+  status?: string;
+  workPackBuilt?: boolean;
+  candidateSafePreviewBuilt?: boolean;
+  candidatePublishable?: boolean;
+  automatedEvaluationEnabled?: boolean;
+  scenarioPackageReady?: boolean;
+  initialAiOutputAvailable?: boolean;
+  repairAttempted?: boolean;
+  repairResponseAvailable?: boolean;
+  repairApplied?: boolean;
+  repairProgress?: CompanyWorkPackDiagnosticsView["repairProgress"];
+  finalPreviewAvailable?: boolean;
+  originalIssueCount?: number;
+  resolvedIssueCount?: number;
+  remainingIssueCount?: number;
+  introducedIssueCount?: number;
+  remainingIssueCodes?: string[];
+  previewRedactionCount?: number;
+  previewRedactions?: CompanyWorkPackDegradedView["previewRedactions"];
+  issues?: CompanyWorkPackDegradedView["issues"];
+  timeline?: CompanyWorkPackDegradedView["timeline"];
+  preview?: CompanyWorkPackDegradedView["preview"];
+  previewFailureReason?: string;
+  workPackDiagnostics?: CompanyWorkPackDiagnosticsView;
 };
 
 type ScenarioGenerationJobView = {
@@ -65,6 +104,7 @@ export function ScenarioSuggestionsSection({
   initialReadyPackage,
   initialGenerationUsage,
   initialGenerationJob,
+  initialDegradedWorkPack = null,
 }: {
   jobAnalysisId: string;
   jobAnalysisSummary: {
@@ -80,6 +120,7 @@ export function ScenarioSuggestionsSection({
   initialReadyPackage: ReadyScenarioPackage | null;
   initialGenerationUsage: ScenarioGenerationUsage;
   initialGenerationJob?: ScenarioGenerationJobView | null;
+  initialDegradedWorkPack?: CompanyWorkPackDiagnosticsView | null;
 }) {
   const [suggestions, setSuggestions] =
     React.useState<SavedScenarioSuggestion[]>(
@@ -100,6 +141,10 @@ export function ScenarioSuggestionsSection({
     elapsedMs?: number;
   } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [degradedWorkPack, setDegradedWorkPack] =
+    React.useState<CompanyWorkPackDiagnosticsView | null>(
+      initialDegradedWorkPack
+    );
   const [generationUsage, setGenerationUsage] =
     React.useState<ScenarioGenerationUsage>(initialGenerationUsage);
   const [generationStatus, setGenerationStatus] = React.useState<{
@@ -155,6 +200,7 @@ export function ScenarioSuggestionsSection({
     }
     setIsGenerating(true);
     setError(null);
+    setDegradedWorkPack(null);
     const response = await fetch("/api/scenario-suggestions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -245,6 +291,7 @@ export function ScenarioSuggestionsSection({
     setSelectionElapsedMs(0);
     setSelectionFailure(null);
     setError(null);
+    setDegradedWorkPack(null);
     let response: Response;
     let json: ApiResponse;
     try {
@@ -261,6 +308,51 @@ export function ScenarioSuggestionsSection({
     }
     setSelectingId(null);
     setSelectionStartedAt(null);
+
+    if (
+      response.ok &&
+      json.ok &&
+      json.status === "DEGRADED_UNREPAIRED" &&
+      json.candidateSafePreviewBuilt === true &&
+      json.candidatePublishable === false &&
+      json.automatedEvaluationEnabled === false &&
+      json.scenarioPackageReady === false &&
+      json.preview &&
+      json.issues &&
+      json.timeline
+    ) {
+      setDegradedWorkPack({
+        status: "DEGRADED_UNREPAIRED",
+        workPackBuilt: true,
+        candidateSafePreviewBuilt: true,
+        candidatePublishable: false,
+        automatedEvaluationEnabled: false,
+        scenarioPackageReady: false,
+        initialAiOutputAvailable: Boolean(json.initialAiOutputAvailable),
+        repairAttempted: Boolean(json.repairAttempted),
+        repairResponseAvailable: Boolean(json.repairResponseAvailable),
+        repairApplied: Boolean(json.repairApplied),
+        repairProgress: json.repairProgress ?? "NONE",
+        finalPreviewAvailable: true,
+        originalIssueCount:
+          json.originalIssueCount ?? json.issues.length,
+        resolvedIssueCount: json.resolvedIssueCount ?? 0,
+        remainingIssueCount:
+          json.remainingIssueCount ?? json.issues.length,
+        introducedIssueCount: json.introducedIssueCount ?? 0,
+        remainingIssueCodes: json.remainingIssueCodes ?? [],
+        previewRedactionCount: json.previewRedactionCount ?? 0,
+        previewRedactions: json.previewRedactions ?? [],
+        issues: json.issues,
+        timeline: json.timeline,
+        preview: json.preview,
+      });
+      return;
+    }
+
+    if (json.workPackDiagnostics) {
+      setDegradedWorkPack(json.workPackDiagnostics);
+    }
 
     if (!response.ok || !json.ok || !json.suggestion) {
       setError(json.message ?? json.error ?? "Senaryo seçimi kaydedilemedi.");
@@ -351,6 +443,10 @@ export function ScenarioSuggestionsSection({
         </div>
       )}
 
+      {degradedWorkPack ? (
+        <WorkPackDegradedPreviewPanel result={degradedWorkPack} />
+      ) : null}
+
       <CompactAnalysisSummary
         summary={jobAnalysisSummary}
         analysis={analysisOutput}
@@ -385,6 +481,285 @@ export function ScenarioSuggestionsSection({
       />
     </section>
   );
+}
+
+export function WorkPackDegradedPreviewPanel({
+  result,
+}: {
+  result: CompanyWorkPackDiagnosticsView;
+}) {
+  const degraded = result.status === "DEGRADED_UNREPAIRED";
+  return (
+    <Card
+      className="border-amber-300 bg-amber-50/70 dark:border-amber-900/70 dark:bg-amber-950/20"
+      data-testid="work-pack-degraded-preview"
+    >
+      <CardHeader className="pb-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex gap-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" />
+            <div>
+              <CardTitle className="text-base">
+                {degraded
+                  ? "Materyal önizlemesi hazır; değerlendirme katmanı beklemede"
+                  : "Work-pack güvenlik kontrolünden geçmedi"}
+              </CardTitle>
+              <CardDescription className="mt-1 text-amber-900/80 dark:text-amber-200/80">
+                {degraded
+                  ? (result.previewRedactionCount ?? 0) > 0
+                    ? `Materyaller üretildi ve güvenli ham içerik önizlemesi hazırlandı. AI repair, ${result.previewRedactionCount} materyal açıklamasındaki yönlendirici ifadeyi güvenli biçimde düzeltemedi. İlgili açıklama önizlemeden gizlendi. Aday yayını ve otomatik değerlendirme kapalı.`
+                  : result.repairProgress === "PARTIAL"
+                    ? `Materyaller güvenli biçimde üretildi. AI repair ${result.resolvedIssueCount} sorunu düzeltti; değerlendirme bağlantısında ${result.remainingIssueCount} sorun kaldı. Önizleme kullanılabilir, ancak aday yayını ve otomatik değerlendirme kapalı.`
+                    : `Materyaller üretildi ancak değerlendirme katmanında ${result.remainingIssueCount} sorun çözülemedi. Materyal önizlemesi kullanılabilir; aday yayını ve otomatik değerlendirme şu anda kapalı.`
+                  : `${result.resolvedIssueCount} sorun düzeltildi; ${result.remainingIssueCount} hard sorun kaldı. ${result.previewFailureReason}`}
+              </CardDescription>
+            </div>
+          </div>
+          <Badge variant="outline" className="border-amber-400 text-amber-800 dark:text-amber-300">
+            Final status: {result.status}
+          </Badge>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid gap-2 sm:grid-cols-4">
+          <DegradedCapabilityState
+            label="Repair progress"
+            value={result.repairProgress}
+          />
+          <DegradedCapabilityState
+            label="Candidate-safe preview"
+            enabled={result.candidateSafePreviewBuilt}
+          />
+          <DegradedCapabilityState
+            label="Aday yayını"
+            enabled={result.candidatePublishable}
+          />
+          <DegradedCapabilityState
+            label="Otomatik değerlendirme"
+            enabled={result.automatedEvaluationEnabled}
+          />
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-4">
+          <DegradedCapabilityState
+            label="Original issue"
+            value={String(result.originalIssueCount)}
+          />
+          <DegradedCapabilityState
+            label="Düzeltilen issue"
+            value={String(result.resolvedIssueCount)}
+          />
+          <DegradedCapabilityState
+            label="Kalan issue"
+            value={String(result.remainingIssueCount)}
+          />
+          <DegradedCapabilityState
+            label="Gizlenen açıklama"
+            value={String(result.previewRedactionCount ?? 0)}
+          />
+        </div>
+
+        {degraded && (result.previewRedactions ?? []).length > 0 ? (
+          <div className="rounded-md border border-amber-200 bg-background p-3 text-sm dark:border-amber-900/60">
+            <p className="font-semibold">Önizlemede gizlenen materyal açıklaması</p>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
+              {(result.previewRedactions ?? []).map((redaction) => (
+                <li key={`${redaction.artifactId}-${redaction.field}`}>
+                  {redaction.artifactTitle}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        <Disclosure
+          title={`Repair issue geçmişi (${result.resolvedIssueCount} resolved / ${result.remainingIssueCount} unresolved)`}
+          defaultOpen
+        >
+          <div className="space-y-3">
+            {result.issues.map((issue, index) => (
+              <div
+                key={`${issue.code}-${index}`}
+                className="rounded-md border border-amber-200 bg-background p-3 dark:border-amber-900/60"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline">{issue.code}</Badge>
+                  <Badge variant={issue.resolved ? "success" : "warning"}>
+                    {issue.resolved ? "resolved" : "unresolved"}
+                  </Badge>
+                </div>
+                <p className="mt-2 text-sm text-foreground">{issue.message}</p>
+                <dl className="mt-2 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
+                  <div>
+                    <dt className="inline font-semibold">Problem origin: </dt>
+                    <dd className="inline">
+                      {workPackOriginLabel(issue.originStage)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="inline font-semibold">Detected step: </dt>
+                    <dd className="inline">
+                      {workPackStageLabel(issue.detectedStage)}
+                    </dd>
+                  </div>
+                  {issue.resolutionStage && (
+                    <div>
+                      <dt className="inline font-semibold">Resolved step: </dt>
+                      <dd className="inline">
+                        {workPackStageLabel(issue.resolutionStage)}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+            ))}
+          </div>
+        </Disclosure>
+
+        <Disclosure title="Faz zaman çizelgesi">
+          <ol className="space-y-2">
+            {result.timeline.map((phase) => (
+              <li
+                key={phase.stage}
+                className="flex flex-col gap-1 rounded-md border border-border bg-background p-3 sm:flex-row sm:items-start sm:justify-between"
+              >
+                <div>
+                  <p className="text-sm font-semibold">{phase.label}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {phase.summary}
+                  </p>
+                </div>
+                <Badge variant="outline">{phase.status}</Badge>
+              </li>
+            ))}
+          </ol>
+        </Disclosure>
+
+        {degraded && (
+        <Disclosure title="Candidate-safe materyal önizlemesi" defaultOpen>
+          <div className="space-y-5">
+            <div>
+              <h3 className="font-semibold text-foreground">
+                {result.preview.title}
+              </h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {result.preview.candidateBrief.problem}
+              </p>
+              <p className="mt-2 text-sm text-foreground">
+                {result.preview.candidateBrief.task}
+              </p>
+            </div>
+
+            <div className="grid gap-3 lg:grid-cols-2">
+              {result.preview.artifacts.map((artifact) => (
+                <article
+                  key={artifact.id}
+                  className="rounded-md border border-border bg-background p-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-sm font-semibold">{artifact.title}</h4>
+                    <Badge variant="outline">
+                      {artifact.evidenceTier ?? "core"}
+                    </Badge>
+                  </div>
+                  {artifact.description ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {artifact.description}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+                      Materyal açıklaması güvenlik kontrolü nedeniyle bu önizlemede gizlendi.
+                    </p>
+                  )}
+                  <pre className="mt-3 max-h-56 overflow-auto rounded bg-muted/50 p-2 text-xs">
+                    {JSON.stringify(artifact.content, null, 2)}
+                  </pre>
+                </article>
+              ))}
+            </div>
+
+            <div className="space-y-3">
+              {result.preview.questions.map((question, index) => (
+                <article
+                  key={question.id}
+                  className="rounded-md border border-border bg-background p-3"
+                >
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Soru {index + 1}
+                  </p>
+                  <h4 className="mt-1 text-sm font-semibold">
+                    {question.title}
+                  </h4>
+                  <p className="mt-2 text-sm text-foreground">
+                    {question.prompt}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </Disclosure>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function DegradedCapabilityState({
+  label,
+  enabled,
+  value,
+}: {
+  label: string;
+  enabled?: boolean;
+  value?: string;
+}) {
+  return (
+    <div className="rounded-md border border-border bg-background p-3">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-1 text-sm font-semibold">
+        {value ?? (enabled ? "Kullanılabilir" : "Kapalı")}
+      </p>
+    </div>
+  );
+}
+
+function workPackOriginLabel(origin: WorkPackIssueOriginStage) {
+  const labels: Record<WorkPackIssueOriginStage, string> = {
+    AI_GENERATION: "AI üretimi",
+    STRUCTURAL_PARSE: "Yapısal kontrol",
+    CANDIDATE_SAFETY_VALIDATION: "Candidate güvenlik kontrolü",
+    DETERMINISTIC_EVALUATOR_VALIDATION: "Deterministik evaluator kontrolü",
+    AI_SEMANTIC_REVIEW: "AI semantik inceleme",
+    AI_REPAIR: "AI repair",
+    REPAIR_MERGE: "Repair merge",
+    POST_REPAIR_CANONICALIZATION: "Repair sonrası canonicalization",
+    FINAL_VALIDATION: "Final validation",
+    PREVIEW: "Önizleme",
+    STAGING: "Staging",
+    PERSISTENCE: "Persistence",
+    VALIDATOR_RULE: "Validator kuralı",
+    REPAIR_PIPELINE: "Repair pipeline",
+  };
+  return labels[origin];
+}
+
+function workPackStageLabel(stage: WorkPackPipelineStage) {
+  const labels: Record<WorkPackPipelineStage, string> = {
+    AI_GENERATION: "AI üretimi",
+    STRUCTURAL_PARSE: "Yapısal kontrol",
+    CANDIDATE_SAFETY_VALIDATION: "Candidate güvenlik kontrolü",
+    DETERMINISTIC_EVALUATOR_VALIDATION:
+      "Deterministik evaluator kontrolü",
+    AI_SEMANTIC_REVIEW: "AI semantik inceleme",
+    AI_REPAIR: "AI repair",
+    REPAIR_MERGE: "Repair merge",
+    POST_REPAIR_CANONICALIZATION: "Repair sonrası canonicalization",
+    FINAL_VALIDATION: "Repair sonrası final kontrol",
+    PREVIEW: "Önizleme sonucu",
+    STAGING: "Staging",
+    PERSISTENCE: "Persistence",
+  };
+  return labels[stage];
 }
 
 function getWorkflowStepStates({
@@ -889,10 +1264,6 @@ function SelectedScenarioCompact({
                 Seçili senaryo
               </Badge>
               <Badge variant="outline">{variantLabel(suggestion.variant)}</Badge>
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1 text-xs font-medium text-muted-foreground">
-                <Clock3 className="h-3.5 w-3.5" />
-                {suggestion.estimatedDurationMinutes} dk
-              </span>
             </div>
             <div>
               <CardTitle className="text-lg leading-snug">
@@ -1024,8 +1395,10 @@ function ReadyPackagePanel({
               </CardTitle>
               <CardDescription className="mt-2">
                 {new Date(readyPackage.preparedAt).toLocaleString("tr-TR")} ·{" "}
-                {variantLabel(readyPackage.variant)} ·{" "}
-                {readyPackage.estimatedDurationMinutes} dk
+                {variantLabel(readyPackage.variant)}
+                {readyPackage.assessmentDurationMinutes
+                  ? ` · ${readyPackage.assessmentDurationMinutes} dk`
+                  : ""}
               </CardDescription>
             </div>
           </div>
@@ -1255,10 +1628,6 @@ function SelectedScenarioPackage({
                 Seçili senaryo
               </Badge>
               <Badge variant="outline">{variantLabel(suggestion.variant)}</Badge>
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1 text-xs font-medium text-muted-foreground">
-                <Clock3 className="h-3.5 w-3.5" />
-                {suggestion.estimatedDurationMinutes} dk
-              </span>
               <span className="rounded-full border border-border bg-card px-2 py-1 text-xs font-medium text-muted-foreground">
                 {suggestion.difficulty}
               </span>
@@ -1399,10 +1768,12 @@ function ReadyScenarioPackageSummary({
                 Adaya hazır
               </Badge>
               <Badge variant="outline">{variantLabel(readyPackage.variant)}</Badge>
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1 text-xs font-medium text-muted-foreground">
-                <Clock3 className="h-3.5 w-3.5" />
-                {readyPackage.estimatedDurationMinutes} dk
-              </span>
+              {readyPackage.assessmentDurationMinutes ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1 text-xs font-medium text-muted-foreground">
+                  <Clock3 className="h-3.5 w-3.5" />
+                  {readyPackage.assessmentDurationMinutes} dk
+                </span>
+              ) : null}
               <span className="rounded-full border border-border bg-card px-2 py-1 text-xs font-medium text-muted-foreground">
                 {readyPackage.difficulty}
               </span>
@@ -1657,10 +2028,6 @@ function ScenarioCard({
           <ScenarioFormatSummary item={suggestion} />
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1">
-            <Clock3 className="h-3.5 w-3.5" />
-            {suggestion.estimatedDurationMinutes} dk
-          </span>
           <span className="rounded-full border border-border bg-card px-2 py-1">
             {suggestion.difficulty}
           </span>
@@ -1812,15 +2179,30 @@ type ScenarioDisplaySource = {
   reportedProblemJson?: string[];
   answerFieldsJson?: string[];
   expectedStrongSignalsJson?: string[];
+  evaluationApproach?: {
+    id: string;
+    label: string;
+  } | null;
 };
 
 function ScenarioFormatSummary({ item }: { item: ScenarioDisplaySource }) {
   const display = scenarioDisplayFor(item);
   return (
     <div className="mt-2 space-y-2">
-      <CardDescription>
-        {display.formatLabel} · {display.domainLabel}
-      </CardDescription>
+      {item.evaluationApproach ? (
+        <div className="space-y-0.5 text-sm text-muted-foreground">
+          <p>
+            Değerlendirme yaklaşımı: {item.evaluationApproach.label}
+          </p>
+          <p>
+            Senaryo türü: {display.formatLabel} · {display.domainLabel}
+          </p>
+        </div>
+      ) : (
+        <CardDescription>
+          {display.formatLabel} · {display.domainLabel}
+        </CardDescription>
+      )}
       <div className="flex flex-wrap gap-1.5">
         {display.domainTags.slice(0, 3).map((tag) => (
           <span

@@ -128,12 +128,12 @@ export function VerifyVoiceRealtimePoc({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="rounded-md border border-sky-100 dark:border-sky-900/50 bg-card p-4 text-sm leading-relaxed text-sky-950">
+          <p className="rounded-md border border-sky-100 dark:border-sky-900/50 bg-card p-4 text-sm leading-relaxed text-sky-950 dark:text-sky-200">
             Bu görüşmede ses kaydı alınır ve yazıya çevrilir. Cevapların
             başvuru raporunda teknik içerik ve yazılı cevabınla tutarlılık
             açısından değerlendirilir. Kamera ve ekran kaydı alınmaz.
           </p>
-          <p className="rounded-md border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-950">
+          <p className="rounded-md border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-950 dark:text-amber-200">
             Dev test modu: Realtime görüşme {REALTIME_DEV_LIMITS.maxQuestions} soru /{" "}
             {REALTIME_DEV_LIMITS.maxSeconds} saniye ile sınırlıdır.
           </p>
@@ -161,7 +161,7 @@ export function VerifyVoiceRealtimePoc({
             </div>
           )}
           {limitReason && (
-            <div className="rounded-md border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-950">
+            <div className="rounded-md border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-950 dark:text-amber-200">
               {limitReason === "time_limit"
                 ? "Dev test süresi doldu; Realtime session otomatik sonlandırıldı."
                 : "Dev test soru limiti doldu; sonraki soru devre dışı bırakıldı."}

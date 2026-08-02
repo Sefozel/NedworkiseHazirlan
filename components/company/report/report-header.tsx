@@ -98,7 +98,7 @@ export function ReportHeader({
           </div>
         </div>
 
-        <div className="flex flex-col items-start justify-between gap-3 border-t border-border bg-white px-6 py-3 sm:flex-row sm:items-center sm:px-7">
+        <div className="flex flex-col items-start justify-between gap-3 border-t border-border bg-card px-6 py-3 sm:flex-row sm:items-center sm:px-7">
           <p className="text-xs text-muted-foreground">
             <span className="font-medium text-foreground">
               {SEGMENT_LABEL[e.segment]}.

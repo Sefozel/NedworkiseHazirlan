@@ -93,6 +93,7 @@ export type EvaluationPlanInput = {
   };
   companyContext: {
     sector: string | null;
+    sectorCatalogId: string | null;
     industryOverlay: IndustryOverlay;
     productType: string | null;
     targetUsers: string[];
@@ -194,6 +195,7 @@ export type ApprovedEvaluationPlan = {
 export type EvaluationPlanConfig = {
   provider: "openai" | "disabled";
   model: string;
+  reasoningEffort: "medium";
   promptVersion: typeof EVALUATION_PLAN_PROMPT_VERSION;
   schemaVersion: typeof AI_EVALUATION_PLAN_SCHEMA_VERSION;
   timeoutMs: number;

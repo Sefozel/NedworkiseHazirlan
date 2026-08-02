@@ -12,6 +12,10 @@ import {
 } from "@/lib/auth/session";
 import { isSafeInternalPath, normalizeEmail, roleHomePath } from "@/lib/auth/types";
 import { prisma } from "@/lib/prisma";
+import {
+  splitCandidateName,
+  transferCandidateToNedwork,
+} from "@/lib/nedwork-bridge";
 
 function errorRedirect(
   path: string,
@@ -107,14 +111,26 @@ export async function registerCandidateAction(formData: FormData) {
       const createdUser = await tx.user.create({
         data: { name, email, passwordHash, role: "CANDIDATE" },
       });
-      await tx.candidateProfile.create({
+      const candidateProfile = await tx.candidateProfile.create({
         data: { userId: createdUser.id, name, email },
       });
-      return createdUser;
+      return { createdUser, candidateProfile };
     });
-    const session = await createSession(user.id);
+    const candidateName = splitCandidateName(name);
+    const transfer = await transferCandidateToNedwork({
+      Name: candidateName.name,
+      Surname: candidateName.surname,
+      Email: email,
+    });
+    if (transfer.ok && Number.isSafeInteger(transfer.data?.UserID)) {
+      await prisma.candidateProfile.update({
+        where: { id: user.candidateProfile.id },
+        data: { nedworkUserId: String(transfer.data?.UserID) },
+      });
+    }
+    const session = await createSession(user.createdUser.id);
     setSessionCookieInStore(session.token, session.expiresAt);
-    redirect(resolveReturnPath(returnTo, user.role ?? ""));
+    redirect(resolveReturnPath(returnTo, user.createdUser.role ?? ""));
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       errorRedirect("/auth/register/candidate", "Bu email zaten kayıtlı.", returnTo);

@@ -149,7 +149,7 @@ export function AiProcessingPanel({
                   <span className="font-medium text-foreground">{label}</span>
                   <span className={cn("h-2 w-2 rounded-full", index <= elapsedSeconds % 4 ? "bg-sky-500" : "bg-muted-foreground/30")} />
                 </div>
-                <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
                   <div
                     className="ai-processing-data-stream h-full rounded-full bg-gradient-to-r from-sky-500 via-cyan-400 to-emerald-400"
                     style={{ animationDelay: `${index * 140}ms` }}
@@ -170,7 +170,7 @@ export function AiProcessingPanel({
                   step.status === "done" &&
                     "border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/50 dark:bg-emerald-950/30",
                   step.status === "queued" &&
-                    "border-white/60 bg-white/45 text-muted-foreground dark:border-white/10 dark:bg-slate-950/20",
+                    "border-white/60 bg-white/45 text-muted-foreground dark:border-white/10 dark:bg-overlay/25",
                   step.status === "warning" &&
                     "border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30",
                   step.status === "error" &&
@@ -194,7 +194,9 @@ export function AiProcessingPanel({
                     </p>
                   ) : null}
                 </div>
-                <span className="rounded-full border border-current/15 px-2 py-0.5 text-[11px] font-semibold">
+                {/* currentColor alpha kanalı taşımaz; border-current + opaklık
+                    için Tailwind CSS üretmez. Tema-duyarlı token karşılığı. */}
+                <span className="rounded-full border border-foreground/15 px-2 py-0.5 text-[11px] font-semibold">
                   {STATUS_LABELS[step.status]}
                 </span>
               </li>

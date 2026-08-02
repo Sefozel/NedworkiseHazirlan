@@ -27,11 +27,14 @@ export function PageHeader({
     >
       <div className="min-w-0 space-y-2">
         {eyebrow && <div>{eyebrow}</div>}
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+        {/* Panel başlığı `h5` (24px): pazarlama yüzeyindeki `h3`/`h2` burada
+            fazla iri durur — çalışma tezgahında başlık içeriğe yer bırakmalı
+            (tasarım sistemi §4, `work` yoğunluğu). */}
+        <h1 className="font-display text-h5 tracking-tight text-foreground">
           {title}
         </h1>
         {description && (
-          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          <p className="max-w-2xl text-b3 text-muted-foreground">
             {description}
           </p>
         )}

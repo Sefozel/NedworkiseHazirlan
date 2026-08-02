@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { BriefcaseBusiness, FileText, LogOut, Sparkles, UserRound } from "lucide-react";
+import { BriefcaseBusiness, FileText, LogOut, UserRound } from "lucide-react";
+import { NedaLogo } from "@/components/brand/neda-logo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -52,10 +53,7 @@ export default async function CandidateDashboardPage() {
       <header className="border-b border-border bg-card/85">
         <div className="container flex h-16 items-center justify-between">
           <Link href="/" className="flex items-center gap-2 font-semibold">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-foreground text-background">
-              <Sparkles className="h-4 w-4" />
-            </span>
-            <span>NEDWORK İşeHazır</span>
+            <NedaLogo />
             <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
               Aday paneli
             </span>

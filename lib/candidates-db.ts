@@ -121,6 +121,40 @@ function asLabelValueArray(value: unknown): Array<{ label: string; value: string
   );
 }
 
+function asDynamicScenarioAnswerArray(
+  value: unknown
+): DynamicScenarioAnswer[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+    const record = item as Record<string, unknown>;
+    if (typeof record.label !== "string" || typeof record.value !== "string") {
+      return [];
+    }
+    const rawParts = record.parts;
+    const parts =
+      rawParts && typeof rawParts === "object" && !Array.isArray(rawParts)
+        ? Object.fromEntries(
+            Object.entries(rawParts).filter(
+              (entry): entry is [string, string] =>
+                entry[0].trim().length > 0 && typeof entry[1] === "string"
+            )
+          )
+        : undefined;
+    return [
+      {
+        label: record.label,
+        value: record.value,
+        ...(typeof record.answerSectionId === "string" &&
+        record.answerSectionId.trim()
+          ? { answerSectionId: record.answerSectionId.trim() }
+          : {}),
+        ...(parts && Object.keys(parts).length > 0 ? { parts } : {}),
+      },
+    ];
+  });
+}
+
 function asDynamicFollowUpArray(value: unknown): DynamicFollowUpAnswer[] {
   if (!Array.isArray(value)) return [];
   return value.filter(
@@ -526,9 +560,9 @@ function mapCandidate(row: CandidateListRecord): CandidateApplication {
     jobAnalysisId: row.jobAnalysisId ?? undefined,
     companyProfileId: row.companyProfileId ?? undefined,
     scenarioPackage: scenarioPackageSnapshot,
-    dynamicScenarioAnswers: asLabelValueArray(
+    dynamicScenarioAnswers: asDynamicScenarioAnswerArray(
       parseJson(row.dynamicScenarioAnswersJson)
-    ) as DynamicScenarioAnswer[],
+    ),
     dynamicFollowUpAnswers: asDynamicFollowUpArray(
       parseJson(row.dynamicFollowUpAnswersJson)
     ),

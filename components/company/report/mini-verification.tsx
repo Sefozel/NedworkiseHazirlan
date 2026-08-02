@@ -42,10 +42,10 @@ export function MiniVerificationSection({
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge className="border-sky-200 bg-sky-50 text-sky-800">
+          <Badge className="border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-300">
             Doğrulama önerisi
           </Badge>
-          <span className="rounded-full border border-border bg-white px-2.5 py-1 text-xs font-medium text-foreground">
+          <span className="rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground">
             {policy.verificationLabel}
           </span>
           <span className="rounded-full border border-muted bg-muted/40 px-2.5 py-1 text-xs font-medium text-muted-foreground">
@@ -61,7 +61,7 @@ export function MiniVerificationSection({
         </p>
 
         {missingTechnicalEvidence && (
-          <div className="rounded-md border border-amber-200 bg-amber-50/50 p-3 text-sm text-amber-950">
+          <div className="rounded-md border border-amber-200 bg-amber-50/50 p-3 text-sm text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
             <p className="font-semibold">Yazılı teknik kanıt eksik</p>
             <p className="mt-1 leading-relaxed">
               Bu sorular, yazılı teknik kanıt eksikliği nedeniyle temel

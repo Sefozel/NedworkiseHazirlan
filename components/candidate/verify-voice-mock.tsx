@@ -45,7 +45,7 @@ export function VerifyVoiceMockExperience({
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <p className="rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50 dark:bg-sky-950/40 p-4 text-sm leading-relaxed text-sky-950">
+            <p className="rounded-md border border-sky-100 dark:border-sky-900/50 bg-sky-50 dark:bg-sky-950/40 p-4 text-sm leading-relaxed text-sky-950 dark:text-sky-200">
               Bu görüşmede ses kaydı alınır ve yazıya çevrilir. Cevapların
               başvuru raporunda teknik içerik ve yazılı cevabınla tutarlılık
               açısından değerlendirilir. Kamera ve ekran kaydı alınmaz.
@@ -107,7 +107,7 @@ export function VerifyVoiceMockExperience({
               </p>
             </div>
 
-            <div className="rounded-md border border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/40 p-4 text-sm text-emerald-950">
+            <div className="rounded-md border border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/40 p-4 text-sm text-emerald-950 dark:text-emerald-200">
               Kayıt aktif göstergesi mock modda temsilidir. Bu seçenekler
               toplam süreyi uzatmaz.
             </div>
@@ -146,7 +146,7 @@ export function VerifyVoiceMockExperience({
 
       {step === "done" && (
         <Card className="border-emerald-200 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-950/40">
-          <CardContent className="flex items-start gap-3 p-6 text-emerald-950">
+          <CardContent className="flex items-start gap-3 p-6 text-emerald-950 dark:text-emerald-200">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
             <div>
               <p className="font-semibold">Doğrulama görüşmesi tamamlandı.</p>

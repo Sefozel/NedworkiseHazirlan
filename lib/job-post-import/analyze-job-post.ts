@@ -4,13 +4,13 @@ import {
   EVALUATION_PRIORITIES,
   ROLE_FAMILIES,
   SCENARIO_PREFERENCES,
-  SECTORS,
   SENIORITIES,
   SKILL_ATLAS_AREAS,
 } from "../job-analysis";
 import { ENGLISH_ROLE_FIT_USE_CASES } from "../english-role-fit";
 import { canonicalizeImportedSector } from "./sector-canonicalization";
 import type { RoleIntelligenceSnapshot } from "../role-intelligence/types";
+import { SECTOR_CATALOG_LABELS } from "../sector-catalog";
 
 export type FieldConfidence = "HIGH" | "MEDIUM" | "LOW" | "MISSING";
 
@@ -35,7 +35,7 @@ export type AnalyzeJobPostOptions = {
 
 export type JobPostImportPrefill = {
   companyName?: string;
-  sector?: (typeof SECTORS)[number];
+  sector?: string;
   productType?: string;
   targetUsers?: string;
   companyDescription?: string;
@@ -130,7 +130,7 @@ export type JobPostImportAnalysis = {
     accountCompanyName?: string;
     importedCompanyName?: string;
     originalSectorLabel?: string;
-    canonicalSector?: (typeof SECTORS)[number];
+    canonicalSector?: string;
     sectorMappingReason?: string;
     sectorMappingConfidence?: "HIGH" | "MEDIUM" | "LOW";
     companyNameMismatch: boolean;
@@ -304,7 +304,7 @@ export function analyzeJobPostText(
     importedSectorLabel: company.sector.value,
     productType: company.productContext.value,
     companyDescription: company.companyDescription.value,
-    allowedSectorOptions: SECTORS,
+    allowedSectorOptions: SECTOR_CATALOG_LABELS,
   });
 
   return sanitizeJobPostImportAnalysis({
@@ -1276,7 +1276,7 @@ function buildPrefill(input: {
     importedSectorLabel: input.company.sector.value,
     productType: input.company.productContext.value,
     companyDescription: input.company.companyDescription.value,
-    allowedSectorOptions: SECTORS,
+    allowedSectorOptions: SECTOR_CATALOG_LABELS,
   });
   const requiredSkills = dedupe(
     input.requiredQualifications.value

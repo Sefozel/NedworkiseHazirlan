@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { requestEvaluationPlanDraftWithCache } from "@/lib/evaluation-framework/cache";
+import {
+  requestEvaluationPlanDraftWithCache,
+  type EvaluationPlanCacheDependencies,
+} from "@/lib/evaluation-framework/cache";
+import { applyCanonicalEvaluationPlanIdentity } from "@/lib/evaluation-framework/identity";
 import { buildManualEvaluationPlanDraft } from "@/lib/evaluation-framework/plan";
 import { aiEvaluationPlanDraftSchema } from "@/lib/evaluation-framework/schema";
 import {
@@ -29,16 +33,19 @@ export async function requestReliableEvaluationPlanDraft({
   input,
   config,
   bypassCache = false,
+  cacheDependencies,
 }: {
   input: EvaluationPlanInput;
   config: EvaluationPlanConfig;
   bypassCache?: boolean;
+  cacheDependencies?: Partial<EvaluationPlanCacheDependencies>;
 }): Promise<ReliableEvaluationPlanDraftResult> {
   const issues: AttemptIssue[] = [];
   const first = await attemptOpenAiPlan({
     input,
     config,
     bypassCache,
+    cacheDependencies,
     source: "openai_evaluation_plan",
   });
   if (first.ok) return first;
@@ -48,6 +55,7 @@ export async function requestReliableEvaluationPlanDraft({
     input,
     config,
     bypassCache: true,
+    cacheDependencies,
     source: "openai_evaluation_plan_retry",
   });
   if (retry.ok) {
@@ -58,11 +66,15 @@ export async function requestReliableEvaluationPlanDraft({
   }
   issues.push(retry.issue);
 
-  const fallback = buildManualEvaluationPlanDraft({
+  const fallback = applyCanonicalEvaluationPlanIdentity(
+    buildManualEvaluationPlanDraft({
+      input,
+      model: config.model,
+      planRunId: `fallback-${randomUUID()}`,
+    }),
     input,
-    model: config.model,
-    planRunId: `fallback-${randomUUID()}`,
-  });
+    config.model
+  );
   console.warn("[evaluation-plan] using deterministic catalog fallback", {
     issueCount: issues.length,
     issues: issueMessages(issues),
@@ -80,11 +92,13 @@ async function attemptOpenAiPlan({
   config,
   bypassCache,
   source,
+  cacheDependencies,
 }: {
   input: EvaluationPlanInput;
   config: EvaluationPlanConfig;
   bypassCache: boolean;
   source: "openai_evaluation_plan" | "openai_evaluation_plan_retry";
+  cacheDependencies?: Partial<EvaluationPlanCacheDependencies>;
 }): Promise<
   | ReliableEvaluationPlanDraftResult
   | { ok: false; issue: AttemptIssue }
@@ -93,6 +107,7 @@ async function attemptOpenAiPlan({
     input,
     config,
     bypassCache,
+    dependencies: cacheDependencies,
   });
   if (!result.ok) {
     return {
@@ -105,7 +120,7 @@ async function attemptOpenAiPlan({
   }
 
   const candidate = {
-    ...result.plan,
+    ...applyCanonicalEvaluationPlanIdentity(result.plan, input, config.model),
     planRunId: `resp-${randomUUID()}`,
     model: config.model,
     promptVersion: config.promptVersion,

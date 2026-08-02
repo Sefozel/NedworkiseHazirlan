@@ -11,7 +11,7 @@ import {
 } from "@/lib/work-sample/work-sample-format-matrix";
 
 export const CREATIVE_WORK_SAMPLE_PLANNER_VERSION =
-  "creative-work-sample-planner-v1" as const;
+  "creative-work-sample-planner-v2" as const;
 
 export type CreativeArtifactPlan = {
   id: string;
@@ -42,7 +42,7 @@ export function buildCreativeWorkSamplePlan(
 ): CreativeWorkSamplePlan {
   const extraction =
     "version" in inputOrExtraction &&
-    inputOrExtraction.version === "work-activity-extractor-v1"
+    inputOrExtraction.version === "work-activity-extractor-v2"
       ? inputOrExtraction
       : extractWorkActivity(inputOrExtraction as ScenarioDataPackBuildInput);
   const recommendation = recommendWorkSampleFormats(extraction);
@@ -200,10 +200,10 @@ function artifactPlanFor(
       purpose: "UI state davranışlarını ölçmek.",
       value: "Useful for engineering roles implementing UI states.",
     },
-    testing: {
-      title: "Test senaryoları",
-      purpose: "Validation ve regression düşüncesini ölçmek.",
-      value: "Useful across engineering and QA roles.",
+    repro_observation: {
+      title: "Yeniden üretim gözlemleri",
+      purpose: "Factual reproduction ve validation düşüncesini ölçmek.",
+      value: "Useful across engineering and QA roles without exposing an exact assertion.",
     },
     architecture: {
       title: "Sistem akışı",

@@ -6,6 +6,7 @@ type Fixture = {
   input: Parameters<typeof buildScenarioDataPack>[0];
   mustInclude: string[];
   mustNotMatch: RegExp;
+  maximumCandidateArtifactCount?: number;
 };
 
 const base = {
@@ -33,8 +34,9 @@ const fixtures: Fixture[] = [
       testedSkills: ["React", "REST API", "Database", "Validation", "Test"],
       supportingSkills: ["SQL awareness"],
     },
-    mustInclude: ["code", "api", "database", "ui_ux", "testing"],
+    mustInclude: ["api", "database", "data", "testing"],
     mustNotMatch: /users|events|purchases|purchase_funnel|payment provider|app_version|segment analysis|tracking event/i,
+    maximumCandidateArtifactCount: 4,
   },
   {
     id: "vertigo-data-analyst",
@@ -65,8 +67,9 @@ const fixtures: Fixture[] = [
       testedSkills: ["REST API", "Database", "Idempotency", "Tests"],
       supportingSkills: ["Observability"],
     },
-    mustInclude: ["api", "code", "database", "testing"],
+    mustInclude: ["api", "code", "database", "data"],
     mustNotMatch: /purchase_funnel|store_opened|item_selected/i,
+    maximumCandidateArtifactCount: 4,
   },
   {
     id: "ai-ml",
@@ -113,8 +116,9 @@ const fixtures: Fixture[] = [
       testedSkills: ["logs", "metrics", "deployment", "runbook"],
       supportingSkills: ["CI/CD"],
     },
-    mustInclude: ["observability", "infrastructure"],
+    mustInclude: ["observability"],
     mustNotMatch: /purchase_funnel|users.csv/i,
+    maximumCandidateArtifactCount: 4,
   },
   {
     id: "ux-product",
@@ -129,8 +133,9 @@ const fixtures: Fixture[] = [
       testedSkills: ["User feedback", "Prioritisation", "Acceptance criteria"],
       supportingSkills: ["UX"],
     },
-    mustInclude: ["product_research", "ui_ux"],
+    mustInclude: ["screen_mock"],
     mustNotMatch: /must write SQL|code solution required|purchase_funnel/i,
+    maximumCandidateArtifactCount: 4,
   },
   {
     id: "cybersecurity",
@@ -170,6 +175,11 @@ function main() {
   for (const fixture of fixtures) {
     const result = buildScenarioDataPack(fixture.input);
     assert.equal(result.validation.ok, true, `${fixture.id}: ${result.validation.errors.join("; ")}`);
+    assert.ok(
+      result.publicPack.artifacts.length <=
+        (fixture.maximumCandidateArtifactCount ?? 6),
+      `${fixture.id}: candidate artifact count ${result.publicPack.artifacts.length} exceeds the P2 evidence budget`
+    );
     const serialized = JSON.stringify(result.publicPack);
     for (const type of fixture.mustInclude) {
       assert.ok(

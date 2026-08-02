@@ -52,9 +52,14 @@ export function validateDeterministicFacts(output: unknown, catalog: EvidenceCat
   const location = extractLocation(catalog.spans);
   const sourceTechnologies = extractTechnologies(text, catalog.spans);
   const technologyComparisons = compareTechnologies(model.technologies, sourceTechnologies);
+  const companyNameComparison = compareCompanyName(companyName, model.companyName);
 
   const warnings = [];
-  if (model.companyName && companyName.value && stringify(model.companyName) !== companyName.value) {
+  if (
+    model.companyName &&
+    companyName.value &&
+    companyNameComparison.status !== "agree"
+  ) {
     warnings.push({
       code: "COMPANY_NAME_CONFLICT",
       message: "Model company name differs from deterministic company name candidate.",
@@ -66,7 +71,7 @@ export function validateDeterministicFacts(output: unknown, catalog: EvidenceCat
     compensation: compareScalar(compensation, model.compensation, "compensation"),
     experience: compareExperience(experience, model.seniority),
     explicitTitleMarkers: compareScalar(explicitTitleMarkers, model.title, "explicit title markers"),
-    companyName: compareScalar(companyName, model.companyName, "company name"),
+    companyName: companyNameComparison,
     employmentType: compareScalar(employmentType, model.employmentType, "employment type"),
     location: compareScalar(location, model.location, "location"),
     workModel: compareScalar(workModel, model.workModel, "work model"),
@@ -141,14 +146,61 @@ function extractTitleMarkers(spans: EvidenceSourceSpan[]) {
     : { value: null, sourceSpanIds: [] };
 }
 
+const COMPANY_NAME_MAX_CHARACTERS = 60;
+const COMPANY_NAME_MAX_TOKENS = 6;
+
 function extractCompanyName(spans: EvidenceSourceSpan[]) {
   for (const span of spans) {
-    const match = span.rawText.match(/\b(?:About|Join|At|Company:)\s+([A-Z][A-Za-z0-9&.\- ]{1,60})/);
-    if (match) return { value: match[1].replace(/[:.]\s*$/, "").trim(), sourceSpanIds: [span.id] };
-    const leadingName = span.rawText.match(/^([A-ZÇĞİÖŞÜ][A-Za-zÇĞİÖŞÜçğıöşü0-9&.\-]{1,40})(?:,|\s+(?:is|are|bir)\b)/);
-    if (leadingName) return { value: leadingName[1].trim(), sourceSpanIds: [span.id] };
+    for (const rawLine of span.rawText.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line) continue;
+
+      const candidates = [
+        line.match(/^Company:\s*(.+?)(?=(?:[!?;]|\.(?=\s|$))|$)/i)?.[1],
+        line.match(/^At\s+(.+?)(?=,\s|[!?;](?:\s|$)|\.(?=\s|$)|$)/i)?.[1],
+        line.match(/^Join\s+(.+?)(?=\s+as\b|,\s|[!?;](?:\s|$)|\.(?=\s|$)|$)/i)?.[1],
+        line.match(/^About\s+(.+?)(?=:\s*$|[!?;](?:\s|$)|\.(?=\s|$)|$)/i)?.[1],
+        line.match(/^(.+?)(?=\s+(?:is|are)\s+hiring\b)/i)?.[1],
+      ];
+
+      for (const candidate of candidates) {
+        const value = normalizeCompanyNameCandidate(candidate);
+        if (value) return { value, sourceSpanIds: [span.id] };
+      }
+    }
   }
   return { value: null, sourceSpanIds: [] };
+}
+
+function normalizeCompanyNameCandidate(candidate: string | undefined) {
+  if (!candidate) return null;
+  const value = candidate
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[:;,!?]+$/, "")
+    .replace(/\.$/, "")
+    .trim();
+  if (
+    !value ||
+    value.length > COMPANY_NAME_MAX_CHARACTERS ||
+    value.split(" ").length > COMPANY_NAME_MAX_TOKENS ||
+    /@|https?:\/\/|www\./i.test(value) ||
+    !/^[\p{L}\p{N}&.'’\- ]+$/u.test(value) ||
+    !/^[\p{Lu}\p{Lt}\p{N}]/u.test(value)
+  ) {
+    return null;
+  }
+
+  const normalized = normalizeLabel(value);
+  if (
+    /^(?:we|our team|our company|the company|the team|this role|this company|this team|join us)$/.test(
+      normalized
+    ) ||
+    /^(?:a|an)\s+/.test(normalized)
+  ) {
+    return null;
+  }
+  return value;
 }
 
 function extractEmploymentType(spans: EvidenceSourceSpan[]) {
@@ -263,6 +315,161 @@ function compareScalar(
     sourceSpanIds: extracted.sourceSpanIds,
     message: agrees ? `${label} agrees.` : `${label} is present but not exactly comparable.`,
   };
+}
+
+const COMPANY_LEGAL_SUFFIXES = [
+  ["anonim", "şirketi"],
+  ["a", "ş"],
+  ["aş"],
+  ["incorporated"],
+  ["corporation"],
+  ["limited"],
+  ["company"],
+  ["corp"],
+  ["ltd"],
+  ["llc"],
+  ["inc"],
+  ["co"],
+] as const;
+
+function compareCompanyName(
+  extracted: { value: unknown; sourceSpanIds: string[] },
+  modelValue: unknown
+): DeterministicComparison {
+  if (
+    typeof extracted.value !== "string" ||
+    typeof modelValue !== "string" ||
+    !extracted.value ||
+    isEmptyModelValue(modelValue)
+  ) {
+    return compareScalar(extracted, modelValue, "company name");
+  }
+
+  const source = normalizeCompanyNameForComparison(extracted.value);
+  const model = normalizeCompanyNameForComparison(modelValue);
+  const sourceNormalized = source.tokens.join(" ");
+  const modelNormalized = model.tokens.join(" ");
+  const sourceCore = source.coreTokens.join(" ");
+  const modelCore = model.coreTokens.join(" ");
+
+  if (
+    sourceNormalized === modelNormalized ||
+    (sourceCore && sourceCore === modelCore) ||
+    isSafeCompanyAcronymEquivalent(source.coreTokens, model.coreTokens)
+  ) {
+    return {
+      extractedValue: extracted.value,
+      modelValue,
+      status: "agree",
+      sourceSpanIds: extracted.sourceSpanIds,
+      message: "company name agrees after bounded normalization.",
+    };
+  }
+
+  const sourceIsSubset = isContiguousTokenSubsequence(
+    source.coreTokens,
+    model.coreTokens
+  );
+  const modelIsSubset = isContiguousTokenSubsequence(
+    model.coreTokens,
+    source.coreTokens
+  );
+  const meaningfulOverlap = countTokenOverlap(
+    source.coreTokens,
+    model.coreTokens
+  );
+  if (
+    sourceIsSubset ||
+    modelIsSubset ||
+    meaningfulOverlap >= 2
+  ) {
+    return {
+      extractedValue: extracted.value,
+      modelValue,
+      status: "partial_agreement",
+      sourceSpanIds: extracted.sourceSpanIds,
+      message: "company name has a bounded meaningful core overlap.",
+    };
+  }
+
+  return {
+    extractedValue: extracted.value,
+    modelValue,
+    status: "conflict",
+    sourceSpanIds: extracted.sourceSpanIds,
+    message: "company name cores do not have a reliable overlap.",
+  };
+}
+
+function normalizeCompanyNameForComparison(value: string) {
+  const tokens = normalizeForEvidenceCaseFold(value.normalize("NFKC"))
+    .normalized
+    .replace(/[’']/gu, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean);
+  return {
+    tokens,
+    coreTokens: removeCompanyLegalSuffixes(tokens),
+  };
+}
+
+function removeCompanyLegalSuffixes(tokens: string[]) {
+  let core = [...tokens];
+  let removed = true;
+  while (removed && core.length) {
+    removed = false;
+    for (const suffix of COMPANY_LEGAL_SUFFIXES) {
+      if (
+        suffix.length <= core.length &&
+        suffix.every(
+          (token, index) =>
+            core[core.length - suffix.length + index] === token
+        )
+      ) {
+        core = core.slice(0, -suffix.length);
+        removed = true;
+        break;
+      }
+    }
+  }
+  return core;
+}
+
+function isContiguousTokenSubsequence(shorter: string[], longer: string[]) {
+  if (!shorter.length || shorter.length >= longer.length) return false;
+  return longer.some((_, start) =>
+    shorter.every((token, index) => longer[start + index] === token)
+  );
+}
+
+function countTokenOverlap(left: string[], right: string[]) {
+  const rightTokens = new Set(right);
+  return new Set(left.filter((token) => rightTokens.has(token))).size;
+}
+
+function isSafeCompanyAcronymEquivalent(left: string[], right: string[]) {
+  const matches = (acronymTokens: string[], expandedTokens: string[]) => {
+    if (
+      acronymTokens.length !== 1 ||
+      expandedTokens.length < 3 ||
+      expandedTokens.length > 8
+    ) {
+      return false;
+    }
+    const acronym = acronymTokens[0];
+    if (
+      acronym.length < 3 ||
+      acronym.length > 8 ||
+      !/^[\p{L}\p{N}]+$/u.test(acronym)
+    ) {
+      return false;
+    }
+    return expandedTokens.map((token) => token[0]).join("") === acronym;
+  };
+  return matches(left, right) || matches(right, left);
 }
 
 function compareExperience(

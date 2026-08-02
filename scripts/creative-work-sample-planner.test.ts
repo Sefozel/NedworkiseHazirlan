@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
-import { buildScenarioDataPack } from "../lib/scenario-work-pack";
-import { buildCreativeWorkSamplePlan } from "../lib/work-sample/creative-work-sample-planner";
+import {
+  ARTIFACT_PLANNER_VERSION,
+  buildScenarioDataPack,
+} from "../lib/scenario-work-pack";
+import {
+  buildCreativeWorkSamplePlan,
+  CREATIVE_WORK_SAMPLE_PLANNER_VERSION,
+} from "../lib/work-sample/creative-work-sample-planner";
 
 const uxBankingInput = {
   jobAnalysisId: "job_ux_banking",
@@ -24,6 +30,49 @@ const uxBankingInput = {
   approvedJobContextHash: "job_hash",
 };
 
+const patientPortalInput = {
+  ...uxBankingInput,
+  jobAnalysisId: "job_ux_patient_portal",
+  selectedScenarioId: "scenario_ux_patient_portal",
+  generationKey: "job_ux_patient_portal:selected",
+  scenarioType: "Patient portal appointment flow design review",
+  problemContext:
+    "Hasta portalında randevu oluşturma akışında mobil ve web ekranları arasında erişilebilirlik ve durum tutarlılığı gerekiyor.",
+  candidateTask:
+    "Hasta portalının randevu akışını, ekran durumlarını ve erişilebilirlik sorunlarını değerlendir.",
+  companyContext:
+    "Healthcare / Patient Portal product with mobile and web appointment surfaces.",
+  reportedProblems: ["Randevu adımları arasında görünür durum tutarsızlığı var."],
+};
+
+const backendValidationInput = {
+  ...uxBankingInput,
+  jobAnalysisId: "job_backend_validation",
+  selectedScenarioId: "scenario_backend_validation",
+  generationKey: "job_backend_validation:selected",
+  roleFamily: "Backend Engineering",
+  scenarioType: "API validation regression investigation",
+  jobTitle: "Backend Engineer",
+  problemContext:
+    "A REST API returns inconsistent validation responses after a database schema change.",
+  candidateTask:
+    "Inspect the API contract and database schema, reproduce the validation failure, and propose a fix.",
+  companyContext: "Synthetic B2B API product.",
+  measuredSkillAreas: ["API design", "Database"],
+  testedSkills: ["Regression testing"],
+  supportingSkills: [],
+};
+
+function artifactTypesFor(input: typeof uxBankingInput) {
+  return buildScenarioDataPack(input).caseSpec.artifactPlan.map(
+    (artifact) => artifact.type
+  );
+}
+
+function assertUniqueArtifactTypes(types: string[]) {
+  assert.equal(new Set(types).size, types.length);
+}
+
 function main() {
   const plan = buildCreativeWorkSamplePlan(uxBankingInput);
   assert.equal(plan.extraction.roleFamily, "UX_UI_DESIGN");
@@ -45,12 +94,83 @@ function main() {
 
   const pack = buildScenarioDataPack(uxBankingInput);
   const artifactTypes = pack.publicPack.artifacts.map((artifact) => artifact.type);
-  assert.ok(artifactTypes.includes("screen_mock"));
-  assert.ok(artifactTypes.includes("flow_map"));
-  assert.ok(artifactTypes.includes("component_audit"));
+  assert.deepEqual(artifactTypes, [
+    "screen_mock",
+    "flow_map",
+    "ui_ux",
+    "component_audit",
+  ]);
+  assert.equal(artifactTypes.length, 4);
+  assertUniqueArtifactTypes(artifactTypes);
+  for (const artifact of plan.artifacts.filter((item) => item.required)) {
+    assert.ok(artifactTypes.includes(artifact.artifactType));
+  }
+  // component_audit remains optional in the creative contract even though the
+  // downstream budget retains its deterministic matrix priority.
+  assert.equal(
+    plan.artifacts.find((artifact) => artifact.artifactType === "component_audit")
+      ?.required,
+    false
+  );
+  assert.equal(
+    ["screen_mock", "flow_map", "component_audit", "accessibility_issue_cards"].filter(
+      (type) => artifactTypes.includes(type as never)
+    ).length,
+    3
+  );
+  assert.equal(artifactTypes.includes("testing"), false);
+  assert.equal(artifactTypes.includes("existing_test_case"), false);
+  assert.equal(
+    pack.caseSpec.selectedScenarioSnapshot.creativeWorkSamplePlannerVersion,
+    CREATIVE_WORK_SAMPLE_PLANNER_VERSION
+  );
+  assert.ok(
+    pack.caseSpec.artifactPlan.every(
+      (artifact) => artifact.plannerVersion === ARTIFACT_PLANNER_VERSION
+    )
+  );
   assert.equal(pack.validation.ok, true, pack.validation.errors.join("; "));
 
-  console.log("creative-work-sample-planner tests passed");
+  const repeatedArtifactTypes = artifactTypesFor(uxBankingInput);
+  assert.deepEqual(repeatedArtifactTypes, artifactTypes);
+
+  const patientPortalPlan = buildCreativeWorkSamplePlan(patientPortalInput);
+  const patientPortalArtifactTypes = artifactTypesFor(patientPortalInput);
+  assert.equal(patientPortalPlan.extraction.subSector, "Patient Portal");
+  assert.ok(
+    patientPortalPlan.artifacts.some(
+      (artifact) => artifact.artifactType === "flow_map" && artifact.required
+    )
+  );
+  assert.ok(patientPortalArtifactTypes.includes("flow_map"));
+  assert.equal(patientPortalArtifactTypes.length, 4);
+  assertUniqueArtifactTypes(patientPortalArtifactTypes);
+
+  const backendPlan = buildCreativeWorkSamplePlan(backendValidationInput);
+  const backendPack = buildScenarioDataPack(backendValidationInput);
+  const backendArtifactTypes = backendPack.publicPack.artifacts.map(
+    (artifact) => artifact.type
+  );
+  assert.ok(
+    backendPlan.artifacts.some(
+      (artifact) =>
+        artifact.artifactType === "repro_observation" && artifact.required
+    )
+  );
+  assert.ok(backendArtifactTypes.includes("repro_observation"));
+  assert.equal(backendArtifactTypes.includes("testing"), false);
+  assert.equal(backendArtifactTypes.includes("existing_test_case"), false);
+  assert.equal(backendArtifactTypes.includes("flow_map"), false);
+  assert.equal(backendArtifactTypes.length, 4);
+  assertUniqueArtifactTypes(backendArtifactTypes);
+  assert.equal(
+    backendPack.validation.ok,
+    true,
+    backendPack.validation.errors.join("; ")
+  );
+  assert.deepEqual(artifactTypesFor(backendValidationInput), backendArtifactTypes);
+
+  console.log("creative-work-sample-planner tests passed (3 scenarios)");
 }
 
 main();

@@ -5,9 +5,9 @@ import type {
   AiNarrativeResult,
 } from "@/lib/neda-human-report/ai-narrative/types";
 import { validateAiNarrativeOutput } from "@/lib/neda-human-report/ai-narrative/validator";
+import { getNedaOpenAiLanePolicy } from "@/lib/openai-model-policy";
 
 const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
-const DEFAULT_MODEL = "gpt-4.1-mini";
 const DEFAULT_TIMEOUT_MS = 15000;
 
 export async function generateAiNarrativeWithOpenAI(
@@ -23,7 +23,7 @@ export async function generateAiNarrativeWithOpenAI(
     };
   }
 
-  const model = env.NEDA_HUMAN_REPORT_AI_MODEL || DEFAULT_MODEL;
+  const model = getNedaOpenAiLanePolicy("HUMAN_NARRATIVE").model;
   const timeoutMs = Number(env.NEDA_HUMAN_REPORT_AI_TIMEOUT_MS ?? DEFAULT_TIMEOUT_MS);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { z, type ZodError } from "zod";
 import {
   MAX_CORE_SKILL_SELECTIONS,
@@ -25,12 +26,34 @@ import { requireDefaultRole } from "@/lib/candidates-db";
 import { normalizeJobPublicationStatus } from "@/lib/job-publication";
 import { parseJsonArray } from "@/lib/job-analysis";
 import { prisma } from "@/lib/prisma";
+import { validateScenarioApplicationAnswers } from "@/lib/scenario-application-answer-validation";
 import { getScenarioPackageVisibilityBlockReason } from "@/lib/scenario-package-visibility";
 import { getScenarioEngineV2Metadata } from "@/lib/scenario-template-registry";
+import { resolvePersistedJobSectorSelection } from "@/lib/job-sector-selection";
+import { isGenerationContractIdentityError } from "@/lib/generation-contract-snapshot";
+import { assertScenarioPackageSnapshotBoundForCandidateExposure } from "@/lib/scenario-packages-db";
+import {
+  NEDWORK_HANDOFF_COOKIE,
+  buildNedaCandidateResultUrl,
+  pushApplicationStatus,
+  splitCandidateName,
+  transferCandidateToNedwork,
+  verifyNedworkApplyToken,
+} from "@/lib/nedwork-bridge";
 
 const dynamicAnswerSchema = z.object({
-  label: z.string().trim().min(1).max(240),
+  answerSectionId: z.string().trim().min(1).max(160),
+  label: z.string().trim().min(1).max(240).optional(),
   value: z.string().trim().max(8000),
+  parts: z
+    .record(
+      z.string().trim().min(1).max(160),
+      z.string().trim().max(8000)
+    )
+    .refine((parts) => Object.keys(parts).length <= 30, {
+      message: "Too many answer parts.",
+    })
+    .optional(),
 });
 
 const dynamicFollowUpSchema = z.object({
@@ -103,7 +126,7 @@ const submissionSchema = z
       .max(MAX_SUPPORTING_SKILL_SELECTIONS)
       .default([]),
     supportingSkills: z.array(z.string().trim().min(1)).max(60).default([]),
-    dynamicScenarioAnswers: z.array(dynamicAnswerSchema).min(1),
+    dynamicScenarioAnswers: z.array(dynamicAnswerSchema).max(12).default([]),
     dynamicFollowUpAnswers: z.array(dynamicFollowUpSchema).default([]),
     englishQuestionSet: z.array(englishQuestionSchema).default([]),
     englishAnswers: z.array(englishAnswerSchema).default([]),
@@ -146,10 +169,22 @@ export async function POST(request: Request) {
     const parsed = submissionSchema.safeParse(body);
 
     if (!parsed.success) {
+      const invalidScenarioAnswers = parsed.error.issues.some(
+        (issue) => issue.path[0] === "dynamicScenarioAnswers"
+      );
       return NextResponse.json(
         {
           ok: false,
           error: friendlyApplicationError(parsed.error),
+          ...(invalidScenarioAnswers
+            ? {
+                code: "SCENARIO_ANSWERS_INVALID",
+                missingSectionIds: [],
+                incompleteSectionIds: [],
+                unknownSectionIds: [],
+                duplicateSectionIds: [],
+              }
+            : {}),
         },
         { status: 400 }
       );
@@ -173,6 +208,37 @@ export async function POST(request: Request) {
         { status: 404 }
       );
     }
+    await assertScenarioPackageSnapshotBoundForCandidateExposure(
+      scenarioPackage
+    );
+    const handoffToken = cookies().get(NEDWORK_HANDOFF_COOKIE)?.value;
+    const verifiedHandoff = handoffToken
+      ? verifyNedworkApplyToken(handoffToken)
+      : null;
+    const nedworkClaims =
+      verifiedHandoff?.jobAnalysisId === scenarioPackage.jobAnalysisId
+        ? verifiedHandoff
+        : null;
+    if (
+      nedworkClaims &&
+      normalizeEmail(nedworkClaims.email) !== normalizedEmail
+    ) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Nedwork hesabındaki e-posta ile başvuru e-postası aynı olmalıdır.",
+        },
+        { status: 409 }
+      );
+    }
+    const handoffNedworkUserId = nedworkClaims
+      ? String(nedworkClaims.uid)
+      : null;
+    const jobSectorSelection = resolvePersistedJobSectorSelection(
+      scenarioPackage.jobAnalysis
+    );
+    const effectiveJobSector = jobSectorSelection?.label ?? "";
 
     const blockReason = getScenarioPackageVisibilityBlockReason({
       scenarioDataPackSource: scenarioPackage.scenarioDataPackSource,
@@ -215,17 +281,47 @@ export async function POST(request: Request) {
       );
     }
 
+    const answerValidation = validateScenarioApplicationAnswers({
+      scenarioDataPackJson: scenarioPackage.scenarioDataPackJson,
+      answers: input.dynamicScenarioAnswers,
+    });
+    if (answerValidation.status === "contract_unavailable") {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "SCENARIO_PACKAGE_ANSWER_CONTRACT_UNAVAILABLE",
+          error: "Değerlendirme cevap sözleşmesi kullanılamıyor.",
+        },
+        { status: 409 }
+      );
+    }
+    if (answerValidation.status === "answers_invalid") {
+      const { readiness } = answerValidation;
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "SCENARIO_ANSWERS_INVALID",
+          error: "Değerlendirme cevapları eksik veya geçersiz.",
+          missingSectionIds: readiness.missingSectionIds,
+          incompleteSectionIds: readiness.incompleteSectionIds,
+          unknownSectionIds: readiness.unknownSectionIds,
+          duplicateSectionIds: readiness.duplicateSectionIds,
+        },
+        { status: 400 }
+      );
+    }
+
+    const canonicalScenarioAnswers = answerValidation.answers;
+
     const role = await requireDefaultRole();
     const templateMetadata = getScenarioEngineV2Metadata({
       scenarioMode: scenarioPackage.scenarioMode,
       rubricProfile: scenarioPackage.rubricProfile,
       roleFamily: scenarioPackage.jobAnalysis.roleFamily,
       seniority: scenarioPackage.jobAnalysis.seniority,
-      sector: scenarioPackage.jobAnalysis.companyProfile.sector,
+      sector: effectiveJobSector,
     });
-    const mappedScenario = mapDynamicScenarioAnswers(
-      input.dynamicScenarioAnswers
-    );
+    const mappedScenario = mapDynamicScenarioAnswers(canonicalScenarioAnswers);
     const mappedFollowUp = mapDynamicFollowUpAnswers(
       input.dynamicFollowUpAnswers,
       input.aiUsage
@@ -243,7 +339,7 @@ export async function POST(request: Request) {
           scenarioPackageId: scenarioPackage.id,
           roleFamily: scenarioPackage.jobAnalysis.roleFamily,
           seniority: scenarioPackage.jobAnalysis.seniority,
-          sector: scenarioPackage.jobAnalysis.companyProfile.sector,
+          sector: effectiveJobSector,
           productType: scenarioPackage.jobAnalysis.companyProfile.productType,
           jobTitle: scenarioPackage.jobAnalysis.jobTitle,
           scenarioTitle: scenarioPackage.title,
@@ -266,6 +362,28 @@ export async function POST(request: Request) {
       currentSession?.user.role === "CANDIDATE" ? currentSession.user : null;
 
     const accountResult = await prisma.$transaction(async (tx) => {
+      const currentPackage = await tx.scenarioPackage.findUnique({
+        where: { id: scenarioPackage.id },
+        include: {
+          jobAnalysis: {
+            select: { publicationStatus: true },
+          },
+        },
+      });
+      if (
+        !currentPackage ||
+        currentPackage.status !== "PUBLISHED" ||
+        normalizeJobPublicationStatus(
+          currentPackage.jobAnalysis.publicationStatus
+        ) !== "PUBLISHED"
+      ) {
+        throw new ScenarioPackageApplicationUnavailableError();
+      }
+      await assertScenarioPackageSnapshotBoundForCandidateExposure(
+        currentPackage,
+        tx
+      );
+
       const existingUser = await tx.user.findUnique({
         where: { email: normalizedEmail },
         include: { candidateProfile: true },
@@ -299,7 +417,34 @@ export async function POST(request: Request) {
           existingUser?.candidateProfile?.id,
       });
       if (preDuplicate) {
-        return { account: null, duplicate: preDuplicate, candidate: null };
+        if (handoffNedworkUserId) {
+          await tx.candidateApplication.update({
+            where: { id: preDuplicate.id },
+            data: { nedworkUserId: handoffNedworkUserId },
+          });
+          if (preDuplicate.candidateProfileId) {
+            const profile = await tx.candidateProfile.findUnique({
+              where: { id: preDuplicate.candidateProfileId },
+              select: { nedworkUserId: true },
+            });
+            if (
+              profile?.nedworkUserId &&
+              profile.nedworkUserId !== handoffNedworkUserId
+            ) {
+              throw new NedworkIdentityConflictError();
+            }
+            await tx.candidateProfile.update({
+              where: { id: preDuplicate.candidateProfileId },
+              data: { nedworkUserId: handoffNedworkUserId },
+            });
+          }
+        }
+        return {
+          account: null,
+          duplicate: preDuplicate,
+          candidate: null,
+          nedworkUserId: handoffNedworkUserId,
+        };
       }
 
       const account =
@@ -311,6 +456,25 @@ export async function POST(request: Request) {
           phone: input.profile.phone,
           normalizedPhone,
         }));
+      if (
+        account.candidateProfile.nedworkUserId &&
+        handoffNedworkUserId &&
+        account.candidateProfile.nedworkUserId !== handoffNedworkUserId
+      ) {
+        throw new NedworkIdentityConflictError();
+      }
+      const linkedNedworkUserId =
+        handoffNedworkUserId ?? account.candidateProfile.nedworkUserId;
+      if (
+        handoffNedworkUserId &&
+        account.candidateProfile.nedworkUserId !== handoffNedworkUserId
+      ) {
+        await tx.candidateProfile.update({
+          where: { id: account.candidateProfile.id },
+          data: { nedworkUserId: handoffNedworkUserId },
+        });
+        account.candidateProfile.nedworkUserId = handoffNedworkUserId;
+      }
       const duplicate = await findDuplicateApplicationForJob({
         tx,
         jobAnalysisId: scenarioPackage.jobAnalysisId,
@@ -321,22 +485,48 @@ export async function POST(request: Request) {
       });
 
       if (duplicate) {
-        if (!duplicate.userId || !duplicate.candidateProfileId) {
-          await tx.candidateApplication.update({
-            where: { id: duplicate.id },
-            data: {
-              userId: duplicate.userId ?? account.user.id,
-              candidateProfileId:
-                duplicate.candidateProfileId ?? account.candidateProfile.id,
-              email: account.normalizedEmail,
-              normalizedEmail: account.normalizedEmail,
-              phone: input.profile.phone,
-              normalizedPhone,
-            },
-          });
-        }
-        return { account, duplicate, candidate: null };
+        await tx.candidateApplication.update({
+          where: { id: duplicate.id },
+          data: {
+            userId: duplicate.userId ?? account.user.id,
+            candidateProfileId:
+              duplicate.candidateProfileId ?? account.candidateProfile.id,
+            nedworkUserId: linkedNedworkUserId ?? undefined,
+            email: account.normalizedEmail,
+            normalizedEmail: account.normalizedEmail,
+            phone: input.profile.phone,
+            normalizedPhone,
+          },
+        });
+        return {
+          account,
+          duplicate,
+          candidate: null,
+          nedworkUserId: linkedNedworkUserId,
+        };
       }
+
+      const commitPackage = await tx.scenarioPackage.findUnique({
+        where: { id: scenarioPackage.id },
+        include: {
+          jobAnalysis: {
+            select: { publicationStatus: true },
+          },
+        },
+      });
+      if (
+        !commitPackage ||
+        commitPackage.status !== "PUBLISHED" ||
+        normalizeJobPublicationStatus(
+          commitPackage.jobAnalysis.publicationStatus
+        ) !== "PUBLISHED"
+      ) {
+        throw new ScenarioPackageApplicationUnavailableError();
+      }
+      await assertScenarioPackageSnapshotBoundForCandidateExposure(
+        commitPackage,
+        tx
+      );
 
       const candidate = await tx.candidateApplication.create({
         data: {
@@ -345,6 +535,7 @@ export async function POST(request: Request) {
           candidateProfileId: account.candidateProfile.id,
           scenarioPackageId: scenarioPackage.id,
           jobAnalysisId: scenarioPackage.jobAnalysisId,
+          nedworkUserId: linkedNedworkUserId ?? undefined,
           companyProfileId: scenarioPackage.jobAnalysis.companyProfileId,
           applicationSource: "READY_SCENARIO_PACKAGE",
           scenarioPackageSnapshotJson: JSON.stringify({
@@ -394,7 +585,8 @@ export async function POST(request: Request) {
             roleFamily: scenarioPackage.jobAnalysis.roleFamily,
             seniority: scenarioPackage.jobAnalysis.seniority,
             companyName: scenarioPackage.jobAnalysis.companyProfile.companyName,
-            sector: scenarioPackage.jobAnalysis.companyProfile.sector,
+            sector: effectiveJobSector,
+            sectorSelection: jobSectorSelection,
             productType: scenarioPackage.jobAnalysis.companyProfile.productType,
             englishModuleEnabled:
               scenarioPackage.jobAnalysis.englishModuleEnabled,
@@ -411,7 +603,7 @@ export async function POST(request: Request) {
           },
           }),
           dynamicScenarioAnswersJson: JSON.stringify(
-            input.dynamicScenarioAnswers
+            canonicalScenarioAnswers
           ),
           dynamicFollowUpAnswersJson: JSON.stringify([
             ...input.dynamicFollowUpAnswers,
@@ -457,11 +649,45 @@ export async function POST(request: Request) {
         select: { id: true },
       });
 
-      return { account, duplicate: null, candidate };
+      return {
+        account,
+        duplicate: null,
+        candidate,
+        nedworkUserId: linkedNedworkUserId,
+      };
     });
 
     const applicationId =
       accountResult.candidate?.id ?? accountResult.duplicate?.id ?? "";
+    let linkedNedworkUserId = accountResult.nedworkUserId;
+    if (
+      !linkedNedworkUserId &&
+      accountResult.account?.createdUser &&
+      applicationId
+    ) {
+      const candidateName = splitCandidateName(input.profile.fullName);
+      const transfer = await transferCandidateToNedwork({
+        Name: candidateName.name,
+        Surname: candidateName.surname,
+        Email: accountResult.account.normalizedEmail,
+        Phone: input.profile.phone,
+        Profession: scenarioPackage.jobAnalysis.jobTitle,
+      });
+      const transferredUserId = transfer.data?.UserID;
+      if (transfer.ok && Number.isSafeInteger(transferredUserId)) {
+        linkedNedworkUserId = String(transferredUserId);
+        await prisma.$transaction([
+          prisma.candidateProfile.update({
+            where: { id: accountResult.account.candidateProfile.id },
+            data: { nedworkUserId: linkedNedworkUserId },
+          }),
+          prisma.candidateApplication.update({
+            where: { id: applicationId },
+            data: { nedworkUserId: linkedNedworkUserId },
+          }),
+        ]);
+      }
+    }
     const hasCandidateSession = currentSession?.user.role === "CANDIDATE";
     const canStartCandidateSession =
       accountResult.account &&
@@ -489,8 +715,49 @@ export async function POST(request: Request) {
     if (session) {
       setSessionCookie(response, session.token, session.expiresAt);
     }
+    if (linkedNedworkUserId && applicationId) {
+      await pushApplicationStatus({
+        NedworkUserID: Number(linkedNedworkUserId),
+        NedaJobAnalysisID: scenarioPackage.jobAnalysisId,
+        NedaApplicationID: applicationId,
+        JobTitle: scenarioPackage.jobAnalysis.jobTitle,
+        CompanyName: scenarioPackage.jobAnalysis.companyProfile.companyName,
+        Status: accountResult.duplicate?.status ?? "submitted",
+        StatusLabel: accountResult.duplicate
+          ? "Başvurun daha önce alındı"
+          : "Başvurun alındı",
+        ResultURL: buildNedaCandidateResultUrl(),
+      });
+    }
+    if (nedworkClaims) {
+      response.cookies.set(NEDWORK_HANDOFF_COOKIE, "", {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        expires: new Date(0),
+      });
+    }
     return response;
   } catch (error) {
+    if (isGenerationContractIdentityError(error)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Değerlendirme paketi doğrulanamadı.",
+        },
+        { status: 409 }
+      );
+    }
+    if (error instanceof ScenarioPackageApplicationUnavailableError) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: error.message,
+        },
+        { status: 409 }
+      );
+    }
     if (error instanceof InvalidPhoneError) {
       return NextResponse.json(
         {
@@ -509,6 +776,12 @@ export async function POST(request: Request) {
         { status: 409 }
       );
     }
+    if (error instanceof NedworkIdentityConflictError) {
+      return NextResponse.json(
+        { ok: false, error: error.message },
+        { status: 409 }
+      );
+    }
     console.error("[Neda] Dynamic package application save failed", error);
     return NextResponse.json(
       {
@@ -517,6 +790,22 @@ export async function POST(request: Request) {
       },
       { status: 500 }
     );
+  }
+}
+
+class NedworkIdentityConflictError extends Error {
+  constructor() {
+    super(
+      "Bu NEDA adayı başka bir Nedwork hesabına bağlı. Hesap bağlantısı otomatik olarak değiştirilemez."
+    );
+    this.name = "NedworkIdentityConflictError";
+  }
+}
+
+class ScenarioPackageApplicationUnavailableError extends Error {
+  constructor() {
+    super("Bu ilan artık başvuruya açık değil.");
+    this.name = "ScenarioPackageApplicationUnavailableError";
   }
 }
 
@@ -629,7 +918,12 @@ function parseScenarioDataPackGenerationMetadata(value: string | null) {
 }
 
 function mapDynamicScenarioAnswers(
-  answers: Array<{ label: string; value: string }>
+  answers: Array<{
+    answerSectionId: string;
+    label: string;
+    value: string;
+    parts?: Record<string, string>;
+  }>
 ) {
   const byLabel = (patterns: RegExp[]) =>
     answers.find((answer) =>

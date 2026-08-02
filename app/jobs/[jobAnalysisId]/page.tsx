@@ -38,12 +38,12 @@ export async function generateMetadata({
   const job = await getPublicJobDetail(params.jobAnalysisId);
   if (!job || job.state !== "OPEN") {
     return {
-      title: "İlan bulunamadı | NEDWORK İşeHazır",
+      title: "İlan bulunamadı | NEDA",
       robots: { index: false, follow: false },
     };
   }
 
-  const title = `${job.jobTitle} | ${job.company.companyName} | NEDWORK İşeHazır`;
+  const title = `${job.jobTitle} | ${job.company.companyName} | NEDA`;
   return {
     title,
     description: job.seoDescription,
@@ -129,7 +129,7 @@ export default async function PublicJobDetailPage({
                 </p>
               ) : null}
               {job.roleSummary ? (
-                <p className="mt-5 max-w-3xl line-clamp-4 whitespace-pre-line text-base leading-8 text-slate-700 dark:text-slate-300">
+                <p className="mt-5 max-w-3xl line-clamp-4 whitespace-pre-line text-base leading-8 text-foreground">
                   {job.roleSummary}
                 </p>
               ) : null}
@@ -138,7 +138,7 @@ export default async function PublicJobDetailPage({
             {hasCompanySection ? (
               <Section title="Firma hakkında">
                 {job.companyDescription ? (
-                  <p className="whitespace-pre-line text-sm leading-7 text-slate-700 dark:text-slate-300">
+                  <p className="whitespace-pre-line text-sm leading-7 text-foreground">
                     {job.companyDescription}
                   </p>
                 ) : null}
@@ -166,10 +166,10 @@ export default async function PublicJobDetailPage({
                       icon={CheckSquare2}
                       tone="info"
                     >
-                      <ul className="space-y-2 text-sm leading-6 text-slate-700 dark:text-slate-300">
+                      <ul className="space-y-2 text-sm leading-6 text-foreground">
                         {job.responsibilities.map((item) => (
                           <li key={item} className="flex gap-2">
-                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-sky-50 dark:bg-sky-950/400/70" />
+                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500" />
                             <span>{item}</span>
                           </li>
                         ))}
@@ -182,7 +182,7 @@ export default async function PublicJobDetailPage({
                       icon={Award}
                       tone="success"
                     >
-                      <p className="whitespace-pre-line text-sm leading-7 text-slate-700 dark:text-slate-300">
+                      <p className="whitespace-pre-line text-sm leading-7 text-foreground">
                         {job.successDefinition}
                       </p>
                     </RoleCard>
@@ -195,7 +195,7 @@ export default async function PublicJobDetailPage({
                       icon={Target}
                       tone="warning"
                     >
-                      <p className="whitespace-pre-line text-sm leading-7 text-slate-700 dark:text-slate-300">
+                      <p className="whitespace-pre-line text-sm leading-7 text-foreground">
                         {job.realBusinessProblem}
                       </p>
                     </RoleCard>
@@ -229,9 +229,9 @@ export default async function PublicJobDetailPage({
                 {job.applicationSteps.map((step, index) => (
                   <li
                     key={step}
-                    className="flex gap-3 rounded-lg border border-border bg-slate-50/70 dark:bg-slate-800/50 p-3"
+                    className="flex gap-3 rounded-lg border border-border bg-muted/60 p-3"
                   >
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-semibold text-background">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-b4-semibold text-primary-foreground">
                       {index + 1}
                     </span>
                     <span className="pt-1 text-sm font-medium text-foreground">
@@ -256,7 +256,7 @@ export default async function PublicJobDetailPage({
               <div className="rounded-lg border border-sky-200/70 dark:border-sky-900/50 bg-sky-50/60 dark:bg-sky-950/40 p-4">
                 <div className="flex items-start gap-3">
                   <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-sky-700 dark:text-sky-300" />
-                  <p className="text-sm leading-7 text-slate-700 dark:text-slate-300">
+                  <p className="text-sm leading-7 text-foreground">
                     NEDA, başvurunda paylaştığın yanıtları ve kanıtları role göre
                     yapılandırır. Nihai işe alım kararını firma verir. Tek bir puan
                     yerine, sunduğun kanıtlar ve rol bağlamı birlikte ele alınır.
@@ -406,7 +406,7 @@ function CompanyMeta({ job }: { job: PublicJobDetail }) {
       {rows.map(([label, value]) => (
         <div
           key={label}
-          className="rounded-lg border border-border bg-slate-50/70 dark:bg-slate-800/50 p-3"
+          className="rounded-lg border border-border bg-muted/60 p-3"
         >
           <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {label}
@@ -501,7 +501,7 @@ function MetaChip({
 }) {
   if (!value) return null;
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-border bg-slate-50 dark:bg-slate-800/50 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+    <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
       {Icon ? <Icon className="h-3.5 w-3.5 text-muted-foreground" /> : null}
       {value}
     </span>
@@ -518,7 +518,7 @@ function Fact({
   value: string;
 }) {
   return (
-    <div className="flex items-start gap-3 rounded-lg border border-border bg-slate-50/70 dark:bg-slate-800/50 p-3">
+    <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/60 p-3">
       <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
       <div>
         <p className="text-xs text-muted-foreground">{label}</p>

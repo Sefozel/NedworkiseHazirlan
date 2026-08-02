@@ -68,6 +68,7 @@ function telecomOutput(overrides: Partial<AiWorkPackOutput> = {}): AiWorkPackOut
       {
         id: "map_screen",
         type: "screen_mock",
+        assessmentRole: "current_state_evidence",
         subtype: "network_map_dashboard",
         title: "2D/3D network harita ekranı",
         candidateDescription:
@@ -87,8 +88,8 @@ function telecomOutput(overrides: Partial<AiWorkPackOutput> = {}): AiWorkPackOut
             "KPI filters",
           ],
           annotations: ["Dense viewport requires clustering or LOD."],
-          problems: ["Partial data and stale responses need visible states."],
-          accessibilityNotes: ["KPI color scale needs text labels."],
+          problems: [],
+          accessibilityNotes: [],
         }),
         referencedEntityIds: ["baseStations", "measurementPoints"],
         referencedFieldIds: ["lat", "lng", "rsrp", "sinr", "throughputMbps"],
@@ -98,6 +99,7 @@ function telecomOutput(overrides: Partial<AiWorkPackOutput> = {}): AiWorkPackOut
       {
         id: "map_flow",
         type: "flow_map",
+        assessmentRole: "current_state_evidence",
         subtype: "map_chart_interaction_flow",
         title: "Harita-grafik etkileşim akışı",
         candidateDescription:
@@ -123,6 +125,7 @@ function telecomOutput(overrides: Partial<AiWorkPackOutput> = {}): AiWorkPackOut
       {
         id: "geospatial_sample_data",
         type: "data_table",
+        assessmentRole: "current_state_evidence",
         subtype: "network_measurements_json",
         title: "Geospatial sample data JSON",
         candidateDescription:
@@ -132,19 +135,24 @@ function telecomOutput(overrides: Partial<AiWorkPackOutput> = {}): AiWorkPackOut
         content: artifactContent({
           tableName: "network_measurements",
           columns: [
-            { name: "lat", type: "number", nullable: true, description: "Latitude" },
-            { name: "lng", type: "number", nullable: true, description: "Longitude" },
-            { name: "rsrp", type: "number", nullable: true, description: "RSRP KPI" },
-            { name: "sinr", type: "number", nullable: true, description: "SINR KPI" },
-            { name: "throughputMbps", type: "number", nullable: true, description: "Throughput" },
+            { id: "lat", label: "Latitude", description: null },
+            { id: "lng", label: "Longitude", description: null },
+            { id: "rsrp", label: "RSRP KPI", description: null },
+            { id: "sinr", label: "SINR KPI", description: null },
+            { id: "throughputMbps", label: "Throughput", description: null },
           ],
-          notes: [
-            "base station sample: bs-001 with RSRP -91",
-            "duplicate measurement point sample",
-            "missing coordinate example",
-            "duplicate measurement point example",
-            "terrainProfile distance/elevation series",
+          rows: [
+            {
+              cells: [
+                { columnId: "lat", cellValue: 41.02 },
+                { columnId: "lng", cellValue: 29.01 },
+                { columnId: "rsrp", cellValue: -91 },
+                { columnId: "sinr", cellValue: 12 },
+                { columnId: "throughputMbps", cellValue: 48 },
+              ],
+            },
           ],
+          notes: [],
         }),
         referencedEntityIds: ["baseStations", "measurementPoints", "terrainProfile", "mapLayers"],
         referencedFieldIds: ["lat", "lng", "elevation", "distance", "rsrp", "sinr", "throughputMbps"],
@@ -154,6 +162,7 @@ function telecomOutput(overrides: Partial<AiWorkPackOutput> = {}): AiWorkPackOut
       {
         id: "network_api_contract",
         type: "api_contract",
+        assessmentRole: "current_state_evidence",
         subtype: "frontend_data_response_contract",
         title: "Frontend geospatial response contract",
         candidateDescription:
@@ -169,7 +178,7 @@ function telecomOutput(overrides: Partial<AiWorkPackOutput> = {}): AiWorkPackOut
             "{ baseStations, measurementPoints, terrainProfile, mapLayers, partial, stale, timestamp }",
           errorResponseSchema:
             "{ code: 'INVALID_VIEWPORT' | 'PARTIAL_DATA' | 'STALE_RESPONSE', message }",
-          notes: ["/api/terrain-profile", "/api/network-measurements"],
+          notes: [],
         }),
         referencedEntityIds: ["mapLayers", "terrainProfile", "measurementPoints"],
         referencedFieldIds: ["viewport", "layerType", "timestamp"],
@@ -179,6 +188,7 @@ function telecomOutput(overrides: Partial<AiWorkPackOutput> = {}): AiWorkPackOut
       {
         id: "layer_state_matrix",
         type: "ui_state_matrix",
+        assessmentRole: "current_state_evidence",
         subtype: "map_layer_state_matrix",
         title: "Layer/state matrix",
         candidateDescription:
@@ -203,17 +213,18 @@ function telecomOutput(overrides: Partial<AiWorkPackOutput> = {}): AiWorkPackOut
       {
         id: "frontend_adapter_ts",
         type: "source_code",
+        assessmentRole: "current_state_evidence",
         subtype: "frontend_typescript_adapter",
         title: "Frontend adapter TypeScript pseudo-code",
         candidateDescription:
-          "normalizeNetworkLayerResponse, prepareTerrainProfileSeries, shouldUseWorker ve deriveLayerState kararlarını gösterir.",
+          "Mevcut TypeScript adapter fonksiyonlarını ve dönüş tiplerini içerir.",
         mimeType: "text/typescript",
         fileName: "network-layer-adapter.ts",
         content: artifactContent({
           language: "TypeScript",
           code:
             "type NetworkLayerResponse = { baseStations: unknown[]; measurementPoints: unknown[]; terrainProfile: unknown[]; partial?: boolean; stale?: boolean };\nfunction normalizeNetworkLayerResponse(response: NetworkLayerResponse) { return response; }\nfunction shouldUseWorker(pointCount: number) { return pointCount > 5000; }",
-          notes: ["Frontend adapter, backend service implementation değildir."],
+          notes: [],
         }),
         referencedEntityIds: ["baseStations", "measurementPoints", "terrainProfile"],
         referencedFieldIds: ["lat", "lng", "timestamp"],
@@ -222,7 +233,8 @@ function telecomOutput(overrides: Partial<AiWorkPackOutput> = {}): AiWorkPackOut
       },
       {
         id: "performance_constraints",
-        type: "test_cases",
+        type: "repro_observation",
+        assessmentRole: "current_state_evidence",
         subtype: "frontend_performance_constraints",
         title: "Performance constraint card",
         candidateDescription:
@@ -230,16 +242,20 @@ function telecomOutput(overrides: Partial<AiWorkPackOutput> = {}): AiWorkPackOut
         mimeType: "application/json",
         fileName: "performance-constraints.json",
         content: artifactContent({
-          requirements: [
-            "10k measurement points render latency threshold",
-            "Web Worker preprocessing for dense viewport",
-            "WebGL layer with clustering/LOD/decimation",
-          ],
-          testCases: [
+          reproObservations: [
             {
-              id: "tc_dense_viewport",
+              observationId: "tc_dense_viewport",
               input: "10000 measurement points in viewport",
-              expected: "worker preprocessing enabled and FPS remains acceptable",
+              steps: [
+                "Load 10000 measurement points into the active viewport.",
+                "Observe preprocessing mode, WebGL layer behavior and frame rate.",
+              ],
+              observedBehavior:
+                "Dense viewport preprocessing runs on the main thread and interaction latency rises.",
+              environment: "frontend performance harness",
+              expectedBehavior:
+                "worker preprocessing enabled and FPS remains acceptable",
+              sourceRef: "synthetic-performance-run",
               notes: "interaction latency is tracked",
             },
           ],
@@ -252,32 +268,85 @@ function telecomOutput(overrides: Partial<AiWorkPackOutput> = {}): AiWorkPackOut
     ],
     questions: [
       {
-        id: "q_generic_ui",
-        title: "Ekran kararları",
+        id: "q_map_layer_state_flow",
+        title: "Harita paneli, katman state'i ve kullanıcı akışını tasarla",
         phase: "implementation",
         prompt:
-          "Loading, empty, success ve error state kararlarını; ay, araç ve durum filtreleriyle kullanıcı aksiyonunu açıkla.",
+          "2D/3D harita dashboardunda layer visibility, seçili baz istasyonu ve ölçüm noktası ile loading, partial, stale ve error durumlarını açıklayın.",
         responseMode: "ui_decision",
-        requiredParts: ["loading", "empty", "success", "error", "filters", "user action"],
+        requiredParts: ["katman state'i", "seçili öğe davranışı", "2D/3D geçiş", "erişilebilirlik"],
         required: true,
         estimatedMinutes: 20,
-        referencedArtifactIds: ["map_screen"],
+        referencedArtifactIds: ["map_screen", "map_flow", "layer_state_matrix"],
         referencedEvidenceIds: [],
         measuredCapabilityIds: ["frontend_state"],
+        rubricCriteria: [
+          {
+            id: "criterion_frontend_state",
+            capabilityId: "frontend_state",
+            evidenceRefs: [{ artifactId: "layer_state_matrix", fieldId: "states" }],
+            strongSignal:
+              "Layer state matrixindeki loading, partial, stale ve dense viewport durumlarını harita etkileşim kararlarına bağlar.",
+            weakSignal: "Harita durumlarını listeler ancak state matrix kanıtıyla gerekçelendirmez.",
+            disqualifyingError: "Materyalde olmayan bir harita durumu veya kullanıcı akışı uydurur.",
+          },
+        ],
       },
       {
-        id: "q_generic_tests",
-        title: "Test planı",
-        phase: "validation",
+        id: "q_geospatial_data_contract_normalization",
+        title: "Geospatial veri contract'ı ve frontend normalization yaklaşımını yaz",
+        phase: "analysis",
         prompt:
-          "Eksik veri, sıfır km, negatif yakıt, duplicate ve yüksek tüketim gibi edge-case'leri test planına bağla.",
-        responseMode: "test_plan",
-        requiredParts: ["test case", "input/precondition", "expected result", "edge cases"],
+          "Network measurement, terrain profile ve map layer response contract'ını TypeScript modeli, koordinat validation ve duplicate ölçüm noktası davranışıyla açıklayın.",
+        responseMode: "api_design",
+        requiredParts: ["TypeScript data model", "normalization rule", "coordinate validation", "partial/stale handling"],
         required: true,
         estimatedMinutes: 20,
-        referencedArtifactIds: ["performance_constraints"],
+        referencedArtifactIds: ["geospatial_sample_data", "network_api_contract", "frontend_adapter_ts"],
+        referencedEvidenceIds: [],
+        measuredCapabilityIds: ["frontend_data_contract"],
+        rubricCriteria: [
+          {
+            id: "criterion_frontend_data_contract",
+            capabilityId: "frontend_data_contract",
+            evidenceRefs: [{ artifactId: "geospatial_sample_data", fieldId: "lat" }],
+            strongSignal:
+              "Örnek latitude alanını kullanarak koordinat doğrulama, duplicate ölçüm ve TypeScript normalization kararlarını açıklar.",
+            weakSignal: "Genel bir veri modeli önerir ancak örnek koordinat alanına bağlamaz.",
+            disqualifyingError: "Materyalde bulunmayan alanları contract'ın zorunlu parçası olarak sunar.",
+          },
+        ],
+      },
+      {
+        id: "q_frontend_performance_test_strategy",
+        title: "Performans mimarisi ve test stratejisini öner",
+        phase: "validation",
+        prompt:
+          "Büyük ölçüm noktası setlerinde Web Worker preprocessing, WebGL layer, clustering, LOD ve render latency/FPS metrikleriyle test stratejisini açıklayın.",
+        responseMode: "test_plan",
+        requiredParts: ["performance bottleneck", "Web Worker/WebGL strategy", "metrics", "test cases"],
+        required: true,
+        estimatedMinutes: 25,
+        referencedArtifactIds: ["performance_constraints", "frontend_adapter_ts", "geospatial_sample_data"],
         referencedEvidenceIds: [],
         measuredCapabilityIds: ["performance_testing"],
+        rubricCriteria: [
+          {
+            id: "criterion_performance_testing",
+            capabilityId: "performance_testing",
+            evidenceRefs: [
+              { artifactId: "performance_constraints", fieldId: "steps" },
+              {
+                artifactId: "performance_constraints",
+                fieldId: "observedBehavior",
+              },
+            ],
+            strongSignal:
+              "Performance gereksinimleri ve test vakasını kullanarak Web Worker/WebGL kararlarını ölçülebilir latency ve FPS doğrulamasına bağlar.",
+            weakSignal: "Optimizasyon tekniklerini sıralar ancak verilen test vakası ve metriklerle doğrulamaz.",
+            disqualifyingError: "Materyaldeki performans eşiklerini veya beklenen test davranışını tersine çevirir.",
+          },
+        ],
       },
     ],
     ownershipPrompts: [
@@ -296,9 +365,14 @@ function telecomOutput(overrides: Partial<AiWorkPackOutput> = {}): AiWorkPackOut
         description:
           "Aday dense viewport durumunda Web Worker preprocessing ve WebGL layer stratejisini render latency/FPS metriğine bağlar.",
         derivationMode: "explain",
-        requiredArtifactIds: ["performance_constraints"],
-        requiredFields: ["viewport"],
-        requiredRules: [],
+        requiredEvidenceRefs: [
+          { artifactId: "performance_constraints", fieldId: "steps" },
+          {
+            artifactId: "performance_constraints",
+            fieldId: "observedBehavior",
+          },
+        ],
+        requiredRuleIds: [],
         candidateVisible: false,
       },
     ],
@@ -313,7 +387,19 @@ function telecomOutput(overrides: Partial<AiWorkPackOutput> = {}): AiWorkPackOut
     allowedAssumptions: ["Veriler sentetiktir."],
     forbiddenConcepts: ["IBAN", "OTP", "yakıt tüketimi"],
   };
-  return { ...output, ...overrides };
+  const budgetedOutput: AiWorkPackOutput = {
+    ...output,
+    artifacts: output.artifacts.filter(
+      (artifact) => artifact.id !== "map_screen" && artifact.id !== "map_flow"
+    ),
+    questions: output.questions.map((question) => ({
+      ...question,
+      referencedArtifactIds: question.referencedArtifactIds.filter(
+        (artifactId) => artifactId !== "map_screen" && artifactId !== "map_flow"
+      ),
+    })),
+  };
+  return { ...budgetedOutput, ...overrides };
 }
 
 function main() {
@@ -344,9 +430,9 @@ function main() {
         : artifact
     ),
   });
-  assert.equal(leaky.validation.ok, false);
+  assert.equal(leaky.validation.ok, true);
   assert.match(
-    leaky.validation.errors.join("; "),
+    leaky.validation.warnings.join("; "),
     /Telecom\/GIS frontend candidate-visible domain leakage/
   );
 

@@ -2,37 +2,119 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * NEDA token katmanı.
+ *
+ * Semantik token'lar HSL ÜÇLÜSÜ olarak tutulur (`244 69% 52%`), Tailwind bunları
+ * `hsl(var(--x))` ile tüketir. Bunun tek nedeni alpha: Tailwind bu biçimde
+ * `bg-muted/20` → `hsl(var(--muted) / 0.2)` üretebiliyor. Düz hex + `var()`
+ * biçiminde ÜRETEMEZ ve bu depoda 354 adet token+alpha kullanımı var.
+ * Gerekçenin tamamı: tailwind.config.ts başındaki not.
+ *
+ * Renk rampaları (slate, neutral, red, …) Tailwind varsayılanlarından gelir;
+ * ayrıca tanımlanmaz. Markanın kendi rampası tailwind.config.ts'te `neda`,
+ * Nedwork'e bağlayan köprü rengi ise `bridge` adıyla durur.
+ */
 :root {
   --background: 0 0% 100%;
   --foreground: 222 47% 11%;
-  /* App canvas: a soft, slightly cool neutral that makes white cards pop.
-     Daha belirgin tutuldu ki ekran "beyaz deniz" gibi yormasın; kartlar
-     bu yumuşak zeminde ada gibi öne çıksın. */
-  --canvas: 220 24% 94%;
+  /* Kartların üzerinde durduğu yumuşak zemin. Beyaz deniz yormasın, kartlar ada
+     gibi öne çıksın diye belirgin tutuldu; tonu marka indigosuna yaklaştırıldı. */
+  --canvas: 232 28% 95%;
   --card: 0 0% 100%;
   --card-foreground: 222 47% 11%;
   --muted: 220 14% 96%;
-  --muted-foreground: 220 9% 46%;
+  /* İkincil metin. Eski değer (220 9% 46%) zemin üzerinde 4.25:1 veriyordu —
+     WCAG AA gövde eşiği 4.5'in altında. Bir kademe koyulaştırıldı;
+     scripts/contrast.test.ts bunu her koşumda yeniden ölçer. */
+  --muted-foreground: 220 11% 42%;
   --border: 220 13% 91%;
   --input: 220 13% 91%;
-  --ring: 221 83% 53%;
   --secondary: 220 14% 96%;
   --secondary-foreground: 222 47% 11%;
+  --destructive: 0 72% 51%;
+
+  /* Neda Indigo #3B2FD9. Nedwork Geek Blue #2f54eb = hsl(226 82% 55%);
+     18° ton kayması, aynı açıklık bandı → akraba ama ayrı.
+     Beyaz üzerinde kontrast 8.1:1 (AAA gövde metni). */
+  --primary: 244 69% 52%;
+  --primary-foreground: 0 0% 100%;
+
+  /* Odak halkası gri değil marka rengi — klavye odağı görünür olsun. */
+  --ring: 244 69% 52%;
+
+  /* Modal/panel perdesi. İki temada da AYNI: perde tema izlerse koyu modda
+     açık bir sis oluyor ve altındaki içerik perdeden daha koyu kalıyor.
+     Sabit koyu lacivert — dark yüzeylerin tabanıyla akraba. */
+  --overlay: 224 45% 5%;
+
+  /* ── YÜZEY BASAMAKLARI (derinlik ölçeği) ─────────────────────────────────
+   *
+   * Neden var: başvuru ekranında kutu içinde kutu içinde kutu oluşuyordu ve
+   * her katman kendi kenarlığını + kendi renk tonunu taşıdığı için göz
+   * hiyerarşiyi okuyamıyordu. Atlassian'ın elevation kuralı ve Material'ın
+   * tonal elevation'ı aynı şeyi söylüyor: DERİNLİK NÖTR TON BASAMAĞIYLA
+   * anlatılır, anlam ise renkle. İkisi karışırsa çamur olur.
+   *
+   * Dört basamak (daha fazlası karar yorgunluğu ve kontrast riski):
+   *   sunken  — kartın İÇİNDEKİ kuyu: veri önizlemesi, kod, tablo, dosya satırı
+   *   card    — panel/kart (mevcut --card)
+   *   raised  — panelin içindeki kart (brief kutusu, materyal kartı, soru bloğu)
+   *   overlay — modal, açılır menü, dock
+   *
+   * Işık temada basamaklar hafif KOYULAŞIR + gölge taşır; koyu temada
+   * AÇILIR ve gölge kullanılmaz (koyu zeminde gölge okunmaz).
+   *
+   * ⚠ KURAL: `raised` yüzeyin içine bir `raised` daha KOYULMAZ. Üçüncü seviye
+   * gerekiyorsa `sunken` kuyuya ya da başlık + boşlukla ayrılmış düz bölüme
+   * dönüşür. Aksi hâlde bu tokenlar da eski kenarlık yığınının yerine geçer.
+   */
+  --surface-sunken: 228 24% 96%;
+  --surface-raised: 0 0% 100%;
+  --surface-overlay: 0 0% 100%;
+
+  /* Nedwork ile ortak taban yarıçapı. rounded-card (24px) imza değeri
+     tailwind.config.ts'te ayrıca duruyor. */
+  --radius: 10px;
 }
 
+/*
+ * Dark tema — class stratejisi (app/layout.tsx'teki FOUC script'i basar).
+ *
+ * Yön Nedwork ile ORTAK: kapkara değil KOYU LACİVERT taban, aksanlar açık pastel
+ * yerine derin. Değerler Nedwork'ün hex paletinden çevrildi (#0a101f, #111a2e,
+ * #1f2b45 …) ki iki ürün yan yana aynı koyulukta dursun.
+ */
 .dark {
-  --background: 222 41% 13%;
-  --foreground: 210 22% 92%;
-  --canvas: 222 47% 8%;
-  --card: 222 41% 13%;
-  --card-foreground: 210 22% 92%;
-  --muted: 222 28% 19%;
-  --muted-foreground: 220 14% 66%;
-  --border: 222 22% 24%;
-  --input: 222 22% 24%;
-  --ring: 221 83% 62%;
-  --secondary: 222 28% 19%;
-  --secondary-foreground: 210 22% 92%;
+  --background: 223 51% 8%;
+  --foreground: 220 32% 93%;
+  --canvas: 223 51% 6%;
+  --card: 221 46% 12%;
+  --card-foreground: 220 32% 93%;
+  --muted: 224 42% 14%;
+  --muted-foreground: 221 17% 61%;
+  --border: 221 38% 20%;
+  --input: 222 39% 23%;
+  --secondary: 224 42% 18%;
+  --secondary-foreground: 220 32% 93%;
+  --destructive: 0 72% 45%;
+
+  /* Koyu zeminde #3B2FD9 yalnız 2.3:1 veriyor (WCAG non-text sınırı 3:1'in
+     altında, buton kenarı seçilmiyor). Bir basamak açılıyor: #5B4DE2 → 3.2:1,
+     üzerindeki beyaz metin 5.9:1. Kural aynı ("primary görsel ağırlığını korur"),
+     NEDA daha koyu bir anchor seçtiği için token bir kademe yukarı alınıyor. */
+  --primary: 246 72% 62%;
+  --primary-foreground: 0 0% 100%;
+  --ring: 246 72% 72%;
+
+  /* Yüzey basamakları — koyu temada YUKARI çıkan yüzey AÇILIR (tonal
+     elevation). Aralar en az 4 açıklık puanı: 6 → 9 → 12 → 16 → 20.
+     Daha dar aralık koyu ekranda ayırt edilmiyor, daha genişi kartları
+     "yüzen beyaz kutu" gibi gösteriyor. Ton ailesi (221-224) sabit kalıyor;
+     hue kayarsa yüzeyler birbirinden farklı renkte iki ürün gibi duruyor. */
+  --surface-sunken: 223 45% 9%;
+  --surface-raised: 221 42% 16%;
+  --surface-overlay: 221 40% 20%;
 }
 
 * {
@@ -51,281 +133,37 @@ body {
   font-feature-settings: "rlig" 1, "calt" 1, "ss01" 1;
 }
 
-/* Subtle ambient gradient on the app canvas for a more premium feel. */
+/* Uygulama zemini: iki çok düşük yoğunluklu radial degrade. Ürünün tek
+   "atmosfer" dokunuşu; tonlar marka indigosundan türetildi. */
 .app-canvas {
   background-color: hsl(var(--canvas));
   background-image:
-    radial-gradient(60rem 60rem at 110% -10%, hsl(221 83% 53% / 0.07), transparent 55%),
+    radial-gradient(60rem 60rem at 110% -10%, hsl(244 69% 52% / 0.07), transparent 55%),
     radial-gradient(50rem 50rem at -10% 0%, hsl(262 83% 58% / 0.05), transparent 50%);
   background-attachment: fixed;
 }
 
 ::selection {
-  background: hsl(221 83% 53% / 0.16);
+  background: hsl(var(--primary) / 0.16);
 }
 
-/* Subtle scrollbar */
+/* İnce kaydırma çubuğu */
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: hsl(220 13% 85%);
+  background: hsl(var(--border));
   border-radius: 6px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(220 13% 75%);
+  background: hsl(var(--muted-foreground) / 0.5);
 }
 
-/* Native <details> chevron cleanup so custom disclosures look intentional. */
+/* Native <details> oku temizliği — özel disclosure'lar kasıtlı görünsün. */
 details > summary {
   list-style: none;
 }
 details > summary::-webkit-details-marker {
   display: none;
-}
-
-.print-only {
-  display: none;
-}
-
-@media print {
-  @page {
-    size: A4;
-    margin: 12mm;
-  }
-
-  /* Dark mode aktifken yazdırırsak token değişkenleri açık (light) kalır;
-     aksi halde beyaz kâğıda açık metin = okunmaz ve kartlar koyu basılır.
-     Burada .dark dahil tüm scope'lar için light paleti zorluyoruz, böylece
-     bg-card / text-foreground / bg-muted / border-border otomatik düzelir. */
-  :root,
-  .dark {
-    --background: 0 0% 100%;
-    --foreground: 222 47% 11%;
-    --canvas: 0 0% 100%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --muted: 220 14% 96%;
-    --muted-foreground: 220 9% 46%;
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --secondary: 220 14% 96%;
-    --secondary-foreground: 222 47% 11%;
-  }
-
-  html,
-  body {
-    background: white !important;
-  }
-
-  body {
-    color: hsl(var(--foreground)) !important;
-    font-size: 11px;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-
-  .app-canvas {
-    background: white !important;
-    background-image: none !important;
-  }
-
-  .no-print,
-  .print-hidden {
-    display: none !important;
-  }
-
-  .print-only {
-    display: block !important;
-  }
-
-  .print-container,
-  main.print-container,
-  .container.print-container {
-    width: 100% !important;
-    max-width: none !important;
-    padding: 0 !important;
-  }
-
-  .print-report {
-    width: 100% !important;
-    max-width: none !important;
-  }
-
-  .print-section {
-    gap: 14px !important;
-  }
-
-  .print-card {
-    break-inside: avoid;
-    page-break-inside: avoid;
-    box-shadow: none !important;
-  }
-
-  .print-card + .print-card,
-  .print-section > .print-card {
-    margin-top: 12px;
-  }
-
-  details {
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
-  details > summary {
-    cursor: default !important;
-  }
-
-  details > summary span:last-child {
-    display: none !important;
-  }
-
-details:not([open]) > :not(summary),
-details > :not(summary) {
-  display: block !important;
-}
-
-  pre,
-  code {
-    white-space: pre-wrap !important;
-    word-break: break-word !important;
-  }
-
-  a {
-    color: inherit !important;
-    text-decoration: none !important;
-  }
-
-  .sticky {
-    position: static !important;
-  }
-}
-
-@keyframes ai-orb-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.96;
-  }
-  50% {
-    transform: scale(1.06);
-    opacity: 1;
-  }
-}
-
-@keyframes ai-ring-spin-slow {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes ai-ring-spin-reverse {
-  from {
-    transform: rotate(360deg);
-  }
-  to {
-    transform: rotate(0deg);
-  }
-}
-
-@keyframes ai-data-stream {
-  0% {
-    transform: translateX(-100%);
-    opacity: 0.35;
-  }
-  50% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(115%);
-    opacity: 0.45;
-  }
-}
-
-@keyframes ai-dot-pulse {
-  0%,
-  100% {
-    transform: translateY(0) scale(0.8);
-    opacity: 0.4;
-  }
-  50% {
-    transform: translateY(-8px) scale(1.12);
-    opacity: 1;
-  }
-}
-
-@keyframes ai-scan-line {
-  0% {
-    transform: translateY(-100%);
-    opacity: 0;
-  }
-  35% {
-    opacity: 0.45;
-  }
-  100% {
-    transform: translateY(230%);
-    opacity: 0;
-  }
-}
-
-@keyframes ai-glow-breathe {
-  0%,
-  100% {
-    opacity: 0.38;
-    transform: scale(0.92);
-  }
-  50% {
-    opacity: 0.72;
-    transform: scale(1.08);
-  }
-}
-
-.ai-processing-orb-pulse {
-  animation: ai-orb-pulse 2.1s ease-in-out infinite;
-}
-
-.ai-processing-ring-spin-slow {
-  animation: ai-ring-spin-slow 7s linear infinite;
-}
-
-.ai-processing-ring-spin-reverse {
-  animation: ai-ring-spin-reverse 9s linear infinite;
-}
-
-.ai-processing-data-stream {
-  animation: ai-data-stream 2.2s ease-in-out infinite;
-}
-
-.ai-processing-dot-pulse {
-  animation: ai-dot-pulse 1.4s ease-in-out infinite;
-}
-
-.ai-processing-scan-line {
-  animation: ai-scan-line 3.2s ease-in-out infinite;
-  background: linear-gradient(
-    to bottom,
-    transparent,
-    hsl(199 89% 48% / 0.14),
-    transparent
-  );
-}
-
-.ai-processing-glow-breathe {
-  animation: ai-glow-breathe 2.8s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ai-processing-orb-pulse,
-  .ai-processing-ring-spin-slow,
-  .ai-processing-ring-spin-reverse,
-  .ai-processing-data-stream,
-  .ai-processing-dot-pulse,
-  .ai-processing-scan-line,
-  .ai-processing-glow-breathe {
-    animation: none !important;
-  }
 }

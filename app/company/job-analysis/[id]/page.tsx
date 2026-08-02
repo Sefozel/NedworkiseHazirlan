@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FileSearch } from "lucide-react";
+import { AiPayloadInspector } from "@/components/admin/ai-payload-inspector";
 import { CompanyShell } from "@/components/company/company-shell";
 import { ScenarioSuggestionsSection } from "@/components/company/job-analysis/scenario-suggestions-section";
 import { Badge } from "@/components/ui/badge";
@@ -20,9 +21,17 @@ import {
   listScenarioSuggestions,
 } from "@/lib/scenario-suggestions-db";
 import { requireCompanyUser } from "@/lib/auth/guards";
+import {
+  buildScenarioPackageDebugSnapshotEvent,
+  findLatestWorkPackAttemptId,
+  isAiPayloadDebugEnabled,
+  listAiDebugPayloadEvents,
+  listAiDebugPayloadEventsByAttempt,
+} from "@/lib/ai-debug-payloads";
 import type { AiJobAnalysisDraft } from "@/lib/ai-job-analysis/draft";
 import type { ApprovedEvaluationPlan } from "@/lib/evaluation-framework/types";
 import { evaluationPlanSummary } from "@/lib/evaluation-framework/summary";
+import { extractLatestCompanyWorkPackDiagnosticsView } from "@/lib/work-pack-diagnostics";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +81,43 @@ export default async function SavedJobAnalysisPage({
     jobAnalysisId: analysis.id,
     companyProfileId,
   });
+  const showDebugPanel = isAiPayloadDebugEnabled();
+  const persistedWorkPackEvents = await listAiDebugPayloadEvents({
+    jobAnalysisId: analysis.id,
+    scenarioSuggestionId: readyScenarioPackage?.sourceScenarioSuggestionId,
+    scenarioPackageId: readyScenarioPackage?.id,
+    limit: 100,
+  });
+  const authoritativeWorkPackAttemptId =
+    findLatestWorkPackAttemptId(persistedWorkPackEvents);
+  const authoritativeWorkPackEvents = authoritativeWorkPackAttemptId
+    ? await listAiDebugPayloadEventsByAttempt({
+        workPackAttemptId: authoritativeWorkPackAttemptId,
+        limit: 100,
+      })
+    : [];
+  const initialDegradedWorkPack = readyScenarioPackage
+    ? null
+    : extractLatestCompanyWorkPackDiagnosticsView(
+        authoritativeWorkPackEvents
+      );
+  const aiDebugEvents = showDebugPanel ? persistedWorkPackEvents : [];
+  const packageSnapshotEvent =
+    showDebugPanel && readyScenarioPackage
+      ? buildScenarioPackageDebugSnapshotEvent({
+          jobAnalysisId: analysis.id,
+          scenarioSuggestionId: readyScenarioPackage.sourceScenarioSuggestionId,
+          scenarioPackageId: readyScenarioPackage.id,
+          candidatePreview: readyScenarioPackage.candidatePreviewJson,
+          scenarioDataPack: readyScenarioPackage.scenarioDataPack,
+          scenarioDataPackEvaluation:
+            readyScenarioPackage.scenarioDataPackGenerationMetadata,
+          source: readyScenarioPackage.scenarioDataPackSource,
+        })
+      : null;
+  const inspectorEvents = packageSnapshotEvent
+    ? [...aiDebugEvents, packageSnapshotEvent]
+    : aiDebugEvents;
 
   return (
     <CompanyShell
@@ -117,7 +163,17 @@ export default async function SavedJobAnalysisPage({
         initialReadyPackage={readyScenarioPackage}
         initialGenerationUsage={generationUsage}
         initialGenerationJob={generationJob}
+        initialDegradedWorkPack={initialDegradedWorkPack}
       />
+      {showDebugPanel ? (
+        <div className="mt-6">
+          <AiPayloadInspector
+            events={inspectorEvents}
+            refreshHref={`/company/job-analysis/${analysis.id}`}
+            downloadId={analysis.id}
+          />
+        </div>
+      ) : null}
     </CompanyShell>
   );
 }
@@ -131,7 +187,7 @@ function ApprovedEvaluationPlanCard({
     return (
       <Card className="mb-5 border-amber-200 bg-amber-50/40 dark:border-amber-900/50 dark:bg-amber-950/20">
         <CardHeader>
-          <CardTitle className="text-base">Değerlendirme planı gerekli</CardTitle>
+          <CardTitle className="text-h8">Değerlendirme planı gerekli</CardTitle>
           <CardDescription>
             Senaryo üretimi için önce role-aware değerlendirme planı onaylanmalı.
           </CardDescription>
@@ -143,7 +199,7 @@ function ApprovedEvaluationPlanCard({
   return (
     <Card className="mb-5 border-blue-200 bg-blue-50/40 dark:border-blue-900/50 dark:bg-blue-950/20">
       <CardHeader>
-        <CardTitle className="text-base">Approved Evaluation Plan</CardTitle>
+        <CardTitle className="text-h8">Approved Evaluation Plan</CardTitle>
         <CardDescription>
           {plan.catalogVersion} · {summary.intentLabel} · {plan.durationMinutes} dk · {plan.depth}
         </CardDescription>
@@ -180,7 +236,7 @@ function AiJobAnalysisDebugCard({
   return (
     <Card className="mb-5 border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/50 dark:bg-emerald-950/20">
       <CardHeader>
-        <CardTitle className="text-base">AI Job Analysis Draft</CardTitle>
+        <CardTitle className="text-h8">AI Job Analysis Draft</CardTitle>
         <CardDescription>
           {draft.model} · {draft.schemaVersion} · readiness {draft.readiness}
         </CardDescription>

@@ -26,9 +26,18 @@ function main() {
   });
   assert.equal(soma.validation.ok, true, soma.validation.errors.join("; "));
   const artifactTypes = soma.publicPack.artifacts.map((artifact) => artifact.type);
-  for (const type of ["data", "database", "code", "api", "ui_ux", "testing"] as const) {
+  for (const type of ["data", "database", "code", "api"] as const) {
     assert.ok(artifactTypes.includes(type), `missing ${type}`);
   }
+  assert.equal(
+    soma.publicPack.artifacts.length,
+    4,
+    "the balanced deterministic fallback must keep the smallest four-artifact core"
+  );
+  assert.ok(
+    !artifactTypes.includes("ui_ux") && !artifactTypes.includes("testing"),
+    "lower-ranked material must not pad the balanced candidate budget"
+  );
   assert.ok(!artifactTypes.includes("ai_ml"), "weak AI/supporting signal must not create AI/ML artifact");
   const referenced = new Set(soma.publicPack.answerSections.flatMap((section) => section.relevantArtifactIds));
   for (const artifact of soma.publicPack.artifacts) {

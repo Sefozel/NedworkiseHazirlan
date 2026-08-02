@@ -3,6 +3,10 @@ import {
   JOB_INTELLIGENCE_OUTPUT_JSON_SCHEMA,
   validateJobIntelligenceOutput,
 } from "@/lib/job-intelligence/schema";
+import {
+  recordAiDebugPayloadEvent,
+  toAiDebugError,
+} from "@/lib/ai-debug-payloads";
 import type {
   JobIntelligenceConfig,
   JobIntelligenceInput,
@@ -105,6 +109,37 @@ async function requestOnce(
     once: true,
   });
   const timeout = setTimeout(() => controller.abort(), config.timeoutMs);
+  const requestMessages = buildJobIntelligenceInputMessages(input);
+  const requestPayload = {
+    model: config.model,
+    store: false,
+    input: requestMessages,
+    reasoning: {
+      effort: config.reasoningEffort,
+    },
+    max_output_tokens: config.maxOutputTokens,
+    tools: [],
+    text: {
+      format: {
+        type: "json_schema",
+        name: "neda_job_intelligence_snapshot",
+        schema: JOB_INTELLIGENCE_OUTPUT_JSON_SCHEMA,
+        strict: true,
+      },
+    },
+  };
+  const debugBase = {
+    stage: "job_text_analysis" as const,
+    provider: "openai" as const,
+    model: config.model,
+    draftAnalysisId: input.jobPosting.evidenceCatalog?.sourceHash,
+    requestPayload,
+    requestMessages,
+    metadata: {
+      source: input.jobPosting.sourceType,
+      companyName: input.accountCompanyContext.name ?? undefined,
+    },
+  };
   try {
     const response = await fetchImpl(OPENAI_RESPONSES_URL, {
       method: "POST",
@@ -113,27 +148,22 @@ async function requestOnce(
         Authorization: `Bearer ${config.apiKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        model: config.model,
-        store: false,
-        input: buildJobIntelligenceInputMessages(input),
-        reasoning: {
-          effort: config.reasoningEffort,
-        },
-        max_output_tokens: config.maxOutputTokens,
-        tools: [],
-        text: {
-          format: {
-            type: "json_schema",
-            name: "neda_job_intelligence_snapshot",
-            schema: JOB_INTELLIGENCE_OUTPUT_JSON_SCHEMA,
-            strict: true,
-          },
-        },
-      }),
+      body: JSON.stringify(requestPayload),
     });
     const { payload, error } = await safeReadJsonResponse(response);
     if (!response.ok) {
+      recordAiDebugPayloadEvent({
+        ...debugBase,
+        status: "failed",
+        responseRaw: payload,
+        completedAt: new Date().toISOString(),
+        durationMs: now() - startedAt,
+        error: {
+          message: `OpenAI request failed with status ${response.status}.`,
+          code: String(response.status),
+          details: payload,
+        },
+      });
       return failureFromPayload({
         payload,
         statusCode: response.status,
@@ -145,6 +175,14 @@ async function requestOnce(
       });
     }
     if (error) {
+      recordAiDebugPayloadEvent({
+        ...debugBase,
+        status: "failed",
+        responseRaw: payload,
+        completedAt: new Date().toISOString(),
+        durationMs: now() - startedAt,
+        error: toAiDebugError(error, payload),
+      });
       return failure({
         status: "failed",
         errorCode: "OPENAI_RESPONSE_PARSE",
@@ -157,6 +195,14 @@ async function requestOnce(
 
     const refusal = extractRefusal(payload);
     if (refusal) {
+      recordAiDebugPayloadEvent({
+        ...debugBase,
+        status: "failed",
+        responseRaw: payload,
+        completedAt: new Date().toISOString(),
+        durationMs: now() - startedAt,
+        error: { message: refusal, code: "OPENAI_REFUSAL" },
+      });
       return failure({
         status: "refused",
         responseId: safeString((payload as { id?: unknown })?.id),
@@ -172,6 +218,14 @@ async function requestOnce(
 
     const incompleteReason = extractIncompleteReason(payload);
     if (incompleteReason) {
+      recordAiDebugPayloadEvent({
+        ...debugBase,
+        status: "failed",
+        responseRaw: payload,
+        completedAt: new Date().toISOString(),
+        durationMs: now() - startedAt,
+        error: { message: incompleteReason, code: "OPENAI_INCOMPLETE" },
+      });
       return failure({
         status: "incomplete",
         responseId: safeString((payload as { id?: unknown })?.id),
@@ -187,6 +241,17 @@ async function requestOnce(
 
     const text = extractResponseText(payload);
     if (!text) {
+      recordAiDebugPayloadEvent({
+        ...debugBase,
+        status: "failed",
+        responseRaw: payload,
+        completedAt: new Date().toISOString(),
+        durationMs: now() - startedAt,
+        error: {
+          message: "OpenAI response did not include output text.",
+          code: "OPENAI_OUTPUT_MISSING",
+        },
+      });
       return failure({
         status: "failed",
         responseId: safeString((payload as { id?: unknown })?.id),
@@ -204,6 +269,18 @@ async function requestOnce(
     try {
       parsed = JSON.parse(stripJsonMarkdownFence(text));
     } catch {
+      recordAiDebugPayloadEvent({
+        ...debugBase,
+        status: "failed",
+        responseRaw: payload,
+        responseParsed: text,
+        completedAt: new Date().toISOString(),
+        durationMs: now() - startedAt,
+        error: {
+          message: "OpenAI output text was not parseable JSON.",
+          code: "INVALID_JSON",
+        },
+      });
       return failure({
         status: "failed",
         responseId: safeString((payload as { id?: unknown })?.id),
@@ -219,6 +296,22 @@ async function requestOnce(
 
     const validated = validateJobIntelligenceOutput(parsed);
     if (!validated.success) {
+      recordAiDebugPayloadEvent({
+        ...debugBase,
+        status: "failed",
+        responseRaw: payload,
+        responseParsed: parsed,
+        completedAt: new Date().toISOString(),
+        durationMs: now() - startedAt,
+        error: {
+          message: validated.error.issues
+            .slice(0, 5)
+            .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+            .join("; "),
+          code: "INVALID_SCHEMA",
+          details: validated.error.issues,
+        },
+      });
       return failure({
         status: "failed",
         responseId: safeString((payload as { id?: unknown })?.id),
@@ -235,6 +328,16 @@ async function requestOnce(
       });
     }
 
+    recordAiDebugPayloadEvent({
+      ...debugBase,
+      status: "success",
+      responseRaw: payload,
+      responseParsed: parsed,
+      normalizedOutput: validated.data,
+      completedAt: new Date().toISOString(),
+      durationMs: now() - startedAt,
+    });
+
     return {
       ok: true,
       status: "completed",
@@ -245,6 +348,13 @@ async function requestOnce(
       latencyMs: now() - startedAt,
     };
   } catch (error) {
+    recordAiDebugPayloadEvent({
+      ...debugBase,
+      status: "failed",
+      completedAt: new Date().toISOString(),
+      durationMs: now() - startedAt,
+      error: toAiDebugError(error),
+    });
     return failure({
       status: "failed",
       errorCode:

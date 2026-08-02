@@ -48,6 +48,7 @@ async function build(input: ScenarioDataPackBuildInput) {
   return generateScenarioDataPack({
     input,
     cacheEnabled: false,
+    allowDeterministicFallback: true,
     env: {
       AI_SCENARIO_PROVIDER: "disabled",
       AI_SCENARIO_MODEL: "unit-work-pack-model",

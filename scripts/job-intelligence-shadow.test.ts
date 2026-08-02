@@ -37,9 +37,14 @@ async function testConfigAndOpenAiClient() {
     JOB_INTELLIGENCE_MODEL: "test-model",
   });
   assert.equal(shadowConfig.mode, "shadow");
-  assert.equal(shadowConfig.model, "test-model");
+  assert.equal(shadowConfig.model, "gpt-5.4-mini-2026-03-17");
+  assert.equal(shadowConfig.reasoningEffort, "medium");
+  const injectedConfig = {
+    ...shadowConfig,
+    model: "test-model",
+  };
 
-  const success = await requestJobIntelligence(sampleInput(), shadowConfig, {
+  const success = await requestJobIntelligence(sampleInput(), injectedConfig, {
     now: fakeClock([0, 100, 142]),
     sleep: async () => undefined,
     fetchImpl: async (_url, init) => {
@@ -47,6 +52,7 @@ async function testConfigAndOpenAiClient() {
       assert.equal(body.store, false);
       assert.deepEqual(body.tools, []);
       assert.equal(body.model, "test-model");
+      assert.equal(body.reasoning.effort, "medium");
       assert.equal(body.text.format.strict, true);
       const userMessage = body.input.find(
         (item: { role?: string }) => item.role === "user"
@@ -75,11 +81,13 @@ async function testConfigAndOpenAiClient() {
   assert.equal(success.usage?.reasoning_tokens, 30);
 
   let attempts = 0;
-  const retried = await requestJobIntelligence(sampleInput(), shadowConfig, {
+  const retryModels: string[] = [];
+  const retried = await requestJobIntelligence(sampleInput(), injectedConfig, {
     now: fakeClock([0, 5, 10, 25, 30]),
     sleep: async () => undefined,
-    fetchImpl: async () => {
+    fetchImpl: async (_url, init) => {
       attempts += 1;
+      retryModels.push(JSON.parse(String(init?.body)).model);
       if (attempts === 1) {
         return jsonResponse({ error: { code: "rate_limit", message: "slow down" } }, 429);
       }
@@ -91,8 +99,9 @@ async function testConfigAndOpenAiClient() {
   });
   assert.equal(retried.ok, true);
   assert.equal(attempts, 2);
+  assert.deepEqual(retryModels, ["test-model", "test-model"]);
 
-  const refused = await requestJobIntelligence(sampleInput(), shadowConfig, {
+  const refused = await requestJobIntelligence(sampleInput(), injectedConfig, {
     now: fakeClock([0, 1]),
     fetchImpl: async () =>
       jsonResponse({
@@ -103,7 +112,7 @@ async function testConfigAndOpenAiClient() {
   assert.equal(refused.ok, false);
   assert.equal(refused.status, "refused");
 
-  const incomplete = await requestJobIntelligence(sampleInput(), shadowConfig, {
+  const incomplete = await requestJobIntelligence(sampleInput(), injectedConfig, {
     now: fakeClock([0, 1]),
     fetchImpl: async () =>
       jsonResponse({
@@ -115,7 +124,7 @@ async function testConfigAndOpenAiClient() {
   assert.equal(incomplete.ok, false);
   assert.equal(incomplete.status, "incomplete");
 
-  const invalid = await requestJobIntelligence(sampleInput(), shadowConfig, {
+  const invalid = await requestJobIntelligence(sampleInput(), injectedConfig, {
     now: fakeClock([0, 1]),
     fetchImpl: async () =>
       jsonResponse({

@@ -7,11 +7,15 @@ import {
   SCENARIO_DATA_PACK_VERSION,
   validateScenarioDataPack,
 } from "../lib/scenario-data-pack";
+import { buildTrustedEvaluatorSourceLedgerIdentity } from "../lib/evaluator-provenance";
 
 function main() {
   const input = {
     jobAnalysisId: "job_fullstack_fleet_001",
     selectedScenarioId: "scenario_fleet_fuel_001",
+    scenarioDifficulty: "deep",
+    assessmentDurationMinutes: 75,
+    requiredQuestionCount: 4,
     generationKey: "job_fullstack_fleet_001:selected",
     roleFamily: "Full Stack Development",
     scenarioType: "Araç Bazlı Yakıt Tüketimini Gösteren Raporlama ve Tutarsızlık Kontrolü",
@@ -57,8 +61,32 @@ function main() {
   assert.equal(first.evaluatorPack.caseHash, first.publicPack.caseHash);
   assert.equal(first.evaluatorPack.candidatePackHash, first.publicPack.packHash);
 
+  const trustedEvaluatorSourceLedger = [
+    {
+      id: "manual_review_policy",
+      sourceType: "manual_override" as const,
+      sourcePath: "approvedEvaluationApproach.reviewPolicy",
+      statement:
+        "Candidate answers must ground every decision in the supplied work-pack evidence.",
+    },
+  ];
+  const trustedLedgerBuild = buildScenarioDataPack({
+    ...input,
+    trustedEvaluatorSourceLedger,
+  });
+  assert.equal(
+    trustedLedgerBuild.evaluatorPack.trustedSourceLedgerIdentity,
+    buildTrustedEvaluatorSourceLedgerIdentity(trustedEvaluatorSourceLedger)
+  );
+  assert.equal(
+    trustedLedgerBuild.validation.ok,
+    true,
+    trustedLedgerBuild.validation.errors.join("; ")
+  );
+
   const artifactTypes = first.publicPack.artifacts.map((artifact) => artifact.type);
-  assert.ok(artifactTypes.includes("code"), "full-stack pack should include code");
+  assert.ok(artifactTypes.length <= 5, "discriminating evidence budget should cap material at five");
+  assert.ok(artifactTypes.includes("data"), "analysis task should include raw data");
   assert.ok(artifactTypes.includes("api"), "full-stack pack should include api");
   assert.ok(artifactTypes.includes("database"), "full-stack pack should include database");
   assert.ok(artifactTypes.includes("ui_ux"), "full-stack pack should include UI state");

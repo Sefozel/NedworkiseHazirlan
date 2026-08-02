@@ -1,8 +1,11 @@
 import {
   jobAnalysisInputSchema,
-  SECTORS,
   type JobAnalysisInput,
 } from "@/lib/job-analysis";
+import {
+  isLegacyOtherSector,
+  validateCustomSectorLabel,
+} from "@/lib/job-sector-selection";
 
 export type JobAnalysisSector = JobAnalysisInput["sector"];
 
@@ -22,7 +25,7 @@ export function isValidJobAnalysisSector(
 ): value is JobAnalysisSector {
   return (
     typeof value === "string" &&
-    (SECTORS as readonly string[]).includes(value)
+    (isLegacyOtherSector(value) || validateCustomSectorLabel(value).ok)
   );
 }
 

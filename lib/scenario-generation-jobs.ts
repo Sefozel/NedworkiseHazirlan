@@ -1088,6 +1088,7 @@ export function buildScenarioGenerationFingerprintInput({
   jobAnalysis: Pick<
     SavedJobAnalysis,
     | "sector"
+    | "sectorCatalogId"
     | "productType"
     | "jobTitle"
     | "roleFamily"
@@ -1109,6 +1110,7 @@ export function buildScenarioGenerationFingerprintInput({
 }) {
   return {
     sector: jobAnalysis.sector,
+    sectorCatalogId: jobAnalysis.sectorCatalogId ?? null,
     productType: jobAnalysis.productType,
     roleTitle: jobAnalysis.jobTitle,
     roleFamily: jobAnalysis.roleFamily,

@@ -3,9 +3,12 @@ import {
   readOpenAiCallCache,
   sha256Json,
   writeOpenAiCallCache,
+  type CacheValidation,
+  type OpenAiCallCacheHit,
   type OpenAiCallCacheIdentity,
 } from "@/lib/ai-call-cache";
 import { buildEvaluationPlanInputHash } from "@/lib/evaluation-framework/input";
+import { applyCanonicalEvaluationPlanIdentity } from "@/lib/evaluation-framework/identity";
 import { requestEvaluationPlanDraft } from "@/lib/evaluation-framework/openai-client";
 import { aiEvaluationPlanDraftSchema } from "@/lib/evaluation-framework/schema";
 import {
@@ -20,6 +23,19 @@ type CachedEvaluationPlanOutput = Extract<
   EvaluationPlanOpenAiResult,
   { ok: true }
 >["plan"];
+
+type EvaluationPlanCacheValidation = (
+  value: unknown
+) => CacheValidation<CachedEvaluationPlanOutput>;
+
+export type EvaluationPlanCacheDependencies = {
+  readCache: (args: {
+    identity: OpenAiCallCacheIdentity;
+    validate: EvaluationPlanCacheValidation;
+  }) => Promise<OpenAiCallCacheHit<CachedEvaluationPlanOutput> | null>;
+  writeCache: typeof writeOpenAiCallCache;
+  requestProvider: typeof requestEvaluationPlanDraft;
+};
 
 export function buildEvaluationPlanCacheIdentity({
   input,
@@ -44,16 +60,25 @@ export async function requestEvaluationPlanDraftWithCache({
   input,
   config,
   bypassCache = false,
+  dependencies,
 }: {
   input: EvaluationPlanInput;
   config: EvaluationPlanConfig;
   bypassCache?: boolean;
+  dependencies?: Partial<EvaluationPlanCacheDependencies>;
 }): Promise<EvaluationPlanOpenAiResult & { cacheStatus?: "hit" | "miss" | "bypass" }> {
   const identity = buildEvaluationPlanCacheIdentity({ input, config });
+  const readCache =
+    dependencies?.readCache ??
+    ((args) => readOpenAiCallCache<CachedEvaluationPlanOutput>(args));
+  const writeCache = dependencies?.writeCache ?? writeOpenAiCallCache;
+  const requestProvider =
+    dependencies?.requestProvider ?? requestEvaluationPlanDraft;
   if (!bypassCache) {
-    const hit = await readOpenAiCallCache<CachedEvaluationPlanOutput>({
+    const hit = await readCache({
       identity,
-      validate: (value) => validateCachedEvaluationPlanDraft(value, config),
+      validate: (value) =>
+        validateCachedEvaluationPlanDraft(value, input, config),
     });
     if (hit) {
       return {
@@ -67,37 +92,62 @@ export async function requestEvaluationPlanDraftWithCache({
     logOpenAiCacheBypass(identity);
   }
 
-  const result = await requestEvaluationPlanDraft(input, config);
+  const result = await requestProvider(input, config);
   if (result.ok) {
-    const validation = validateCachedEvaluationPlanDraft(result.plan, config);
+    const canonicalPlan = applyCanonicalEvaluationPlanIdentity(
+      result.plan,
+      input,
+      config.model
+    );
+    const validation = validateCachedEvaluationPlanDraft(
+      canonicalPlan,
+      input,
+      config
+    );
     if (validation.success) {
-      await writeOpenAiCallCache({
+      await writeCache({
         identity,
-        responseJson: result.plan,
+        responseJson: validation.data,
         metadataJson: {
           tokenUsage: result.tokenUsage,
           catalogVersion: EVALUATION_FRAMEWORK_VERSION,
+          canonicalInputHashSource: "server",
+          providerInputHashIgnored: true,
         },
         overwrite: bypassCache,
       });
     }
+    return {
+      ...result,
+      plan: canonicalPlan,
+      cacheStatus: bypassCache ? "bypass" : "miss",
+    };
   }
   return { ...result, cacheStatus: bypassCache ? "bypass" : "miss" };
 }
 
 function validateCachedEvaluationPlanDraft(
   value: unknown,
+  input: EvaluationPlanInput,
   config: EvaluationPlanConfig
 ): { success: true; data: CachedEvaluationPlanOutput } | { success: false; error: string } {
+  const canonicalValue = isRecord(value)
+    ? applyCanonicalEvaluationPlanIdentity(value, input, config.model)
+    : value;
   const candidate = {
-    ...(value && typeof value === "object" ? value : {}),
+    ...(isRecord(canonicalValue) ? canonicalValue : {}),
     planRunId: "cache-validation",
     model: config.model,
     promptVersion: EVALUATION_PLAN_PROMPT_VERSION,
     generatedAt: new Date(0).toISOString(),
   };
   const parsed = aiEvaluationPlanDraftSchema.safeParse(candidate);
-  if (parsed.success) return { success: true, data: value as CachedEvaluationPlanOutput };
+  if (parsed.success) {
+    return {
+      success: true,
+      data: canonicalValue as CachedEvaluationPlanOutput,
+    };
+  }
   return {
     success: false as const,
     error: parsed.error.issues
@@ -105,4 +155,8 @@ function validateCachedEvaluationPlanDraft(
       .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
       .join("; "),
   };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }

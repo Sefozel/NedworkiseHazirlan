@@ -16,7 +16,10 @@ import {
   type PublishedJobPresentationRow,
 } from "@/lib/published-job-presentation";
 import { parseScenarioDataPack } from "@/lib/scenario-data-pack";
-import { prepareReadyScenarioPackage } from "@/lib/scenario-packages-db";
+import {
+  assertScenarioPackageSnapshotBoundForCandidateExposure,
+} from "@/lib/scenario-packages-db";
+import { isGenerationContractIdentityError } from "@/lib/generation-contract-snapshot";
 import { SCENARIO_FORMAT_LABELS } from "@/lib/scenario-taxonomy";
 
 type PublicSearchParams = Record<string, string | string[] | undefined>;
@@ -165,7 +168,7 @@ export function isJobOpenForPublicApplication(job: {
 }
 
 export async function getPublicJobApplyState(jobAnalysisId: string) {
-  let row = await prisma.jobAnalysis.findUnique({
+  const row = await prisma.jobAnalysis.findUnique({
     where: { id: jobAnalysisId },
     include: {
       companyProfile: true,
@@ -180,36 +183,12 @@ export async function getPublicJobApplyState(jobAnalysisId: string) {
   if (!row) return null;
   const status = normalizeJobPublicationStatus(row.publicationStatus);
   if (
-    !row.scenarioPackage &&
-    row.scenarioSuggestions.length > 0 &&
-    (status === "PUBLISHED" || status === "PAUSED")
+    !row.scenarioPackage ||
+    row.scenarioPackage.status !== "PUBLISHED" ||
+    !(await isScenarioPackageTrustedForPublicExposure(row.scenarioPackage))
   ) {
-    try {
-      await prepareReadyScenarioPackage(row.id, {
-        preservePublicationStatus: true,
-        publishPackage: true,
-      });
-      row = await prisma.jobAnalysis.findUnique({
-        where: { id: jobAnalysisId },
-        include: {
-          companyProfile: true,
-          scenarioPackage: true,
-          scenarioSuggestions: {
-            where: { isSelected: true },
-            select: { id: true },
-            take: 1,
-          },
-        },
-      });
-      if (!row) return null;
-    } catch (error) {
-      console.error("[public-jobs] scenario package repair failed", {
-        jobAnalysisId,
-        error,
-      });
-    }
+    return null;
   }
-  if (!row) return null;
   if (isJobOpenForPublicApplication(row)) {
     return { state: "OPEN" as const, job: row as PublicJobApplyRow };
   }
@@ -232,6 +211,7 @@ export async function getPublicJobsDiscovery(
       scenarioPackage: {
         is: {
           status: "PUBLISHED",
+          generationLineageMode: "SNAPSHOT_BOUND",
         },
       },
     },
@@ -242,9 +222,22 @@ export async function getPublicJobsDiscovery(
     },
   });
 
-  const allJobs = rows
-    .filter(isJobOpenForPublicApplication)
-    .map((row) => mapPublicJobListItem(row as PublicJobRow));
+  const verifiedRows = await mapWithConcurrency(
+    rows,
+    4,
+    async (row) =>
+      row.scenarioPackage &&
+      isJobOpenForPublicApplication(row) &&
+      (await isScenarioPackageTrustedForPublicExposure(row.scenarioPackage))
+        ? row
+        : null
+  );
+  const trustedRows = verifiedRows.filter(
+    (row): row is (typeof rows)[number] => row !== null
+  );
+  const allJobs = trustedRows.map((row) =>
+    mapPublicJobListItem(row as PublicJobRow)
+  );
   const jobs = allJobs.filter((job) => matchesDiscoveryFilters(job, filters));
 
   return {
@@ -268,7 +261,7 @@ export async function listPublicJobs(): Promise<PublicJobListItem[]> {
 export async function getPublicJobDetail(
   jobAnalysisId: string
 ): Promise<PublicJobDetail | null> {
-  let row = await prisma.jobAnalysis.findUnique({
+  const row = await prisma.jobAnalysis.findUnique({
     where: { id: jobAnalysisId },
     include: {
       companyProfile: true,
@@ -284,35 +277,12 @@ export async function getPublicJobDetail(
 
   const status = normalizeJobPublicationStatus(row.publicationStatus);
   if (status !== "PUBLISHED" && status !== "PAUSED") return null;
-
   if (
-    !row.scenarioPackage &&
-    row.scenarioSuggestions.length > 0
+    !row.scenarioPackage ||
+    row.scenarioPackage.status !== "PUBLISHED" ||
+    !(await isScenarioPackageTrustedForPublicExposure(row.scenarioPackage))
   ) {
-    try {
-      await prepareReadyScenarioPackage(row.id, {
-        preservePublicationStatus: true,
-        publishPackage: status === "PUBLISHED",
-      });
-      row = await prisma.jobAnalysis.findUnique({
-        where: { id: jobAnalysisId },
-        include: {
-          companyProfile: true,
-          scenarioPackage: true,
-          scenarioSuggestions: {
-            where: { isSelected: true },
-            select: { id: true },
-            take: 1,
-          },
-        },
-      });
-      if (!row) return null;
-    } catch (error) {
-      console.error("[public-jobs] detail scenario package repair failed", {
-        jobAnalysisId,
-        error,
-      });
-    }
+    return null;
   }
 
   return mapPublicJobDetail(
@@ -324,6 +294,49 @@ export async function getPublicJobDetail(
 export async function getPublicJobForApply(jobAnalysisId: string) {
   const state = await getPublicJobApplyState(jobAnalysisId);
   return state?.state === "OPEN" ? state.job : null;
+}
+
+async function isScenarioPackageTrustedForPublicExposure(
+  scenarioPackage: Parameters<
+    typeof assertScenarioPackageSnapshotBoundForCandidateExposure
+  >[0]
+) {
+  try {
+    await assertScenarioPackageSnapshotBoundForCandidateExposure(
+      scenarioPackage
+    );
+    return true;
+  } catch (error) {
+    if (!isGenerationContractIdentityError(error)) throw error;
+    console.error("[public-jobs] scenario package lineage rejected", {
+      scenarioPackageId: scenarioPackage.id,
+      code: error.code,
+    });
+    return false;
+  }
+}
+
+async function mapWithConcurrency<T, R>(
+  values: readonly T[],
+  concurrency: number,
+  mapper: (value: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const output = new Array<R>(values.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(
+    values.length,
+    Math.max(1, Math.floor(concurrency))
+  );
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < values.length) {
+        const index = nextIndex;
+        nextIndex += 1;
+        output[index] = await mapper(values[index] as T, index);
+      }
+    })
+  );
+  return output;
 }
 
 export function resolveCandidateFacingCompanyContext(
@@ -680,14 +693,6 @@ function buildCompanySignals(company: CandidateFacingCompanyContext) {
 function valueRow(label: string, value?: string | null) {
   const cleaned = cleanText(value);
   return cleaned ? { label, value: cleaned } : null;
-}
-
-function cleanSector(value?: string | null) {
-  const cleaned = cleanText(value);
-  if (!cleaned) return null;
-  const normalized = cleaned.toLocaleLowerCase("tr-TR");
-  if (normalized === "other" || normalized === "diğer") return null;
-  return cleaned;
 }
 
 function cleanPublicText(value?: string | null) {

@@ -4,7 +4,7 @@ import type {
 } from "@/lib/work-sample/work-activity-extractor";
 
 export const WORK_SAMPLE_FORMAT_MATRIX_VERSION =
-  "work-sample-format-matrix-v1" as const;
+  "work-sample-format-matrix-v2" as const;
 
 export type CreativeArtifactType =
   | "screen_mock"
@@ -21,7 +21,7 @@ export type CreativeArtifactType =
   | "observability"
   | "infrastructure"
   | "ui_ux"
-  | "testing"
+  | "repro_observation"
   | "architecture"
   | "product_research"
   | "security"
@@ -66,19 +66,19 @@ const ROLE_MATRIX: Record<WorkSampleRoleFamily, RoleMatrixEntry> = {
   },
   BACKEND_ENGINEERING: {
     strategy: "technical_artifact",
-    preferredArtifactTypes: ["api", "code", "database", "testing"],
+    preferredArtifactTypes: ["api", "code", "database", "repro_observation"],
     secondaryArtifactTypes: ["architecture", "observability", "document"],
     preferredScenarioFormats: ["feature_implementation", "api_data_flow_design"],
   },
   FRONTEND_ENGINEERING: {
     strategy: "mixed",
     preferredArtifactTypes: ["screen_mock", "state_cards", "component_audit", "code"],
-    secondaryArtifactTypes: ["testing", "api", "document"],
+    secondaryArtifactTypes: ["repro_observation", "api", "document"],
     preferredScenarioFormats: ["frontend_feature_implementation"],
   },
   FULL_STACK_ENGINEERING: {
     strategy: "mixed",
-    preferredArtifactTypes: ["code", "api", "database", "ui_ux", "testing"],
+    preferredArtifactTypes: ["code", "api", "database", "ui_ux", "repro_observation"],
     secondaryArtifactTypes: ["screen_mock", "state_cards", "architecture"],
     preferredScenarioFormats: ["internal_tool_implementation", "feature_implementation"],
   },
@@ -91,7 +91,7 @@ const ROLE_MATRIX: Record<WorkSampleRoleFamily, RoleMatrixEntry> = {
   DATA_SCIENCE_ML: {
     strategy: "data_first",
     preferredArtifactTypes: ["data", "ai_ml", "document"],
-    secondaryArtifactTypes: ["code", "testing"],
+    secondaryArtifactTypes: ["code", "repro_observation"],
     preferredScenarioFormats: ["model_data_evaluation_case"],
   },
   PRODUCT_MANAGEMENT: {
@@ -120,7 +120,7 @@ const ROLE_MATRIX: Record<WorkSampleRoleFamily, RoleMatrixEntry> = {
   },
   QA_TEST: {
     strategy: "technical_artifact",
-    preferredArtifactTypes: ["testing", "document", "code"],
+    preferredArtifactTypes: ["repro_observation", "document", "code"],
     secondaryArtifactTypes: ["api", "screen_mock"],
     preferredScenarioFormats: ["test_design_case"],
   },
@@ -205,7 +205,7 @@ function sectorSpecificArtifacts(extraction: WorkActivityExtraction): {
   if (extraction.sector === "Gaming") {
     return {
       preferred: extraction.roleFamily === "BACKEND_ENGINEERING" ? ["api", "data", "code"] : ["data", "decision_board"],
-      secondary: ["observability", "testing"],
+      secondary: ["observability", "repro_observation"],
       avoid: [],
       formats: ["game_live_ops_work_sample"],
     };

@@ -8,9 +8,9 @@ import { ROLE } from "@/data/mock/role";
  */
 export function RoleSummary() {
   return (
-    <aside className="rounded-lg border border-border bg-card p-4 shadow-sm">
+    <aside className="rounded-card border border-border bg-card p-5 shadow-card">
       <div className="flex items-start gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-foreground text-background">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
           <Briefcase className="h-4 w-4" />
         </div>
         <div className="min-w-0">

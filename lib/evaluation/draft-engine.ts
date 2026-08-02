@@ -3,6 +3,7 @@ import {
   createDynamicDraftEvaluationWithDebug,
   isDynamicScenarioApplication,
 } from "@/lib/evaluation/dynamic-draft-engine";
+import { EvaluatorExecutionBoundaryError } from "@/lib/evaluator-execution-boundary";
 import {
   parseAiUsageDeclaration,
   summarizeAiUsageDeclaration,
@@ -174,6 +175,8 @@ export type DraftEvaluationResult = {
 
 export type DraftEvaluationOptions = {
   evaluatedRank?: number;
+  /** Explicit calibration-only escape hatch; never use for production scoring. */
+  allowLegacyGenericEvaluationForTest?: boolean;
 };
 
 // Deterministic rubric draft v1. This is local scoring logic, not final AI evaluation.
@@ -189,6 +192,11 @@ export function createDraftEvaluationWithDebug(
   options: DraftEvaluationOptions = {}
 ): DraftEvaluationResult {
   if (isDynamicScenarioApplication(candidate)) {
+    if (options.allowLegacyGenericEvaluationForTest !== true) {
+      throw new EvaluatorExecutionBoundaryError(
+        "EVALUATOR_CONTRACT_UNAVAILABLE"
+      );
+    }
     return createDynamicDraftEvaluationWithDebug(candidate, options);
   }
 

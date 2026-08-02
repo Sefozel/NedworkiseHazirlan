@@ -5,6 +5,7 @@ import type { ScenarioDataPackBuildInput } from "../lib/scenario-work-pack";
 
 type AiArtifactContent = AiWorkPackOutput["artifacts"][number]["content"];
 type AiArtifactRow = AiArtifactContent["rows"][number];
+type ArtifactCellValue = string | number | boolean | null;
 
 export function artifactContent(
   overrides: Partial<AiArtifactContent> = {}
@@ -29,6 +30,8 @@ export function artifactContent(
     fields: [],
     requirements: [],
     testCases: [],
+    reproObservations: [],
+    existingTestCases: [],
     documentSections: [],
     configurationEntries: [],
     logLines: [],
@@ -60,23 +63,14 @@ export function artifactContent(
   };
 }
 
-export function artifactRow(overrides: Partial<AiArtifactRow>): AiArtifactRow {
+export function artifactRow(
+  values: Record<string, ArtifactCellValue>
+): AiArtifactRow {
   return {
-    id: null,
-    asset_id: null,
-    entity_id: null,
-    label: null,
-    month: null,
-    category: null,
-    status: null,
-    notes: null,
-    km_total: null,
-    distance_km: null,
-    fuel_liters: null,
-    liters: null,
-    liters_per_100_km: null,
-    value: null,
-    ...overrides,
+    cells: Object.entries(values).map(([columnId, cellValue]) => ({
+      columnId,
+      cellValue,
+    })),
   };
 }
 
@@ -86,6 +80,9 @@ export function buildAiWorkPackTestInput(
   return {
     jobAnalysisId: "job_ai_work_pack",
     selectedScenarioId: "scenario_ai_work_pack",
+    scenarioDifficulty: "deep",
+    assessmentDurationMinutes: 45,
+    requiredQuestionCount: 4,
     generationKey: "job_ai_work_pack:selected",
     roleFamily: "Full Stack Development",
     scenarioType: "internal_tool_implementation",
@@ -155,13 +152,15 @@ export function buildValidAiWorkPackOutput(
         scope: "monthly_vehicle_usage",
         rationale:
           "Bu eşik yalnızca senaryo çözümü için üretilmiş sentetik bir iş kuralıdır.",
-        candidateVisible: true,
+        candidateVisible: false,
+        sourceRefIds: [],
       },
     ],
     artifacts: [
       {
         id: "art_usage_table",
         type: "data_table",
+        assessmentRole: "current_state_evidence",
         subtype: "monthly_vehicle_usage",
         title: "Aylık araç kullanım verisi",
         candidateDescription:
@@ -172,28 +171,53 @@ export function buildValidAiWorkPackOutput(
           tableName: "monthly_vehicle_usage",
           columns: [
             {
-              name: "asset_id",
-              type: "string",
-              nullable: false,
+              id: "asset_id",
+              label: "Asset ID",
               description: "Sentetik araç kaydı kimliği.",
             },
             {
-              name: "km_total",
-              type: "number",
-              nullable: false,
+              id: "km_total",
+              label: "Toplam kilometre",
               description: "Ay içindeki toplam kilometre.",
             },
             {
-              name: "fuel_liters",
-              type: "number",
-              nullable: false,
+              id: "fuel_liters",
+              label: "Yakıt litresi",
               description: "Ay içindeki toplam yakıt litre bilgisi.",
+            },
+            {
+              id: "liters_per_100_km",
+              label: "100 km başına litre",
+              description: "Sentetik tüketim metriği.",
+            },
+            {
+              id: "status",
+              label: "Durum",
+              description: "Sentetik gözden geçirme durumu.",
             },
           ],
           rows: [
-            artifactRow({ asset_id: "asset-alpha", km_total: 320, fuel_liters: 50.4 }),
-            artifactRow({ asset_id: "asset-beta", km_total: 410, fuel_liters: 52 }),
-            artifactRow({ asset_id: "asset-gamma", km_total: 280, fuel_liters: 44.8 }),
+            artifactRow({
+              asset_id: "asset-alpha",
+              km_total: 320,
+              fuel_liters: 50.4,
+              liters_per_100_km: 15.8,
+              status: "needs_review",
+            }),
+            artifactRow({
+              asset_id: "asset-beta",
+              km_total: 410,
+              fuel_liters: 52,
+              liters_per_100_km: 12.7,
+              status: "ok",
+            }),
+            artifactRow({
+              asset_id: "asset-gamma",
+              km_total: 280,
+              fuel_liters: 44.8,
+              liters_per_100_km: 16,
+              status: "needs_review",
+            }),
           ],
         }),
         referencedEntityIds: ["monthly_vehicle_usage"],
@@ -204,6 +228,7 @@ export function buildValidAiWorkPackOutput(
       {
         id: "art_api_contract",
         type: "api_contract",
+        assessmentRole: "current_state_evidence",
         subtype: "rest_summary_endpoint",
         title: "Kullanım özeti API sözleşmesi",
         candidateDescription:
@@ -219,10 +244,7 @@ export function buildValidAiWorkPackOutput(
             "200 body: { rows: monthly usage rows with review status, summary: counts by status }",
           errorResponseSchema:
             "400 body: { code: 'INVALID_FILTER', message: 'month veya assetId filtreleri geçersiz.' }",
-          notes: [
-            "Aday tarih ve asset filtresini validate etmelidir.",
-            "Endpoint yalnızca internal panel içindir.",
-          ],
+          notes: [],
         }),
         referencedEntityIds: ["monthly_vehicle_usage"],
         referencedFieldIds: ["month", "assetId"],
@@ -232,6 +254,7 @@ export function buildValidAiWorkPackOutput(
       {
         id: "art_db_schema",
         type: "database_schema",
+        assessmentRole: "current_state_evidence",
         subtype: "relational_schema",
         title: "İlişkisel veri modeli",
         candidateDescription:
@@ -261,6 +284,7 @@ export function buildValidAiWorkPackOutput(
       {
         id: "art_ui_states",
         type: "ui_state_matrix",
+        assessmentRole: "current_state_evidence",
         subtype: "react_panel_states",
         title: "Panel durum matrisi",
         candidateDescription:
@@ -296,36 +320,44 @@ export function buildValidAiWorkPackOutput(
       },
       {
         id: "art_test_cases",
-        type: "test_cases",
+        type: "repro_observation",
+        assessmentRole: "raw_failure_evidence",
         subtype: "validation_cases",
         title: "Validasyon testleri",
         candidateDescription:
-          "API, metric ve UI state için temel test beklentileri.",
+          "API, metric ve UI state sorunlarını yeniden üretmek için factual gözlemler.",
         mimeType: "application/json",
         fileName: "usage-tests.json",
         content: artifactContent({
-          requirements: [
-            "Geçersiz ay filtresi hata döndürür.",
-            "Eşik üstü kayıt needs_review olur.",
-            "Boş veri seti UI'da empty state üretir.",
-          ],
-          testCases: [
+          reproObservations: [
             {
-              id: "tc_invalid_month",
+              observationId: "repro_invalid_month",
               input: "month=invalid",
-              expected: "INVALID_FILTER",
+              steps: ["Open the usage panel.", "Submit month=invalid."],
+              observedBehavior: "The API returns INVALID_FILTER.",
+              environment: "Synthetic staging",
+              expectedBehavior: "Invalid month input should produce a stable validation response.",
+              sourceRef: "art_api_contract",
               notes: null,
             },
             {
-              id: "tc_threshold",
+              observationId: "repro_threshold",
               input: "asset-alpha row",
-              expected: "asset-alpha needs_review",
+              steps: ["Load asset-alpha.", "Open the usage summary."],
+              observedBehavior: "asset-alpha is marked needs_review.",
+              environment: "Synthetic staging",
+              expectedBehavior: "The same row should retain a consistent review state.",
+              sourceRef: "art_usage_table",
               notes: null,
             },
             {
-              id: "tc_empty",
+              observationId: "repro_empty",
               input: "no matching rows",
-              expected: "empty state",
+              steps: ["Choose a filter with no matching rows."],
+              observedBehavior: "The panel shows the empty state.",
+              environment: "Synthetic staging",
+              expectedBehavior: "No matching rows should be represented consistently.",
+              sourceRef: "art_ui_states",
               notes: null,
             },
           ],
@@ -350,6 +382,22 @@ export function buildValidAiWorkPackOutput(
         referencedArtifactIds: ["art_usage_table"],
         referencedEvidenceIds: ["rule_review_threshold"],
         measuredCapabilityIds: ["metric_consistency", "data_validation"],
+        rubricCriteria: [
+          {
+            id: "criterion_data_metric",
+            capabilityId: "metric_consistency",
+            evidenceRefs: [
+              { artifactId: "art_usage_table", fieldId: "fuel_liters" },
+              { artifactId: "art_usage_table", fieldId: "km_total" },
+            ],
+            strongSignal:
+              "Aday tüketim hesabını tablodaki fuel_liters ve km_total değerleriyle gösterir.",
+            weakSignal:
+              "Aday metriği söyler fakat tablodaki alanlarla hesabı ilişkilendirmez.",
+            disqualifyingError:
+              "Aday candidate-visible tabloda bulunmayan değerlerle kesin hesap sonucu üretir.",
+          },
+        ],
       },
       {
         id: "q_api_design",
@@ -364,6 +412,22 @@ export function buildValidAiWorkPackOutput(
         referencedArtifactIds: ["art_api_contract", "art_db_schema"],
         referencedEvidenceIds: ["rule_review_threshold"],
         measuredCapabilityIds: ["rest_api_design", "error_handling"],
+        rubricCriteria: [
+          {
+            id: "criterion_api_contract",
+            capabilityId: "rest_api_design",
+            evidenceRefs: [
+              { artifactId: "art_api_contract", fieldId: "path" },
+              { artifactId: "art_api_contract", fieldId: "query" },
+            ],
+            strongSignal:
+              "Aday endpoint yolunu ve mevcut request sözleşmesini kullanarak doğrulama sınırını açıklar.",
+            weakSignal:
+              "Aday genel bir API önerir fakat mevcut endpoint sözleşmesine bağlamaz.",
+            disqualifyingError:
+              "Aday materyalde olmayan endpoint veya response alanlarını gerçekmiş gibi sunar.",
+          },
+        ],
       },
       {
         id: "q_ui_flow",
@@ -378,6 +442,22 @@ export function buildValidAiWorkPackOutput(
         referencedArtifactIds: ["art_ui_states", "art_usage_table"],
         referencedEvidenceIds: [],
         measuredCapabilityIds: ["frontend_state", "user_feedback"],
+        rubricCriteria: [
+          {
+            id: "criterion_ui_state",
+            capabilityId: "frontend_state",
+            evidenceRefs: [
+              { artifactId: "art_ui_states", fieldId: "states" },
+              { artifactId: "art_usage_table", fieldId: "status" },
+            ],
+            strongSignal:
+              "Aday mevcut state kayıtlarını status alanıyla ilişkilendirerek UI davranışını gerekçelendirir.",
+            weakSignal:
+              "Aday state adlarını sıralar fakat veri bağını açıklamaz.",
+            disqualifyingError:
+              "Aday candidate evidence ile çelişen tamamlanmış UI davranışı uydurur.",
+          },
+        ],
       },
       {
         id: "q_tests",
@@ -392,6 +472,21 @@ export function buildValidAiWorkPackOutput(
         referencedArtifactIds: ["art_test_cases", "art_api_contract"],
         referencedEvidenceIds: ["rule_review_threshold"],
         measuredCapabilityIds: ["test_thinking"],
+        rubricCriteria: [
+          {
+            id: "criterion_test_plan",
+            capabilityId: "test_thinking",
+            evidenceRefs: [
+              { artifactId: "art_test_cases", fieldId: "observedBehavior" },
+            ],
+            strongSignal:
+              "Aday mevcut test case kayıtlarından sınır durumları türetir.",
+            weakSignal:
+              "Aday genel test başlıkları verir fakat mevcut case kayıtlarını kullanmaz.",
+            disqualifyingError:
+              "Aday çalıştırılmamış testleri başarılı sonuçlanmış gibi raporlar.",
+          },
+        ],
       },
     ],
     ownershipPrompts: [
@@ -411,9 +506,12 @@ export function buildValidAiWorkPackOutput(
         description:
           "Aday liters_per_100_km değerini fuel_liters / km_total * 100 formülüyle türetir ve 14.5 üzerini needs_review olarak işaretler.",
         derivationMode: "calculate",
-        requiredArtifactIds: ["art_usage_table"],
-        requiredFields: ["km_total", "fuel_liters", "liters_per_100_km"],
-        requiredRules: ["rule_review_threshold"],
+        requiredEvidenceRefs: [
+          { artifactId: "art_usage_table", fieldId: "km_total" },
+          { artifactId: "art_usage_table", fieldId: "fuel_liters" },
+          { artifactId: "art_usage_table", fieldId: "liters_per_100_km" },
+        ],
+        requiredRuleIds: ["rule_review_threshold"],
         candidateVisible: false,
       },
       {
@@ -421,9 +519,10 @@ export function buildValidAiWorkPackOutput(
         description:
           "Aday month ve assetId filtrelerinde validasyon ve kullanıcıya sade hata davranışı önerir.",
         derivationMode: "explain",
-        requiredArtifactIds: ["art_api_contract"],
-        requiredFields: ["month", "assetId"],
-        requiredRules: [],
+        requiredEvidenceRefs: [
+          { artifactId: "art_api_contract", fieldId: "query" },
+        ],
+        requiredRuleIds: [],
         candidateVisible: false,
       },
     ],

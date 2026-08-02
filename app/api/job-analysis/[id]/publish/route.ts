@@ -9,6 +9,7 @@ import {
   JobPublicationError,
   publishJobAnalysis,
 } from "@/lib/job-publication";
+import { syncListingToNedwork } from "@/lib/nedwork-bridge/sync-listing";
 
 export async function POST(
   _request: Request,
@@ -31,6 +32,7 @@ export async function POST(
       jobAnalysisId: params.id,
       companyProfileId: auth.companyProfileId,
     });
+    await syncListingToNedwork(job.id);
 
     return NextResponse.json({
       ok: true,

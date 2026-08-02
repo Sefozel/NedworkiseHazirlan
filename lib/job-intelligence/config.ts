@@ -1,16 +1,12 @@
-import {
-  cleanEnv,
-  resolveAiScenarioApiKey,
-} from "@/lib/ai-scenario-generation/env";
+import { resolveAiScenarioApiKey } from "@/lib/ai-scenario-generation/env";
 import {
   JOB_INTELLIGENCE_PROMPT_VERSION,
   JOB_INTELLIGENCE_SCHEMA_VERSION,
   type JobIntelligenceConfig,
   type JobIntelligenceMode,
 } from "@/lib/job-intelligence/types";
+import { getNedaOpenAiLanePolicy } from "@/lib/openai-model-policy";
 
-const DEFAULT_MODEL = "gpt-5.4-mini";
-const DEFAULT_REASONING_EFFORT = "medium";
 const DEFAULT_MAX_OUTPUT_TOKENS = 25_000;
 const DEFAULT_TIMEOUT_MS = 90_000;
 
@@ -24,12 +20,11 @@ export function getJobIntelligenceConfig(
   const timeoutMs = Number(
     env.JOB_INTELLIGENCE_TIMEOUT_MS ?? DEFAULT_TIMEOUT_MS
   );
+  const lanePolicy = getNedaOpenAiLanePolicy("JOB_INTELLIGENCE");
   return {
     mode,
-    model: cleanEnv(env.JOB_INTELLIGENCE_MODEL) ?? DEFAULT_MODEL,
-    reasoningEffort: normalizeReasoningEffort(
-      env.JOB_INTELLIGENCE_REASONING_EFFORT
-    ),
+    model: lanePolicy.model,
+    reasoningEffort: lanePolicy.reasoningEffort,
     maxOutputTokens:
       Number.isFinite(maxOutputTokens) && maxOutputTokens > 0
         ? Math.floor(maxOutputTokens)
@@ -56,19 +51,4 @@ function normalizeMode(
   if (value === "shadow") return "shadow";
   if (value === "off") return "off";
   return nodeEnv === "production" ? "off" : "off";
-}
-
-function normalizeReasoningEffort(
-  value: string | undefined
-): JobIntelligenceConfig["reasoningEffort"] {
-  const normalized = value?.trim().toLowerCase();
-  if (
-    normalized === "minimal" ||
-    normalized === "low" ||
-    normalized === "medium" ||
-    normalized === "high"
-  ) {
-    return normalized;
-  }
-  return DEFAULT_REASONING_EFFORT;
 }

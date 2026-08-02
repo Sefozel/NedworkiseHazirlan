@@ -719,7 +719,7 @@ function TechnicalGithubSection({ candidate }: { candidate: CandidateApplication
               : "Proje notu paylaşılmadı."}
           </p>
         </div>
-        <div className="rounded-lg border border-amber-100 bg-amber-50/60 dark:bg-amber-900/20 p-3 text-amber-900 dark:text-amber-200">
+        <div className="rounded-lg border border-amber-100 bg-amber-50/60 dark:bg-amber-900/20 p-3 text-amber-900 dark:text-amber-200 dark:border-amber-900/50">
           <p className="text-xs font-semibold uppercase tracking-wide opacity-75">
             Teknik not
           </p>
@@ -1035,7 +1035,7 @@ function DecisionHeader({
   );
 
   return (
-    <Card className="print-card overflow-hidden border-border bg-slate-50/70 dark:bg-slate-800/40 shadow-elevated">
+    <Card className="print-card overflow-hidden border-border bg-muted/70 shadow-elevated">
       <div>
         {/* Verdict bandı — segment-renkli üst şerit */}
         <div
@@ -1095,7 +1095,7 @@ function DecisionHeader({
         </div>
 
         {/* KPI ızgarası — karar göstergeleri (renk = anlam, üst şerit tone) */}
-        <div className="grid grid-cols-2 gap-px border-y border-border bg-slate-200 dark:bg-slate-700 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-px border-y border-border bg-muted sm:grid-cols-3 lg:grid-cols-5">
           {decisionIndicators.map((indicator, index) => {
             const cat =
               categoryStyles[
@@ -1148,7 +1148,7 @@ function DecisionHeader({
           />
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-border bg-slate-50/70 dark:bg-slate-800/40 px-5 py-3 lg:px-6">
+        <div className="flex flex-col gap-3 border-t border-border bg-muted/70 px-5 py-3 lg:px-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs leading-relaxed text-muted-foreground">
               <span className="font-medium text-foreground">
@@ -1192,7 +1192,7 @@ function ThirtySecondDecisionSummary({
 
   return (
     <div className="print-card mt-4 max-w-3xl overflow-hidden rounded-xl border border-sky-200 bg-card shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-200 bg-sky-100/70 dark:bg-sky-900/30 px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-200 bg-sky-100/70 dark:bg-sky-900/30 px-4 py-2.5 dark:border-sky-900/50">
         <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-200">
           <Brain className="h-3.5 w-3.5" />
           Görüşme Kararı
@@ -1206,7 +1206,7 @@ function ThirtySecondDecisionSummary({
           {summary.recommendation}
         </p>
       </div>
-      <div className="mt-3 grid gap-px bg-slate-200 dark:bg-slate-700 sm:grid-cols-2">
+      <div className="mt-3 grid gap-px bg-muted sm:grid-cols-2">
         {items.map((item) => {
           const cat = categoryStyles[item.category];
           return (
@@ -1276,7 +1276,7 @@ function ProfileFitSummaryCard({
                 href={link.href}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 rounded-full border border-sky-100 bg-sky-50/70 dark:bg-sky-900/25 px-2 py-1 text-[11px] font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-100 dark:bg-sky-900/30"
+                className="inline-flex items-center gap-1 rounded-full border border-sky-100 bg-sky-50/70 dark:bg-sky-900/25 px-2 py-1 text-[11px] font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-100 dark:bg-sky-900/30 dark:border-sky-900/50"
               >
                 <Github className="h-3 w-3" />
                 {link.label}
@@ -1322,7 +1322,7 @@ function ProfileFitChipList({
   const className =
     tone === "evidence"
       ? "border-border bg-card text-foreground"
-      : "border-amber-100 bg-amber-50/55 dark:bg-amber-900/20 text-amber-900 dark:text-amber-200";
+      : "border-amber-100 bg-amber-50/55 dark:bg-amber-900/20 text-amber-900 dark:text-amber-200 dark:border-amber-900/50";
   return (
     <div className="flex flex-wrap gap-1.5">
       {items.map((item) => (
@@ -1343,7 +1343,7 @@ function ReferenceDetailsDisclosure({
   disclosure: CandidateReferenceDisclosure;
 }) {
   return (
-    <details className="mt-2 rounded-lg border border-border bg-slate-50/45 dark:bg-slate-800/40">
+    <details className="mt-2 rounded-lg border border-border bg-muted/50">
       <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-foreground">
         Referans detayını görüntüle
       </summary>
@@ -1846,7 +1846,7 @@ function ReportDetailGroup({
           )
         )}
       </div>
-      <div className="bg-slate-50/60 dark:bg-slate-800/40 p-4">{children}</div>
+      <div className="bg-muted/60 p-4">{children}</div>
     </section>
   );
 }
@@ -1988,7 +1988,7 @@ function ProjectEvidenceSummary({ candidate }: { candidate: CandidateApplication
         : "GitHub/proje kanıtı paylaşılmadı. Görüşmede kısa bir proje örneği ve adayın kendi katkısı istenmeli.";
 
   return (
-    <div className="rounded-lg border border-border bg-slate-50/45 dark:bg-slate-800/40 p-3">
+    <div className="rounded-lg border border-border bg-muted/50 p-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2">
           <Github className="mt-0.5 h-4 w-4 text-sky-700 dark:text-sky-200" />
@@ -2674,11 +2674,11 @@ function CandidateInterviewQuestionCards({
 
 function MissingTechnicalEvidenceCallout() {
   return (
-    <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/45 dark:bg-amber-900/20 p-3">
+    <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/45 dark:bg-amber-900/20 p-3 dark:border-amber-900/50">
       <div className="flex items-start gap-2">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-200" />
         <div>
-          <p className="text-sm font-semibold text-amber-950">
+          <p className="text-sm font-semibold text-amber-950 dark:text-amber-200">
             Yazılı teknik kanıt eksik
           </p>
           <p className="mt-1 text-xs leading-relaxed text-amber-950/80">
@@ -2706,7 +2706,7 @@ function QuestionCard({
     <div
       className={`h-auto min-h-0 rounded-lg border p-3 shadow-xs ${
         featured
-          ? "border-sky-200 bg-sky-50/60 dark:bg-sky-900/25"
+          ? "border-sky-200 bg-sky-50/60 dark:bg-sky-900/25 dark:border-sky-900/50"
           : "border-border bg-card"
       }`}
     >
@@ -2870,7 +2870,7 @@ function EvidenceConfidencePanel({
   const toVerify = buildEvidenceToVerify(candidate, report);
 
   return (
-    <div className="rounded-lg border border-border bg-slate-50/45 dark:bg-slate-800/40 p-3">
+    <div className="rounded-lg border border-border bg-muted/50 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-emerald-600" />

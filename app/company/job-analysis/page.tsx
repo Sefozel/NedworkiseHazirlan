@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
 
 export default async function CompanyJobAnalysisPage() {
   const { session } = await requireCompanyUser("/company/job-analysis");
-  const companyName = session.user.companyMemberships[0]?.companyProfile.companyName;
+  const companyProfile = session.user.companyMemberships[0]?.companyProfile;
+  const companyName = companyProfile?.companyName;
   return (
     <CompanyShell
       breadcrumbs={[
@@ -28,7 +29,10 @@ export default async function CompanyJobAnalysisPage() {
         description="Firma ve rol bağlamını girin. NEDA, ölçülmesi gereken alanları önerir ve senaryo paketi için brief hazırlar."
       />
 
-      <JobAnalysisWizard initialCompanyName={companyName} />
+      <JobAnalysisWizard
+        initialCompanyName={companyName}
+        initialCompanySector={companyProfile?.sector}
+      />
     </CompanyShell>
   );
 }

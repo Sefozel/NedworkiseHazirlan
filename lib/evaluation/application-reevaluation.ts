@@ -3,6 +3,10 @@ import path from "node:path";
 import { prisma } from "@/lib/prisma";
 import { getCandidateById } from "@/lib/candidates-db";
 import { runFreshDraftEvaluation } from "@/lib/evaluation/run-draft-evaluation";
+import {
+  isEvaluatorExecutionBoundaryError,
+  EVALUATOR_REQUIRED_ACTION,
+} from "@/lib/evaluator-execution-boundary";
 import type { CandidateApplication, Evaluation } from "@/types";
 
 export type ApplicationReevaluationRisk =
@@ -20,6 +24,7 @@ export type CompatibilityWarning = {
     | "SCENARIO_PACKAGE_MISMATCH"
     | "RUBRIC_VERSION_CHANGED"
     | "COMPONENT_DATA_MISSING"
+    | "EVALUATOR_CONTRACT_UNAVAILABLE"
     | "MODULE_WEIGHT_CHANGED"
     | "ANSWER_QUALITY_GATE_CHANGED";
   severity: "LOW" | "MEDIUM" | "HIGH";
@@ -215,13 +220,45 @@ export async function createApplicationReevaluationDryRun({
       continue;
     }
 
-    const fresh = runFreshDraftEvaluation(candidate, {
-      testMode: true,
-      forceFresh: true,
-      ignoreStoredEvaluation: true,
-      persist: false,
-      skipExternalAI: true,
-    });
+    let fresh;
+    try {
+      fresh = runFreshDraftEvaluation(candidate, {
+        testMode: true,
+        forceFresh: true,
+        ignoreStoredEvaluation: true,
+        persist: false,
+        skipExternalAI: true,
+      });
+    } catch (error) {
+      if (!isEvaluatorExecutionBoundaryError(error)) throw error;
+      const skipped = buildSkippedDrift(
+        row.id,
+        row.fullName,
+        generatedAt,
+        relatedRegressionRunId
+      );
+      skipped.scenarioPackageId = row.scenarioPackageId;
+      skipped.likelyReason =
+        "Generic draft scoring was blocked because a section-scoped evaluator contract was unavailable.";
+      skipped.compatibilityWarnings = [
+        {
+          code: "EVALUATOR_CONTRACT_UNAVAILABLE",
+          severity: "HIGH",
+          message:
+            "Bu başvuru soru-bazlı evaluator sözleşmesi olmadan otomatik olarak yeniden puanlanamaz.",
+          evidence: {
+            evaluatorCode: error.code,
+            requiredAction: EVALUATOR_REQUIRED_ACTION,
+          },
+          recommendedAction: "do_not_update_without_review",
+        },
+      ];
+      skipped.highestCompatibilitySeverity = "HIGH";
+      skipped.recommendedAction = "do_not_update_without_review";
+      skipped.needsReview = true;
+      applicationDrifts.push(skipped);
+      continue;
+    }
     const job = row.jobAnalysisId ? jobMap.get(row.jobAnalysisId) : undefined;
     const storedDebug = parseJsonObject(row.evaluation.rubricDebugJson);
     const stored = snapshotStoredEvaluation(row.evaluation, storedDebug);

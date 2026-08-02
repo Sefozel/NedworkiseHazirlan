@@ -1,9 +1,9 @@
 import type { AiScenarioConfig } from "@/lib/ai-scenario-generation/types";
+import { getNedaOpenAiLanePolicy } from "@/lib/openai-model-policy";
 
-const DEFAULT_MODEL = "gpt-4.1";
 const DEFAULT_LIMIT = 3;
 const DEFAULT_PROVIDER = "openai";
-const DEFAULT_PROMPT_VERSION = "ai-scenario-generation-v1";
+const DEFAULT_PROMPT_VERSION = "ai-scenario-generation-v2";
 const DEFAULT_SCHEMA_VERSION = "1";
 const DEFAULT_TIMEOUT_MS = 60000;
 
@@ -19,11 +19,12 @@ export function getAiScenarioGenerationConfig(
       env.AI_SCENARIO_TIMEOUT_MS ??
       DEFAULT_TIMEOUT_MS
   );
-  const configuredModel = env.AI_SCENARIO_MODEL || DEFAULT_MODEL;
   const apiKey = resolveAiScenarioApiKey(env);
+  const lanePolicy = getNedaOpenAiLanePolicy("SCENARIO_SUGGESTIONS");
   return {
     provider: provider === "openai" ? "openai" : "disabled",
-    model: configuredModel === "gpt-4.1-mini" ? DEFAULT_MODEL : configuredModel,
+    model: lanePolicy.model,
+    reasoningEffort: lanePolicy.reasoningEffort,
     maxGenerationsPerAnalysis:
       Number.isFinite(maxGenerations) && maxGenerations > 0
         ? Math.floor(maxGenerations)

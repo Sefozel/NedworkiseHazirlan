@@ -2,45 +2,63 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Sparkles } from "lucide-react";
+import { NedaLogo } from "@/components/brand/neda-logo";
 import { FlowProgress } from "@/components/candidate/flow-progress";
 import { RoleSummary } from "@/components/candidate/role-summary";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { nedworkUrl } from "@/lib/site-config";
 
-export function ApplyLayoutShell({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+/**
+ * Aday başvuru akışının kabuğu — bu ekran projenin çıkış noktasıydı: aday
+ * Nedwork'te "Başvur"a basınca buraya düşüyor ve o ana kadar hiçbir marka
+ * işareti yoktu.
+ *
+ * `data-density="reading"`: aday yüzeyi okuma ritmini korur, panel yoğunluğuna
+ * geçmez (tasarım sistemi §4). Adayın gördüğü her yüzey için geçerli kural.
+ *
+ * Marka kilidi burada `partner="link"` — adayın nereden geldiğini görmesi ve
+ * geri dönebilmesi için. Adres env'den; tanımlı değilse düz metne düşer.
+ */
+export function ApplyLayoutShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
   const isDynamicScenarioFlow = pathname.startsWith("/apply/scenario/");
+  const partnerHref = nedworkUrl() ?? undefined;
 
   return (
-    <div className="app-canvas min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-border bg-card/85 backdrop-blur supports-[backdrop-filter]:bg-card/70">
-        <div className="container flex h-16 items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 font-semibold">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-foreground text-background">
-              <Sparkles className="h-4 w-4" />
-            </span>
-            <span className="text-base">NEDWORK İşeHazır</span>
-            <span className="hidden text-xs font-normal text-muted-foreground sm:inline">
+    <div data-density="reading" className="app-canvas min-h-screen">
+      <header className="no-print sticky top-0 z-30 border-b border-border bg-card/85 backdrop-blur supports-[backdrop-filter]:bg-card/70">
+        <div className="container flex h-16 items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Link href="/" className="flex items-center">
+              <NedaLogo
+                partner={partnerHref ? "link" : "text"}
+                partnerHref={partnerHref}
+              />
+            </Link>
+            <span className="hidden truncate text-b4 text-muted-foreground md:inline">
               {isDynamicScenarioFlow
                 ? "· Teknik başvuru"
                 : "· Product Frontend Developer başvurusu"}
             </span>
-          </Link>
-          <Link
-            href="/"
-            className="text-xs text-muted-foreground hover:text-foreground"
-          >
-            Çıkış
-          </Link>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <ThemeToggle />
+            {/* Etiket bilerek "Çıkış" değil: burası oturumu kapatmıyor, akıştan
+                çıkarıyor. "Çıkış" adaya oturumunun sonlandığını düşündürüyordu. */}
+            <Link
+              href="/"
+              className="rounded-md px-2.5 py-1.5 text-b4 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              Akıştan ayrıl
+            </Link>
+          </div>
         </div>
       </header>
 
       {!isDynamicScenarioFlow && (
         <div className="container py-6">
-          <div className="rounded-lg border border-border bg-card p-4 shadow-sm sm:p-5">
+          <div className="rounded-card border border-border bg-card p-4 shadow-card sm:p-5">
             <FlowProgress />
           </div>
         </div>
@@ -53,7 +71,7 @@ export function ApplyLayoutShell({
           <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
             <div className="min-w-0">{children}</div>
             <div className="order-first lg:order-last">
-              <div className="lg:sticky lg:top-6">
+              <div className="lg:sticky lg:top-24">
                 <RoleSummary />
               </div>
             </div>

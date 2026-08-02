@@ -13,22 +13,22 @@ import {
   type ApprovedEvaluationPlan,
   type EvaluationIntent,
 } from "@/lib/evaluation-framework/types";
+import type {
+  CompanyResearchResult,
+  ReconciledJobContext,
+} from "@/lib/company-research";
+import {
+  JOB_SECTOR_SOURCES,
+  type JobSectorSelection,
+} from "@/lib/job-sector-selection";
+import {
+  LEGACY_COMPATIBLE_SECTOR_LABELS,
+  type LegacySectorLabel,
+  type SectorCatalogLabel,
+} from "@/lib/sector-catalog";
 
-export const SECTORS = [
-  "AI / ML",
-  "Gaming",
-  "SaaS",
-  "Software / Technology",
-  "E-commerce",
-  "Fintech",
-  "Telecom",
-  "Logistics",
-  "Marketplace",
-  "EdTech",
-  "HealthTech",
-  "Internal Tools",
-  "Other",
-] as const;
+export const SECTORS = LEGACY_COMPATIBLE_SECTOR_LABELS;
+export type LegacyCompatibleSectorLabel = SectorCatalogLabel | LegacySectorLabel;
 
 export const ROLE_FAMILIES = [
   "Frontend",
@@ -170,7 +170,7 @@ export const importContextSchema = z
   .object({
     importedCompanyName: z.string().trim().optional().default(""),
     originalSectorLabel: z.string().trim().optional().default(""),
-    canonicalSector: z.enum(SECTORS).optional(),
+    canonicalSector: z.string().trim().max(100).optional(),
     sectorMappingReason: z.string().trim().optional().default(""),
     scenarioFocus: z.string().trim().optional().default(""),
     useImportedCompanyContext: z.boolean().optional().default(false),
@@ -234,7 +234,14 @@ export const practicalHiringInfoSchema = z
 
 export const jobAnalysisInputSchema = z.object({
   companyName: z.string().trim().min(1),
-  sector: z.enum(SECTORS),
+  sector: z.string().trim().max(100).optional().default(""),
+  sectorSelection: z
+    .object({
+      source: z.enum(JOB_SECTOR_SOURCES),
+      catalogId: z.string().trim().nullable().optional().default(null),
+      label: z.string().max(120).optional().default(""),
+    })
+    .optional(),
   productType: z.string().trim().min(1),
   targetUsers: z.string().trim().min(1),
   companyDescription: z.string().trim().min(1),
@@ -269,6 +276,8 @@ export const jobAnalysisInputSchema = z.object({
   practicalHiringInfo: practicalHiringInfoSchema,
   importContext: importContextSchema,
   roleIntelligenceSnapshot: z.unknown().optional(),
+  companyResearch: z.unknown().optional(),
+  reconciledContext: z.unknown().optional(),
   aiJobAnalysisDraft: z.unknown().optional(),
   aiJobAnalysisRunId: z.string().trim().optional(),
   evaluationIntent: z.enum(EVALUATION_INTENTS).default("balanced_evidence"),
@@ -283,8 +292,10 @@ export type JobAnalysisInput = Omit<
   | "approvedEvaluationPlan"
   | "aiEvaluationPlanDraft"
   | "englishAssessmentMode"
+  | "sectorSelection"
 > & {
   englishAssessmentMode?: ParsedJobAnalysisInput["englishAssessmentMode"];
+  sectorSelection?: JobSectorSelection;
   evaluationIntent?: ParsedJobAnalysisInput["evaluationIntent"];
   approvedEvaluationPlan?: ApprovedEvaluationPlan;
   aiEvaluationPlanDraft?: unknown;
@@ -317,6 +328,7 @@ export type JobAnalysisOutput = {
 export type ScenarioBrief = {
   companyName: string;
   sector: string;
+  sectorSelection?: JobSectorSelection;
   productType: string;
   targetUsers: string;
   roleFamily: string;
@@ -330,6 +342,9 @@ export type ScenarioBrief = {
     canonicalRole?: string;
     avoidAreas?: string[];
   };
+  companyResearch?: CompanyResearchResult;
+  reconciledContext?: ReconciledJobContext;
+  scenarioGuardrails?: string[];
   problemContext: string[];
   measuredSkillAreas: string[];
   testedSkills: string[];
@@ -580,6 +595,7 @@ function buildScenarioBriefJson({
   return {
     companyName: input.companyName,
     sector: input.sector,
+    sectorSelection: input.sectorSelection,
     productType: input.productType,
     targetUsers: input.targetUsers,
     roleFamily: input.roleFamily,
@@ -589,6 +605,15 @@ function buildScenarioBriefJson({
     scenarioPreference: input.scenarioPreference,
     recommendedScenarioType,
     scenarioContext: scenarioDirection.context,
+    companyResearch: isCompanyResearchResult(input.companyResearch)
+      ? input.companyResearch
+      : undefined,
+    reconciledContext: isReconciledJobContext(input.reconciledContext)
+      ? input.reconciledContext
+      : undefined,
+    scenarioGuardrails: isReconciledJobContext(input.reconciledContext)
+      ? input.reconciledContext.scenarioGuardrails
+      : undefined,
     problemContext: businessProblems,
     measuredSkillAreas: criticalSkillAtlasAreas,
     testedSkills,
@@ -624,6 +649,10 @@ function buildScenarioBriefText({
   return [
     `${input.jobTitle} rolü için ${input.seniority} seviyesine uygun, ${input.candidateTimeLimit} içinde tamamlanabilecek bir ${recommendedScenarioType.toLowerCase()} hazırlanmalı.`,
     `Firma bağlamı: ${input.sector} / ${input.productType}. Senaryo yönü: ${scenarioDirection.context}.`,
+    isReconciledJobContext(input.reconciledContext) &&
+    input.reconciledContext.scenarioGuardrails.length
+      ? `Context guardrails: ${input.reconciledContext.scenarioGuardrails.join(" ")}`
+      : "",
     `Ölçülecek ana alanlar: ${criticalSkillAtlasAreas.join(", ")}.`,
     `Test edilecek yetenekler: ${testedSkills.join(", ")}. Destekleyici yetenekler profil bağlamı olarak okunmalı: ${supportingSkills.join(", ") || "belirtilmedi"}.`,
     `Başarı tanımı: ${input.successDefinition}`,
@@ -631,6 +660,19 @@ function buildScenarioBriefText({
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+function isCompanyResearchResult(value: unknown): value is CompanyResearchResult {
+  return value !== null && typeof value === "object" && "status" in value;
+}
+
+function isReconciledJobContext(value: unknown): value is ReconciledJobContext {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "roleContextType" in value &&
+    "scenarioGuardrails" in value
+  );
 }
 
 function recommendTestedSkills(input: JobAnalysisInput) {

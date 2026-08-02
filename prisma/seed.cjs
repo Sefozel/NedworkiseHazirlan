@@ -1076,7 +1076,7 @@ function parseSeedJson(value, fallback) {
   }
 }
 
-async function createDemoScenarioPackage(jobAnalysis, companyProfile) {
+async function createDemoScenarioSuggestion(jobAnalysis, companyProfile) {
   const scenarioBrief = parseSeedJson(jobAnalysis.scenarioBriefJson, {});
   const isSenior = jobAnalysis.seniority === "Senior";
   const problemContext =
@@ -1163,8 +1163,8 @@ async function createDemoScenarioPackage(jobAnalysis, companyProfile) {
     `${companyProfile.companyName}, ${companyProfile.sector} alanında ${companyProfile.productType} bağlamında demo değerlendirme yürütür.`;
   const rubricProfile = `${jobAnalysis.roleFamily}_${companyProfile.sector}_${jobAnalysis.seniority}`;
   const companyExplanation =
-    "Bu kayıt, NEDA demo seed akışında job analysis, scenario suggestion, scenario package ve aday rapor ilişkilerini stabil tutmak için oluşturulur.";
-  const suggestion = await prisma.scenarioSuggestion.create({
+    "Bu kayıt, NEDA demo seed akışında job analysis ve seçili scenario suggestion ilişkisini stabil tutmak için oluşturulur; publishable package üretmez.";
+  await prisma.scenarioSuggestion.create({
     data: {
       jobAnalysisId: jobAnalysis.id,
       variant: "seed-demo",
@@ -1192,49 +1192,7 @@ async function createDemoScenarioPackage(jobAnalysis, companyProfile) {
     },
   });
 
-  return prisma.scenarioPackage.create({
-    data: {
-      jobAnalysisId: jobAnalysis.id,
-      sourceScenarioSuggestionId: suggestion.id,
-      status: "READY",
-      title,
-      variant: suggestion.variant,
-      scenarioMode,
-      scenarioType,
-      difficulty,
-      estimatedDurationMinutes,
-      companyContext,
-      problemContext,
-      reportedProblemJson: JSON.stringify(reportedProblemJson),
-      candidateTask,
-      answerFieldsJson: JSON.stringify(answerFieldsJson),
-      measuredSkillAreasJson: JSON.stringify(measuredSkillAreasJson),
-      testedSkillsJson: JSON.stringify(testedSkillsJson),
-      supportingSkillsJson: JSON.stringify(supportingSkillsJson),
-      expectedStrongSignalsJson: JSON.stringify(expectedStrongSignalsJson),
-      weakSignalsJson: JSON.stringify([]),
-      followUpQuestionsJson: JSON.stringify(followUpQuestionsJson),
-      rubricProfile,
-      companyExplanation,
-      seniorReviewCaseJson,
-      candidatePreviewJson: JSON.stringify({
-        companyName: companyProfile.companyName,
-        jobTitle: jobAnalysis.jobTitle,
-        scenarioContext: problemContext,
-        reportedProblems: reportedProblemJson,
-        answerFields: answerFieldsJson,
-        scenarioMode,
-      }),
-      companyEvidenceJson: JSON.stringify({
-        measuredSkillAreas: measuredSkillAreasJson,
-        testedSkills: testedSkillsJson,
-        supportingSkills: supportingSkillsJson,
-        expectedStrongSignals: expectedStrongSignalsJson,
-      }),
-      preparedAt: now,
-      publishedAt: now,
-    },
-  });
+  return null;
 }
 
 function withJobAnalysisLink(candidate, jobAnalysis, companyProfile, scenarioPackage) {
@@ -2305,19 +2263,19 @@ async function main() {
       ],
     }),
   });
-  const pixelForgeFrontendPackage = await createDemoScenarioPackage(
+  const pixelForgeFrontendPackage = await createDemoScenarioSuggestion(
     pixelForgeFrontendJob,
     pixelForgeCompany
   );
-  const telcoNetJuniorBackendPackage = await createDemoScenarioPackage(
+  const telcoNetJuniorBackendPackage = await createDemoScenarioSuggestion(
     telcoNetJuniorBackendJob,
     telcoNetCompany
   );
-  const coreOpsSeniorFullstackPackage = await createDemoScenarioPackage(
+  const coreOpsSeniorFullstackPackage = await createDemoScenarioSuggestion(
     coreOpsSeniorFullstackJob,
     coreOpsCompany
   );
-  const telcoNetSeniorBackendPackage = await createDemoScenarioPackage(
+  const telcoNetSeniorBackendPackage = await createDemoScenarioSuggestion(
     telcoNetSeniorBackendJob,
     telcoNetCompany
   );

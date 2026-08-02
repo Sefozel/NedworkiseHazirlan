@@ -19,6 +19,8 @@ import {
 } from "../lib/evaluation-framework/plan";
 import { buildEvaluationPlanInput } from "../lib/evaluation-framework/input";
 import type { ApprovedEvaluationPlan } from "../lib/evaluation-framework/types";
+import { buildScenarioWorkPack } from "../lib/scenario-work-pack";
+import { buildAiWorkPackTestInput } from "./scenario-work-pack-ai-fixtures";
 
 function main() {
   const row = vertigoPresentationRow();
@@ -144,7 +146,86 @@ function main() {
   assert.equal(accountFallback.displayCompanyName, "nedwork");
   assert.equal(accountFallback.postingContext.source, "account_fallback");
 
+  const finalWorkPack = durationWorkPack(75, [25, 20, 20]);
+  const legacyStalePackage = buildPublishedJobPresentation({
+    ...row,
+    scenarioPackage: {
+      ...row.scenarioPackage,
+      estimatedDurationMinutes: 32,
+      scenarioDataPackJson: JSON.stringify(finalWorkPack),
+    },
+  });
+  assert.equal(legacyStalePackage.evaluation.durationMinutes, 75);
+  assert.equal(legacyStalePackage.selectedScenario?.durationMinutes, 75);
+
+  const legacyUnderDurationPack = {
+    ...durationWorkPack(60, [20, 20, 20]),
+    durationMinutes: 50,
+  };
+  const floorPresentation = buildPublishedJobPresentation({
+    ...row,
+    scenarioPackage: {
+      ...row.scenarioPackage,
+      estimatedDurationMinutes: 32,
+      scenarioDataPackJson: JSON.stringify(legacyUnderDurationPack),
+    },
+  });
+  assert.equal(floorPresentation.evaluation.durationMinutes, 60);
+  assert.equal(floorPresentation.selectedScenario?.durationMinutes, 60);
+
+  const planFallback = buildPublishedJobPresentation({
+    ...row,
+    scenarioPackage: {
+      ...row.scenarioPackage,
+      estimatedDurationMinutes: 32,
+      scenarioDataPackJson: null,
+    },
+  });
+  assert.equal(planFallback.evaluation.durationMinutes, 45);
+
+  const candidateLimitFallback = buildPublishedJobPresentation({
+    ...row,
+    approvedEvaluationPlanJson: null,
+    candidateTimeLimit: "45 dakika",
+    scenarioPackage: {
+      ...row.scenarioPackage,
+      estimatedDurationMinutes: 32,
+      scenarioDataPackJson: null,
+    },
+  });
+  assert.equal(candidateLimitFallback.evaluation.durationMinutes, 45);
+
+  const suggestionEstimateIsNotFallback = buildPublishedJobPresentation({
+    ...row,
+    approvedEvaluationPlanJson: null,
+    candidateTimeLimit: "Belirlenmedi",
+    scenarioPackage: {
+      ...row.scenarioPackage,
+      estimatedDurationMinutes: 32,
+      scenarioDataPackJson: null,
+    },
+  });
+  assert.equal(suggestionEstimateIsNotFallback.evaluation.durationMinutes, null);
+
   console.log("published-job-presentation-consistency.test.ts PASS");
+}
+
+function durationWorkPack(durationMinutes: number, minutes: number[]) {
+  const basePack = buildScenarioWorkPack(
+    buildAiWorkPackTestInput()
+  ).publicPack;
+  const questions = minutes.map((estimatedMinutes, index) => ({
+    ...basePack.answerSections[index % basePack.answerSections.length],
+    id: `presentation_duration_${index + 1}`,
+    title: `Presentation duration ${index + 1}`,
+    required: true,
+    estimatedMinutes,
+  }));
+  return {
+    ...basePack,
+    durationMinutes,
+    answerSections: questions,
+  };
 }
 
 function vertigoPresentationRow() {

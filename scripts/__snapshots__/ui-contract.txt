@@ -1,0 +1,580 @@
+# ui-contract — components/ui/* sınıf dizgileri
+# UPDATE_UI_CONTRACT=1 npm run test:ui-contract ile yenilenir.
+# Yenilerken diff'i satır satır oku: soru 'değişti mi' değil, 'kasıtlı mı'.
+
+### Button variant=default size=default
+  inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow h-10 px-4 py-2
+
+### Button variant=default size=sm
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow h-9 rounded-md px-3 text-sm
+
+### Button variant=default size=lg
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow h-11 rounded-md px-6 text-base
+
+### Button variant=default size=icon
+  inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow h-10 w-10
+
+### Button variant=accent size=default
+  inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-accent text-accent-foreground shadow-sm hover:bg-accent/90 hover:shadow h-10 px-4 py-2
+
+### Button variant=accent size=sm
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-accent text-accent-foreground shadow-sm hover:bg-accent/90 hover:shadow h-9 rounded-md px-3 text-sm
+
+### Button variant=accent size=lg
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-accent text-accent-foreground shadow-sm hover:bg-accent/90 hover:shadow h-11 rounded-md px-6 text-base
+
+### Button variant=accent size=icon
+  inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-accent text-accent-foreground shadow-sm hover:bg-accent/90 hover:shadow h-10 w-10
+
+### Button variant=outline size=default
+  inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 border border-input bg-card text-foreground shadow-xs hover:bg-muted hover:border-border h-10 px-4 py-2
+
+### Button variant=outline size=sm
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 border border-input bg-card text-foreground shadow-xs hover:bg-muted hover:border-border h-9 rounded-md px-3 text-sm
+
+### Button variant=outline size=lg
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 border border-input bg-card text-foreground shadow-xs hover:bg-muted hover:border-border h-11 rounded-md px-6 text-base
+
+### Button variant=outline size=icon
+  inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 border border-input bg-card text-foreground shadow-xs hover:bg-muted hover:border-border h-10 w-10
+
+### Button variant=secondary size=default
+  inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-secondary text-secondary-foreground hover:bg-secondary/80 h-10 px-4 py-2
+
+### Button variant=secondary size=sm
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-secondary text-secondary-foreground hover:bg-secondary/80 h-9 rounded-md px-3 text-sm
+
+### Button variant=secondary size=lg
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-secondary text-secondary-foreground hover:bg-secondary/80 h-11 rounded-md px-6 text-base
+
+### Button variant=secondary size=icon
+  inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-secondary text-secondary-foreground hover:bg-secondary/80 h-10 w-10
+
+### Button variant=ghost size=default
+  inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 text-foreground hover:bg-muted h-10 px-4 py-2
+
+### Button variant=ghost size=sm
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 text-foreground hover:bg-muted h-9 rounded-md px-3 text-sm
+
+### Button variant=ghost size=lg
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 text-foreground hover:bg-muted h-11 rounded-md px-6 text-base
+
+### Button variant=ghost size=icon
+  inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 text-foreground hover:bg-muted h-10 w-10
+
+### Button variant=destructive size=default
+  inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90 h-10 px-4 py-2
+
+### Button variant=destructive size=sm
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90 h-9 rounded-md px-3 text-sm
+
+### Button variant=destructive size=lg
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90 h-11 rounded-md px-6 text-base
+
+### Button variant=destructive size=icon
+  inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90 h-10 w-10
+
+### Button variant=link size=default
+  inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 text-accent underline-offset-4 hover:underline h-10 px-4 py-2
+
+### Button variant=link size=sm
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 text-accent underline-offset-4 hover:underline h-9 rounded-md px-3 text-sm
+
+### Button variant=link size=lg
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 text-accent underline-offset-4 hover:underline h-11 rounded-md px-6 text-base
+
+### Button variant=link size=icon
+  inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 text-accent underline-offset-4 hover:underline h-10 w-10
+
+### Button disabled
+  inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow h-10 px-4 py-2
+
+### Badge variant=default shape=rounded size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-transparent bg-primary text-primary-foreground rounded-md px-2 py-0.5 text-[11px]
+
+### Badge variant=default shape=rounded size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-transparent bg-primary text-primary-foreground rounded-md px-2.5 py-0.5
+
+### Badge variant=default shape=pill size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-transparent bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-[11px]
+
+### Badge variant=default shape=pill size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-transparent bg-primary text-primary-foreground rounded-full px-2.5 py-0.5
+
+### Badge variant=default dot
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-transparent bg-primary text-primary-foreground rounded-md px-2.5 py-0.5
+  h-1.5 w-1.5 shrink-0 rounded-full bg-card/80
+
+### Badge variant=secondary shape=rounded size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-transparent bg-secondary text-secondary-foreground rounded-md px-2 py-0.5 text-[11px]
+
+### Badge variant=secondary shape=rounded size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-transparent bg-secondary text-secondary-foreground rounded-md px-2.5 py-0.5
+
+### Badge variant=secondary shape=pill size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-transparent bg-secondary text-secondary-foreground rounded-full px-2 py-0.5 text-[11px]
+
+### Badge variant=secondary shape=pill size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-transparent bg-secondary text-secondary-foreground rounded-full px-2.5 py-0.5
+
+### Badge variant=secondary dot
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-transparent bg-secondary text-secondary-foreground rounded-md px-2.5 py-0.5
+  h-1.5 w-1.5 shrink-0 rounded-full bg-foreground/50
+
+### Badge variant=outline shape=rounded size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-border bg-card text-foreground rounded-md px-2 py-0.5 text-[11px]
+
+### Badge variant=outline shape=rounded size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-border bg-card text-foreground rounded-md px-2.5 py-0.5
+
+### Badge variant=outline shape=pill size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-border bg-card text-foreground rounded-full px-2 py-0.5 text-[11px]
+
+### Badge variant=outline shape=pill size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-border bg-card text-foreground rounded-full px-2.5 py-0.5
+
+### Badge variant=outline dot
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-border bg-card text-foreground rounded-md px-2.5 py-0.5
+  h-1.5 w-1.5 shrink-0 rounded-full bg-foreground/40
+
+### Badge variant=success shape=rounded size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/50 dark:text-emerald-300 rounded-md px-2 py-0.5 text-[11px]
+
+### Badge variant=success shape=rounded size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/50 dark:text-emerald-300 rounded-md px-2.5 py-0.5
+
+### Badge variant=success shape=pill size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/50 dark:text-emerald-300 rounded-full px-2 py-0.5 text-[11px]
+
+### Badge variant=success shape=pill size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/50 dark:text-emerald-300 rounded-full px-2.5 py-0.5
+
+### Badge variant=success dot
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/50 dark:text-emerald-300 rounded-md px-2.5 py-0.5
+  h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500
+
+### Badge variant=warning shape=rounded size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-amber-200/70 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/50 dark:text-amber-300 rounded-md px-2 py-0.5 text-[11px]
+
+### Badge variant=warning shape=rounded size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-amber-200/70 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/50 dark:text-amber-300 rounded-md px-2.5 py-0.5
+
+### Badge variant=warning shape=pill size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-amber-200/70 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/50 dark:text-amber-300 rounded-full px-2 py-0.5 text-[11px]
+
+### Badge variant=warning shape=pill size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-amber-200/70 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/50 dark:text-amber-300 rounded-full px-2.5 py-0.5
+
+### Badge variant=warning dot
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-amber-200/70 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/50 dark:text-amber-300 rounded-md px-2.5 py-0.5
+  h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500
+
+### Badge variant=danger shape=rounded size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-rose-200/70 bg-rose-50 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/50 dark:text-rose-300 rounded-md px-2 py-0.5 text-[11px]
+
+### Badge variant=danger shape=rounded size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-rose-200/70 bg-rose-50 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/50 dark:text-rose-300 rounded-md px-2.5 py-0.5
+
+### Badge variant=danger shape=pill size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-rose-200/70 bg-rose-50 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/50 dark:text-rose-300 rounded-full px-2 py-0.5 text-[11px]
+
+### Badge variant=danger shape=pill size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-rose-200/70 bg-rose-50 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/50 dark:text-rose-300 rounded-full px-2.5 py-0.5
+
+### Badge variant=danger dot
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-rose-200/70 bg-rose-50 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/50 dark:text-rose-300 rounded-md px-2.5 py-0.5
+  h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500
+
+### Badge variant=info shape=rounded size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-sky-200/70 bg-sky-50 text-sky-700 dark:border-sky-900/50 dark:bg-sky-950/50 dark:text-sky-300 rounded-md px-2 py-0.5 text-[11px]
+
+### Badge variant=info shape=rounded size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-sky-200/70 bg-sky-50 text-sky-700 dark:border-sky-900/50 dark:bg-sky-950/50 dark:text-sky-300 rounded-md px-2.5 py-0.5
+
+### Badge variant=info shape=pill size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-sky-200/70 bg-sky-50 text-sky-700 dark:border-sky-900/50 dark:bg-sky-950/50 dark:text-sky-300 rounded-full px-2 py-0.5 text-[11px]
+
+### Badge variant=info shape=pill size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-sky-200/70 bg-sky-50 text-sky-700 dark:border-sky-900/50 dark:bg-sky-950/50 dark:text-sky-300 rounded-full px-2.5 py-0.5
+
+### Badge variant=info dot
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-sky-200/70 bg-sky-50 text-sky-700 dark:border-sky-900/50 dark:bg-sky-950/50 dark:text-sky-300 rounded-md px-2.5 py-0.5
+  h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500
+
+### Badge variant=muted shape=rounded size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-transparent bg-muted text-muted-foreground rounded-md px-2 py-0.5 text-[11px]
+
+### Badge variant=muted shape=rounded size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-transparent bg-muted text-muted-foreground rounded-md px-2.5 py-0.5
+
+### Badge variant=muted shape=pill size=sm
+  inline-flex items-center gap-1 border font-medium transition-colors border-transparent bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[11px]
+
+### Badge variant=muted shape=pill size=md
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-transparent bg-muted text-muted-foreground rounded-full px-2.5 py-0.5
+
+### Badge variant=muted dot
+  inline-flex items-center gap-1 border text-xs font-medium transition-colors border-transparent bg-muted text-muted-foreground rounded-md px-2.5 py-0.5
+  h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/60
+
+### Card
+  rounded-lg border border-border bg-card text-card-foreground shadow-card
+
+### Card interactive
+  rounded-lg border border-border bg-card text-card-foreground shadow-card transition-all hover:-translate-y-0.5 hover:border-border hover:shadow-elevated
+
+### Card full
+  rounded-lg border border-border bg-card text-card-foreground shadow-card
+  flex flex-col space-y-1.5 p-6
+  text-lg font-semibold leading-none tracking-tight
+  text-sm text-muted-foreground
+  p-6 pt-0
+  flex items-center p-6 pt-0
+
+### Input
+  flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50
+
+### Input disabled
+  flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50
+
+### Textarea
+  flex min-h-[100px] w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50
+
+### Select
+  flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50
+
+### Label
+  text-sm font-medium leading-none text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-70
+
+### Separator horizontal
+  shrink-0 bg-border h-px w-full
+
+### Separator vertical
+  shrink-0 bg-border h-full w-px
+
+### EmptyState minimal
+  flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-muted/20 px-6 py-10 text-center
+  text-sm font-semibold text-foreground
+
+### EmptyState full
+  flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-muted/20 px-6 py-10 text-center
+  mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-card text-muted-foreground shadow-xs
+  h-5 w-5
+  text-sm font-semibold text-foreground
+  mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground
+  mt-4
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow h-9 rounded-md px-3 text-sm
+
+### PageHeader minimal
+  mb-8 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end
+  min-w-0 space-y-2
+  font-display text-h5 tracking-tight text-foreground
+
+### PageHeader full
+  mb-8 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end
+  min-w-0 space-y-2
+  inline-flex items-center gap-1 border font-medium transition-colors border-transparent bg-primary text-primary-foreground rounded-md px-2 py-0.5 text-[11px]
+  font-display text-h5 tracking-tight text-foreground
+  max-w-2xl text-b3 text-muted-foreground
+  flex flex-wrap items-center gap-2
+  inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow h-9 rounded-md px-3 text-sm
+
+### MetricCard tone=default
+  rounded-lg border bg-card text-card-foreground shadow-card border-border/70
+  p-5
+  flex items-start justify-between gap-3
+  text-[11px] font-medium uppercase tracking-wider text-muted-foreground
+  flex h-8 w-8 items-center justify-center rounded-lg bg-muted text-foreground
+  h-4 w-4
+  mt-3 flex items-baseline gap-2
+  text-3xl font-semibold tabular-nums tracking-tight text-foreground
+  text-xs font-medium tabular-nums text-muted-foreground
+  mt-1 text-xs text-muted-foreground
+
+### MetricCard tone=success
+  rounded-lg border bg-card text-card-foreground shadow-card border-border/70
+  p-5
+  flex items-start justify-between gap-3
+  text-[11px] font-medium uppercase tracking-wider text-muted-foreground
+  flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-300 ring-1 ring-inset ring-emerald-100
+  h-4 w-4
+  mt-3 flex items-baseline gap-2
+  text-3xl font-semibold tabular-nums tracking-tight text-foreground
+  text-xs font-medium tabular-nums text-emerald-700 dark:text-emerald-300
+  mt-1 text-xs text-muted-foreground
+
+### MetricCard tone=info
+  rounded-lg border bg-card text-card-foreground shadow-card border-border/70
+  p-5
+  flex items-start justify-between gap-3
+  text-[11px] font-medium uppercase tracking-wider text-muted-foreground
+  flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-300 ring-1 ring-inset ring-sky-100
+  h-4 w-4
+  mt-3 flex items-baseline gap-2
+  text-3xl font-semibold tabular-nums tracking-tight text-foreground
+  text-xs font-medium tabular-nums text-sky-700 dark:text-sky-300
+  mt-1 text-xs text-muted-foreground
+
+### MetricCard tone=warning
+  rounded-lg border bg-card text-card-foreground shadow-card border-border/70
+  p-5
+  flex items-start justify-between gap-3
+  text-[11px] font-medium uppercase tracking-wider text-muted-foreground
+  flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-300 ring-1 ring-inset ring-amber-100
+  h-4 w-4
+  mt-3 flex items-baseline gap-2
+  text-3xl font-semibold tabular-nums tracking-tight text-foreground
+  text-xs font-medium tabular-nums text-amber-700 dark:text-amber-300
+  mt-1 text-xs text-muted-foreground
+
+### MetricCard tone=danger
+  rounded-lg border bg-card text-card-foreground shadow-card border-border/70
+  p-5
+  flex items-start justify-between gap-3
+  text-[11px] font-medium uppercase tracking-wider text-muted-foreground
+  flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 ring-1 ring-inset ring-rose-100
+  h-4 w-4
+  mt-3 flex items-baseline gap-2
+  text-3xl font-semibold tabular-nums tracking-tight text-foreground
+  text-xs font-medium tabular-nums text-rose-700 dark:text-rose-300
+  mt-1 text-xs text-muted-foreground
+
+### MetricCard minimal
+  rounded-lg border bg-card text-card-foreground shadow-card border-border/70
+  p-5
+  flex items-start justify-between gap-3
+  text-[11px] font-medium uppercase tracking-wider text-muted-foreground
+  mt-3 flex items-baseline gap-2
+  text-3xl font-semibold tabular-nums tracking-tight text-foreground
+
+### CompactMetric
+  rounded-lg border border-border bg-card p-3
+  text-[11px] font-semibold uppercase tracking-wider text-muted-foreground
+  mt-1 line-clamp-2 text-sm font-semibold text-foreground
+
+### SectionCard iconTone=default
+  rounded-lg border bg-card text-card-foreground shadow-card border-border/70
+  flex flex-col space-y-1.5 p-6 pb-4
+  flex items-start justify-between gap-3
+  flex min-w-0 items-start gap-3
+  flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground
+  h-4 w-4
+  min-w-0 flex-1
+  font-semibold tracking-tight text-base
+  p-6 pt-0
+
+### SectionCard iconTone=success
+  rounded-lg border bg-card text-card-foreground shadow-card border-border/70
+  flex flex-col space-y-1.5 p-6 pb-4
+  flex items-start justify-between gap-3
+  flex min-w-0 items-start gap-3
+  flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-300 ring-1 ring-inset ring-emerald-100
+  h-4 w-4
+  min-w-0 flex-1
+  font-semibold tracking-tight text-base
+  p-6 pt-0
+
+### SectionCard iconTone=info
+  rounded-lg border bg-card text-card-foreground shadow-card border-border/70
+  flex flex-col space-y-1.5 p-6 pb-4
+  flex items-start justify-between gap-3
+  flex min-w-0 items-start gap-3
+  flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-300 ring-1 ring-inset ring-sky-100
+  h-4 w-4
+  min-w-0 flex-1
+  font-semibold tracking-tight text-base
+  p-6 pt-0
+
+### SectionCard iconTone=warning
+  rounded-lg border bg-card text-card-foreground shadow-card border-border/70
+  flex flex-col space-y-1.5 p-6 pb-4
+  flex items-start justify-between gap-3
+  flex min-w-0 items-start gap-3
+  flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-300 ring-1 ring-inset ring-amber-100
+  h-4 w-4
+  min-w-0 flex-1
+  font-semibold tracking-tight text-base
+  p-6 pt-0
+
+### SectionCard iconTone=danger
+  rounded-lg border bg-card text-card-foreground shadow-card border-border/70
+  flex flex-col space-y-1.5 p-6 pb-4
+  flex items-start justify-between gap-3
+  flex min-w-0 items-start gap-3
+  flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 ring-1 ring-inset ring-rose-100
+  h-4 w-4
+  min-w-0 flex-1
+  font-semibold tracking-tight text-base
+  p-6 pt-0
+
+### SectionCard compact
+  rounded-lg border bg-card text-card-foreground shadow-card border-border/70
+  flex flex-col space-y-1.5 p-6 pb-3
+  flex items-start justify-between gap-3
+  flex min-w-0 items-start gap-3
+  min-w-0 flex-1
+  font-semibold tracking-tight text-base
+  p-6 pt-0
+
+### StatusBadge tone=ready
+  inline-flex items-center gap-1 border text-xs transition-colors border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/50 dark:text-emerald-300 rounded-full px-2.5 py-0.5 font-medium
+  h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500
+
+### StatusBadge tone=draft
+  inline-flex items-center gap-1 border text-xs transition-colors border-transparent bg-muted text-muted-foreground rounded-full px-2.5 py-0.5 font-medium
+  h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/60
+
+### StatusBadge tone=review
+  inline-flex items-center gap-1 border text-xs transition-colors border-amber-200/70 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/50 dark:text-amber-300 rounded-full px-2.5 py-0.5 font-medium
+  h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500
+
+### StatusBadge tone=active
+  inline-flex items-center gap-1 border text-xs transition-colors border-sky-200/70 bg-sky-50 text-sky-700 dark:border-sky-900/50 dark:bg-sky-950/50 dark:text-sky-300 rounded-full px-2.5 py-0.5 font-medium
+  h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500
+
+### StatusBadge tone=waiting
+  inline-flex items-center gap-1 border text-xs transition-colors border-transparent bg-muted text-muted-foreground rounded-full px-2.5 py-0.5 font-medium
+  h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/60
+
+### StatusBadge tone=done
+  inline-flex items-center gap-1 border text-xs transition-colors border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/50 dark:text-emerald-300 rounded-full px-2.5 py-0.5 font-medium
+  h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500
+
+### StatusBadge tone=warning
+  inline-flex items-center gap-1 border text-xs transition-colors border-amber-200/70 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/50 dark:text-amber-300 rounded-full px-2.5 py-0.5 font-medium
+  h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500
+
+### StatusBadge tone=danger
+  inline-flex items-center gap-1 border text-xs transition-colors border-rose-200/70 bg-rose-50 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/50 dark:text-rose-300 rounded-full px-2.5 py-0.5 font-medium
+  h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500
+
+### StatusBadge tone=neutral
+  inline-flex items-center gap-1 border text-xs transition-colors border-transparent bg-secondary text-secondary-foreground rounded-full px-2.5 py-0.5 font-medium
+  h-1.5 w-1.5 shrink-0 rounded-full bg-foreground/50
+
+### StatusBadge no-dot size=sm
+  inline-flex items-center gap-1 border transition-colors border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/50 dark:text-emerald-300 rounded-full px-2 py-0.5 text-[11px] font-medium
+
+### StatusBadge size=md
+  inline-flex items-center gap-1 border text-xs transition-colors border-transparent bg-muted text-muted-foreground rounded-full px-2.5 py-0.5 font-medium
+  h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/60
+
+### InfoCallout tone=info
+  flex items-start gap-2.5 rounded-lg border p-3 text-sm leading-relaxed border-sky-200/70 dark:border-sky-900/50 bg-sky-50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-300
+  lucide lucide-info mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-300
+  min-w-0
+  font-semibold
+  mt-0.5
+
+### InfoCallout tone=warning
+  flex items-start gap-2.5 rounded-lg border p-3 text-sm leading-relaxed border-amber-200/70 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300
+  lucide lucide-triangle-alert mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300
+  min-w-0
+  font-semibold
+  mt-0.5
+
+### InfoCallout tone=success
+  flex items-start gap-2.5 rounded-lg border p-3 text-sm leading-relaxed border-emerald-200/70 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300
+  lucide lucide-circle-check mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-300
+  min-w-0
+  font-semibold
+  mt-0.5
+
+### InfoCallout tone=danger
+  flex items-start gap-2.5 rounded-lg border p-3 text-sm leading-relaxed border-rose-200/70 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-300
+  lucide lucide-circle-x mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-300
+  min-w-0
+  font-semibold
+  mt-0.5
+
+### InfoCallout tone=neutral
+  flex items-start gap-2.5 rounded-lg border p-3 text-sm leading-relaxed border-border bg-muted/40 text-foreground
+  lucide lucide-info mt-0.5 h-4 w-4 shrink-0 text-muted-foreground
+  min-w-0
+  font-semibold
+  mt-0.5
+
+### Progress tone=default
+  relative h-2 w-full overflow-hidden rounded-full bg-muted
+  h-full w-full flex-1 transition-transform duration-500 ease-brand bg-accent
+
+### Progress tone=success
+  relative h-2 w-full overflow-hidden rounded-full bg-muted
+  h-full w-full flex-1 transition-transform duration-500 ease-brand bg-emerald-500
+
+### Progress tone=warning
+  relative h-2 w-full overflow-hidden rounded-full bg-muted
+  h-full w-full flex-1 transition-transform duration-500 ease-brand bg-amber-500
+
+### Progress tone=danger
+  relative h-2 w-full overflow-hidden rounded-full bg-muted
+  h-full w-full flex-1 transition-transform duration-500 ease-brand bg-rose-500
+
+### Progress clamp-low
+  relative h-2 w-full overflow-hidden rounded-full bg-muted
+  h-full w-full flex-1 transition-transform duration-500 ease-brand bg-accent
+
+### Progress clamp-high
+  relative h-2 w-full overflow-hidden rounded-full bg-muted
+  h-full w-full flex-1 transition-transform duration-500 ease-brand bg-accent
+
+### SkillChip tone=tested
+  inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium leading-tight border-border bg-muted text-foreground
+
+### SkillChip tone=supporting
+  inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium leading-tight border-sky-200/70 dark:border-sky-900/50 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300
+
+### SkillChipList
+  space-y-1.5
+  text-[11px] font-semibold uppercase tracking-wider text-muted-foreground
+  flex flex-wrap gap-1.5
+  inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium leading-tight border-border bg-muted text-foreground
+  inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium leading-tight border-border bg-muted text-foreground
+
+### SkillChipList empty
+  space-y-1.5
+  flex flex-wrap gap-1.5
+  text-xs text-muted-foreground
+
+### Stepper
+  flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-0
+  flex flex-1 items-start gap-3 sm:flex-col sm:items-stretch sm:gap-0
+  flex items-center sm:w-full
+  flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-colors border-emerald-600 bg-emerald-600 text-white
+  lucide lucide-check h-4 w-4
+  mx-3 hidden h-px flex-1 sm:block bg-emerald-300
+  min-w-0 pb-0 sm:mt-2 sm:pr-6
+  text-sm font-semibold leading-tight text-foreground
+  flex flex-1 items-start gap-3 sm:flex-col sm:items-stretch sm:gap-0
+  flex items-center sm:w-full
+  flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-colors border-accent bg-accent text-accent-foreground shadow-focus
+  mx-3 hidden h-px flex-1 sm:block bg-border
+  min-w-0 pb-0 sm:mt-2 sm:pr-6
+  text-sm font-semibold leading-tight text-foreground
+  mt-0.5 text-xs leading-tight text-muted-foreground
+  flex flex-1 items-start gap-3 sm:flex-col sm:items-stretch sm:gap-0
+  flex items-center sm:w-full
+  flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-colors border-border bg-card text-muted-foreground
+  min-w-0 pb-0 sm:mt-2 sm:pr-6
+  text-sm font-semibold leading-tight text-muted-foreground
+
+### Disclosure closed
+  group rounded-lg border border-border bg-card transition-colors open:shadow-xs
+  flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-foreground hover:text-accent
+  inline-flex items-center gap-2
+  inline-flex items-center gap-1 text-xs font-medium text-muted-foreground
+  group-open:hidden
+  hidden group-open:inline
+  lucide lucide-chevron-down h-4 w-4 transition-transform group-open:rotate-180
+  border-t border-border p-4 text-sm
+
+### Disclosure open with icon
+  group rounded-lg border border-border bg-card transition-colors open:shadow-xs
+  flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-foreground hover:text-accent
+  inline-flex items-center gap-2
+  h-4 w-4 text-muted-foreground
+  inline-flex items-center gap-1 text-xs font-medium text-muted-foreground
+  group-open:hidden
+  hidden group-open:inline
+  lucide lucide-chevron-down h-4 w-4 transition-transform group-open:rotate-180
+  border-t border-border p-4 text-sm

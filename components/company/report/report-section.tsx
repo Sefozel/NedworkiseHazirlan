@@ -11,9 +11,9 @@ export type ReportSectionTone = "default" | "success" | "warning" | "info";
 
 const TONE_CLASS: Record<ReportSectionTone, string> = {
   default: "bg-muted text-foreground",
-  success: "bg-emerald-50 text-emerald-600 ring-1 ring-inset ring-emerald-100",
-  warning: "bg-amber-50 text-amber-600 ring-1 ring-inset ring-amber-100",
-  info: "bg-sky-50 text-sky-600 ring-1 ring-inset ring-sky-100",
+  success: "bg-emerald-50 text-emerald-600 ring-1 ring-inset ring-emerald-100 dark:bg-emerald-950/40",
+  warning: "bg-amber-50 text-amber-600 ring-1 ring-inset ring-amber-100 dark:bg-amber-950/40",
+  info: "bg-sky-50 text-sky-600 ring-1 ring-inset ring-sky-100 dark:bg-sky-950/40",
 };
 
 /**

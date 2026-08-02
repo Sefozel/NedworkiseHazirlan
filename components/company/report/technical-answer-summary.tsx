@@ -58,10 +58,10 @@ export function TechnicalAnswerSummaryCard({
 
   if (hasInsufficientTechnicalEvidence) {
     return (
-      <div className="rounded-md border border-amber-200 bg-amber-50/70 p-4">
+      <div className="rounded-md border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/50 dark:bg-amber-950/40">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white text-amber-700 ring-1 ring-amber-100">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-card text-amber-700 ring-1 ring-amber-100 dark:text-amber-300">
               <MessageSquareText className="h-4 w-4" />
             </span>
             <div>
@@ -105,10 +105,10 @@ export function TechnicalAnswerSummaryCard({
   }
 
   return (
-    <div className="rounded-md border border-sky-100 bg-sky-50/60 p-4">
+    <div className="rounded-md border border-sky-100 bg-sky-50/60 p-4 dark:border-sky-900/50 dark:bg-sky-950/40">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white text-sky-700 ring-1 ring-sky-100">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-card text-sky-700 ring-1 ring-sky-100 dark:text-sky-300">
             <MessageSquareText className="h-4 w-4" />
           </span>
           <div>
@@ -257,7 +257,7 @@ function buildVerificationPoint(evaluation: Evaluation, technicalScore: number) 
 
 function SummaryFact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-sky-100 bg-white/80 p-3">
+    <div className="rounded-md border border-sky-100 bg-card/80 p-3">
       <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
         {label}
       </p>

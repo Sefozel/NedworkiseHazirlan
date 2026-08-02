@@ -13,6 +13,7 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { requireCompanyUser } from "@/lib/auth/guards";
 import { getCompanyJobApplicationsWorkspace } from "@/lib/company-jobs-db";
+import { RAISED_SURFACE } from "@/components/site/visual-language";
 import { cn } from "@/lib/utils";
 import { CONFIDENCE_LABEL, CONFIDENCE_RING, SEGMENT_RING } from "@/lib/segments";
 import type {
@@ -102,7 +103,7 @@ export default async function CompanyJobApplicationsPage({
           />
         </div>
 
-        <Card className="border-border/70">
+        <Card className="rounded-card border-border/80">
           <CardContent className="p-4">
             <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
               <div className="flex flex-wrap gap-2">
@@ -171,11 +172,11 @@ export default async function CompanyJobApplicationsPage({
           </CardContent>
         </Card>
 
-        <Card className="overflow-hidden border-border/70">
+        <Card className="overflow-hidden rounded-card border-border/80">
           <CardHeader>
             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
               <div>
-                <CardTitle className="text-base">Aday başvuruları</CardTitle>
+                <CardTitle className="text-h8">Aday başvuruları</CardTitle>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Karar, uyum ve kanıt güvenine göre adayları karşılaştırın.
                 </p>
@@ -215,16 +216,16 @@ export default async function CompanyJobApplicationsPage({
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[980px] text-sm">
+                <table className="w-full min-w-[980px] text-b3">
                   <thead className="sticky top-0 z-10">
-                    <tr className="border-y border-border bg-muted/50 text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                      <th className="px-4 py-3 font-semibold">Aday</th>
-                      <th className="px-4 py-3 font-semibold">Başvuru</th>
-                      <th className="px-4 py-3 font-semibold">Görüşme kararı</th>
-                      <th className="px-4 py-3 font-semibold">Uyum</th>
-                      <th className="px-4 py-3 font-semibold">Kanıt güveni</th>
-                      <th className="px-4 py-3 font-semibold">Öne çıkan sinyaller</th>
-                      <th className="px-4 py-3 text-right font-semibold">Aksiyon</th>
+                    <tr className="border-y border-border bg-muted/60 text-left text-tiny-semibold uppercase tracking-[0.1em] text-muted-foreground">
+                      <th className="px-4 py-3">Aday</th>
+                      <th className="px-4 py-3">Başvuru</th>
+                      <th className="px-4 py-3">Görüşme kararı</th>
+                      <th className="px-4 py-3">Uyum</th>
+                      <th className="px-4 py-3">Kanıt güveni</th>
+                      <th className="px-4 py-3">Öne çıkan sinyaller</th>
+                      <th className="px-4 py-3 text-right">Aksiyon</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -286,7 +287,7 @@ function ApplicationRow({
         )}
       </td>
       <td className="px-4 py-4">
-        <span className="text-lg font-semibold text-foreground">
+        <span className="text-h7 text-foreground">
           {isEvaluated ? application.evaluation.overallFit : "—"}
         </span>
       </td>
@@ -317,7 +318,7 @@ function ApplicationRow({
       <td className="px-4 py-4 text-right">
         <Link
           href={`/company/jobs/${jobAnalysisId}/applications/${application.id}`}
-          className="inline-flex h-8 items-center gap-1 rounded-full border border-border bg-card px-3 text-xs font-medium text-slate-700 dark:text-slate-300 shadow-xs transition-colors hover:border-accent/40 hover:bg-accent/5 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="inline-flex h-8 items-center gap-1 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground shadow-xs transition-colors hover:border-accent/40 hover:bg-accent/5 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           Raporu aç <ArrowRight className="h-3.5 w-3.5" />
         </Link>
@@ -352,13 +353,14 @@ function ApplicationKpi({
     <Link href={href}>
       <Card
         className={cn(
-          "h-full border-border/70 transition-colors hover:border-accent/30",
-          active && "border-accent/50 bg-accent/5"
+          "h-full rounded-xl border-transparent transition-all duration-300 motion-safe:hover:-translate-y-0.5 hover:shadow-card",
+          RAISED_SURFACE,
+          active && "ring-2 ring-primary/40"
         )}
       >
         <CardContent className="p-4">
-          <p className="text-xs font-medium text-muted-foreground">{label}</p>
-          <p className={cn("mt-2 text-2xl font-semibold", toneClass)}>{value}</p>
+          <p className="text-b4-medium text-muted-foreground">{label}</p>
+          <p className={cn("mt-2 text-h5 tabular-nums", toneClass)}>{value}</p>
         </CardContent>
       </Card>
     </Link>

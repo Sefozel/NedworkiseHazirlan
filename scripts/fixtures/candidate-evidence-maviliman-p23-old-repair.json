@@ -1,0 +1,1037 @@
+{
+  "packageTitle": "Rıhtım değişikliği akışında kalıcı doğrulama tasarımı",
+  "scenarioFormat": "debugging_root_cause",
+  "durationMinutes": 45,
+  "syntheticDataNotice": "Bu paket sentetik ve değerlendirici amaçlıdır; gerçek kişi, müşteri, dış URL veya gizli bilgi içermez.",
+  "candidateBrief": {
+    "problem": "Gece operasyonlarında yapılan rıhtım ataması değişikliğinde sistem sırasıyla REST API, WebSocket ve web arayüzünü güncelliyor. Bazı koşullarda Playwright testi önceki rıhtımı görüyor; bazı koşullarda güncel değer geliyor. Ekip, yalnızca bekleme süresini artırarak testi geçirmeye çalışmış ama CI flakiness sürmüş durumda.",
+    "task": "Mevcut davranışlardan yola çıkarak, hatanın en az riskli biçimde nasıl izole edileceğini, hangi kanıtların ürün davranışı ile test davranışını ayıracağını ve kalıcı doğrulama yaklaşımını nasıl tasarlayacağınızı açıklayın.",
+    "expectedDeliverables": [
+      "Kök neden adaylarını önceliklendirilmiş şekilde çerçeveleme",
+      "Ürün davranışı ile test davranışını ayıran doğrulama planı",
+      "Kalıcı ve daha az kırılgan test yaklaşımı önerisi",
+      "CI kararsızlığını azaltmak için uygulanabilir kısa vadeli adımlar"
+    ]
+  },
+  "businessRules": [
+    {
+      "id": "br_1",
+      "description": "Senkronizasyon zincirinde güncelleme sırası REST API, ardından WebSocket yayını, ardından UI render olarak görülüyor; ancak bu sıralama her denemede aynı değil.",
+      "sourceType": "ai_proposed",
+      "value": "observed partial ordering",
+      "unit": null,
+      "scope": "scenario",
+      "rationale": "Aralıklı görünürlük farkını açıklamak için güncel ama çözülmemiş davranış çerçevesi gerekir.",
+      "candidateVisible": false,
+      "sourceRefIds": []
+    },
+    {
+      "id": "br_2",
+      "description": "Playwright testinin flakiness nedeni tek başına daha uzun bekleme ile güvenilir biçimde giderilemez; doğrulama sinyali veri tazeliği ve olay sırası ile ilişkilidir.",
+      "sourceType": "ai_proposed",
+      "value": true,
+      "unit": null,
+      "scope": "test strategy",
+      "rationale": "Adayın sabit gecikme yerine kanıt tabanlı yaklaşım önermesini ölçmek için.",
+      "candidateVisible": false,
+      "sourceRefIds": []
+    },
+    {
+      "id": "br_3",
+      "description": "Aynı iş kaydı için API yanıtı, WebSocket mesajı ve ekranda görülen değer zaman açısından yarışabilir; bu nedenle tek bir anlık okuma mutlak kaynak kabul edilemez.",
+      "sourceType": "ai_proposed",
+      "value": "race_condition_possible",
+      "unit": null,
+      "scope": "integration",
+      "rationale": "Test/ürün ayrımını değerlendirmek için birden çok gözlem kaynağı gerekir.",
+      "candidateVisible": false,
+      "sourceRefIds": []
+    },
+    {
+      "id": "br_4",
+      "description": "Kalıcı çözüm yaklaşımı, testin hangi olayın tamamlandığını doğruladığını açıkça tanımlamalıdır; yalnızca UI'de görünen değer yeterli kabul edilmemelidir.",
+      "sourceType": "ai_proposed",
+      "value": true,
+      "unit": null,
+      "scope": "quality engineering",
+      "rationale": "Adayın doğrulama tasarımında olay temelli bir bekleme/denetim modeli kurup kurmadığını ölçer.",
+      "candidateVisible": false,
+      "sourceRefIds": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": "art_1",
+      "type": "api_contract",
+      "assessmentRole": "current_state_evidence",
+      "subtype": "rest_endpoint",
+      "title": "Rıhtım ataması güncelleme API sözleşmesi",
+      "candidateDescription": "Aynı iş kaydı için rıhtım değişikliğini başlatan mevcut REST uç noktası sözleşmesi.",
+      "mimeType": "application/json",
+      "fileName": "dock-assignment-update-contract.json",
+      "content": {
+        "tableName": null,
+        "columns": [],
+        "rows": [],
+        "language": null,
+        "code": "",
+        "notes": [],
+        "method": "PATCH",
+        "path": "/ops/v1/shipments/{shipmentId}/dock-assignment",
+        "query": [
+          "tenantId",
+          "includeEventMeta"
+        ],
+        "requestSchema": "{\"type\":\"object\",\"required\":[\"dockId\",\"effectiveAt\",\"requestedBy\"],\"properties\":{\"dockId\":{\"type\":\"string\"},\"effectiveAt\":{\"type\":\"string\",\"format\":\"date-time\"},\"requestedBy\":{\"type\":\"string\"},\"reason\":{\"type\":\"string\"}}}",
+        "successResponseSchema": "{\"type\":\"object\",\"required\":[\"shipmentId\",\"dockId\",\"updatedAt\",\"version\"],\"properties\":{\"shipmentId\":{\"type\":\"string\"},\"dockId\":{\"type\":\"string\"},\"updatedAt\":{\"type\":\"string\",\"format\":\"date-time\"},\"version\":{\"type\":\"integer\"},\"eventId\":{\"type\":\"string\"}}}",
+        "errorResponseSchema": "{\"type\":\"object\",\"required\":[\"errorCode\",\"message\"],\"properties\":{\"errorCode\":{\"type\":\"string\"},\"message\":{\"type\":\"string\"},\"details\":{\"type\":\"object\"}}}",
+        "tables": [],
+        "relationships": [],
+        "component": null,
+        "states": [],
+        "fields": [],
+        "requirements": [],
+        "testCases": [],
+        "documentSections": [],
+        "configurationEntries": [],
+        "logLines": [],
+        "architectureComponents": [],
+        "timelineEvents": [],
+        "aiMlExamples": [],
+        "device": null,
+        "screenName": null,
+        "context": null,
+        "visibleElements": [],
+        "annotations": [],
+        "problems": [],
+        "accessibilityNotes": [],
+        "microcopyNotes": [],
+        "layoutBlocks": [],
+        "hierarchyNotes": [],
+        "frictionPoints": [],
+        "proposedFocusAreas": [],
+        "flowSteps": [],
+        "flowEdges": [],
+        "branchStates": [],
+        "breakpoints": [],
+        "platformDifferences": [],
+        "stateCards": [],
+        "componentAudits": [],
+        "accessibilityIssues": [],
+        "decisionBoards": []
+      },
+      "referencedEntityIds": [
+        "ent_rest_dock_assignment"
+      ],
+      "referencedFieldIds": [
+        "method",
+        "path",
+        "query",
+        "requestSchema",
+        "successResponseSchema",
+        "errorResponseSchema"
+      ],
+      "referencedMetricIds": [],
+      "referencedRuleIds": []
+    },
+    {
+      "id": "art_2",
+      "type": "logs",
+      "assessmentRole": "raw_failure_evidence",
+      "subtype": "integration_event_logs",
+      "title": "Bir başarısız koşu için olay zaman çizelgesi",
+      "candidateDescription": "Aynı iş kaydı için API yanıtı, yayınlanan WebSocket mesajı ve test gözleminin zaman damgalı izleri.",
+      "mimeType": "application/json",
+      "fileName": "dock-assignment-event-trace.json",
+      "content": {
+        "tableName": null,
+        "columns": [],
+        "rows": [],
+        "language": null,
+        "code": "",
+        "notes": [],
+        "method": null,
+        "path": null,
+        "query": [],
+        "requestSchema": null,
+        "successResponseSchema": null,
+        "errorResponseSchema": null,
+        "tables": [],
+        "relationships": [],
+        "component": null,
+        "states": [],
+        "fields": [],
+        "requirements": [],
+        "testCases": [],
+        "documentSections": [],
+        "configurationEntries": [],
+        "logLines": [
+          {
+            "timestamp": "2026-07-21T01:12:04.120Z",
+            "level": "info",
+            "message": "PATCH /ops/v1/shipments/SHP-1842/dock-assignment 200 OK dockId=DOCK-07 version=418 updatedAt=2026-07-21T01:12:04.118Z",
+            "correlationId": "corr-91a7"
+          },
+          {
+            "timestamp": "2026-07-21T01:12:04.214Z",
+            "level": "info",
+            "message": "ws publish shipment.dock-assignment.changed shipmentId=SHP-1842 dockId=DOCK-07 version=418 eventId=evt-77b3",
+            "correlationId": "corr-91a7"
+          },
+          {
+            "timestamp": "2026-07-21T01:12:04.268Z",
+            "level": "info",
+            "message": "playwright assertion observed dock label=DOCK-03 in summary panel",
+            "correlationId": "corr-91a7"
+          },
+          {
+            "timestamp": "2026-07-21T01:12:04.401Z",
+            "level": "info",
+            "message": "ui state refreshed dock label=DOCK-07 in summary panel",
+            "correlationId": "corr-91a7"
+          }
+        ],
+        "architectureComponents": [],
+        "timelineEvents": [],
+        "aiMlExamples": [],
+        "device": null,
+        "screenName": null,
+        "context": null,
+        "visibleElements": [],
+        "annotations": [],
+        "problems": [],
+        "accessibilityNotes": [],
+        "microcopyNotes": [],
+        "layoutBlocks": [],
+        "hierarchyNotes": [],
+        "frictionPoints": [],
+        "proposedFocusAreas": [],
+        "flowSteps": [],
+        "flowEdges": [],
+        "branchStates": [],
+        "breakpoints": [],
+        "platformDifferences": [],
+        "stateCards": [],
+        "componentAudits": [],
+        "accessibilityIssues": [],
+        "decisionBoards": []
+      },
+      "referencedEntityIds": [
+        "ent_trace_01"
+      ],
+      "referencedFieldIds": [
+        "timestamp",
+        "level",
+        "message",
+        "correlationId"
+      ],
+      "referencedMetricIds": [],
+      "referencedRuleIds": []
+    },
+    {
+      "id": "art_3",
+      "type": "source_code",
+      "assessmentRole": "current_state_evidence",
+      "subtype": "playwright_test",
+      "title": "Mevcut Playwright doğrulama kodu",
+      "candidateDescription": "Rıhtım ataması değişikliğini izleyen ve ekrandaki değeri doğrulayan mevcut test parçası.",
+      "mimeType": "text/typescript",
+      "fileName": "dock-assignment.spec.ts",
+      "content": {
+        "tableName": null,
+        "columns": [],
+        "rows": [],
+        "language": "typescript",
+        "code": "test('dock assignment updates summary panel', async ({ page }) => {\n  await page.goto('/ops/shipments/SHP-1842');\n  await page.getByRole('button', { name: 'Change dock' }).click();\n  await page.getByLabel('Dock').selectOption('DOCK-07');\n  await page.getByRole('button', { name: 'Save' }).click();\n\n  await page.waitForTimeout(3000);\n\n  await expect(page.getByTestId('summary-dock-label')).toHaveText('DOCK-07');\n});",
+        "notes": [],
+        "method": null,
+        "path": null,
+        "query": [],
+        "requestSchema": null,
+        "successResponseSchema": null,
+        "errorResponseSchema": null,
+        "tables": [],
+        "relationships": [],
+        "component": null,
+        "states": [],
+        "fields": [],
+        "requirements": [],
+        "testCases": [],
+        "documentSections": [],
+        "configurationEntries": [],
+        "logLines": [],
+        "architectureComponents": [],
+        "timelineEvents": [],
+        "aiMlExamples": [],
+        "device": null,
+        "screenName": null,
+        "context": null,
+        "visibleElements": [],
+        "annotations": [],
+        "problems": [],
+        "accessibilityNotes": [],
+        "microcopyNotes": [],
+        "layoutBlocks": [],
+        "hierarchyNotes": [],
+        "frictionPoints": [],
+        "proposedFocusAreas": [],
+        "flowSteps": [],
+        "flowEdges": [],
+        "branchStates": [],
+        "breakpoints": [],
+        "platformDifferences": [],
+        "stateCards": [],
+        "componentAudits": [],
+        "accessibilityIssues": [],
+        "decisionBoards": []
+      },
+      "referencedEntityIds": [
+        "ent_test_playwright_01"
+      ],
+      "referencedFieldIds": [
+        "code"
+      ],
+      "referencedMetricIds": [],
+      "referencedRuleIds": []
+    },
+    {
+      "id": "art_4",
+      "type": "data_table",
+      "assessmentRole": "current_state_evidence",
+      "subtype": "test_runs",
+      "title": "Son koşuların görünür sonuçları",
+      "candidateDescription": "Aynı testin farklı ortam ve zamanlarda verdiği gözlemlenebilir sonuçlar.",
+      "mimeType": "application/json",
+      "fileName": "dock-assignment-run-results.json",
+      "content": {
+        "tableName": "dock_assignment_run_results",
+        "columns": [
+          {
+            "id": "run_id",
+            "label": "Run",
+            "description": "Koşu kimliği"
+          },
+          {
+            "id": "environment",
+            "label": "Environment",
+            "description": "Çalıştırma ortamı"
+          },
+          {
+            "id": "api_dock",
+            "label": "API dockId",
+            "description": "Koşunun ölçtüğü API yanıtındaki rıhtım değeri"
+          },
+          {
+            "id": "ws_dock",
+            "label": "WebSocket dockId",
+            "description": "Koşuda yakalanan WebSocket mesajındaki rıhtım değeri"
+          },
+          {
+            "id": "ui_dock",
+            "label": "UI dock label",
+            "description": "Ekranda doğrulama anında görülen rıhtım değeri"
+          },
+          {
+            "id": "result",
+            "label": "Result",
+            "description": "Koşu sonucu"
+          }
+        ],
+        "rows": [
+          {
+            "cells": [
+              {
+                "columnId": "run_id",
+                "cellValue": "R-101"
+              },
+              {
+                "columnId": "environment",
+                "cellValue": "developer-machine"
+              },
+              {
+                "columnId": "api_dock",
+                "cellValue": "DOCK-07"
+              },
+              {
+                "columnId": "ws_dock",
+                "cellValue": "DOCK-07"
+              },
+              {
+                "columnId": "ui_dock",
+                "cellValue": "DOCK-07"
+              },
+              {
+                "columnId": "result",
+                "cellValue": "pass"
+              }
+            ]
+          },
+          {
+            "cells": [
+              {
+                "columnId": "run_id",
+                "cellValue": "R-102"
+              },
+              {
+                "columnId": "environment",
+                "cellValue": "ci"
+              },
+              {
+                "columnId": "api_dock",
+                "cellValue": "DOCK-07"
+              },
+              {
+                "columnId": "ws_dock",
+                "cellValue": "DOCK-07"
+              },
+              {
+                "columnId": "ui_dock",
+                "cellValue": "DOCK-03"
+              },
+              {
+                "columnId": "result",
+                "cellValue": "fail"
+              }
+            ]
+          },
+          {
+            "cells": [
+              {
+                "columnId": "run_id",
+                "cellValue": "R-103"
+              },
+              {
+                "columnId": "environment",
+                "cellValue": "ci"
+              },
+              {
+                "columnId": "api_dock",
+                "cellValue": "DOCK-07"
+              },
+              {
+                "columnId": "ws_dock",
+                "cellValue": "DOCK-07"
+              },
+              {
+                "columnId": "ui_dock",
+                "cellValue": "DOCK-07"
+              },
+              {
+                "columnId": "result",
+                "cellValue": "pass"
+              }
+            ]
+          },
+          {
+            "cells": [
+              {
+                "columnId": "run_id",
+                "cellValue": "R-104"
+              },
+              {
+                "columnId": "environment",
+                "cellValue": "ci"
+              },
+              {
+                "columnId": "api_dock",
+                "cellValue": "DOCK-08"
+              },
+              {
+                "columnId": "ws_dock",
+                "cellValue": "DOCK-08"
+              },
+              {
+                "columnId": "ui_dock",
+                "cellValue": "DOCK-03"
+              },
+              {
+                "columnId": "result",
+                "cellValue": "fail"
+              }
+            ]
+          }
+        ],
+        "language": null,
+        "code": "",
+        "notes": [],
+        "method": null,
+        "path": null,
+        "query": [],
+        "requestSchema": null,
+        "successResponseSchema": null,
+        "errorResponseSchema": null,
+        "tables": [],
+        "relationships": [],
+        "component": null,
+        "states": [],
+        "fields": [],
+        "requirements": [],
+        "testCases": [],
+        "documentSections": [],
+        "configurationEntries": [],
+        "logLines": [],
+        "architectureComponents": [],
+        "timelineEvents": [],
+        "aiMlExamples": [],
+        "device": null,
+        "screenName": null,
+        "context": null,
+        "visibleElements": [],
+        "annotations": [],
+        "problems": [],
+        "accessibilityNotes": [],
+        "microcopyNotes": [],
+        "layoutBlocks": [],
+        "hierarchyNotes": [],
+        "frictionPoints": [],
+        "proposedFocusAreas": [],
+        "flowSteps": [],
+        "flowEdges": [],
+        "branchStates": [],
+        "breakpoints": [],
+        "platformDifferences": [],
+        "stateCards": [],
+        "componentAudits": [],
+        "accessibilityIssues": [],
+        "decisionBoards": []
+      },
+      "referencedEntityIds": [
+        "ent_runs_01"
+      ],
+      "referencedFieldIds": [
+        "$visibleColumnId"
+      ],
+      "referencedMetricIds": [],
+      "referencedRuleIds": []
+    },
+    {
+      "id": "art_5",
+      "type": "state_cards",
+      "assessmentRole": "supporting_context",
+      "subtype": "ui_state_snapshot",
+      "title": "Ekranın güncellenme anına ait durum kartları",
+      "candidateDescription": "Aynı ekranın olaylardan önce ve sonra gözlenen durumları.",
+      "mimeType": "application/json",
+      "fileName": "dock-summary-state-cards.json",
+      "content": {
+        "tableName": null,
+        "columns": [],
+        "rows": [],
+        "language": null,
+        "code": "",
+        "notes": [],
+        "method": null,
+        "path": null,
+        "query": [],
+        "requestSchema": null,
+        "successResponseSchema": null,
+        "errorResponseSchema": null,
+        "tables": [],
+        "relationships": [],
+        "component": null,
+        "states": [],
+        "fields": [],
+        "requirements": [],
+        "testCases": [],
+        "documentSections": [],
+        "configurationEntries": [],
+        "logLines": [],
+        "architectureComponents": [],
+        "timelineEvents": [],
+        "aiMlExamples": [],
+        "device": null,
+        "screenName": null,
+        "context": null,
+        "visibleElements": [],
+        "annotations": [],
+        "problems": [],
+        "accessibilityNotes": [],
+        "microcopyNotes": [],
+        "layoutBlocks": [],
+        "hierarchyNotes": [],
+        "frictionPoints": [],
+        "proposedFocusAreas": [],
+        "flowSteps": [],
+        "flowEdges": [],
+        "branchStates": [],
+        "breakpoints": [],
+        "platformDifferences": [],
+        "stateCards": [
+          {
+            "stateName": "Before UI refresh",
+            "platform": "web",
+            "currentBehavior": "Özet panelde dock label DOCK-03 olarak görülüyor; üstteki değişiklik isteği tamamlanmış durumda.",
+            "issue": null,
+            "userImpact": null,
+            "designDecisionNeeded": null
+          },
+          {
+            "stateName": "After UI refresh",
+            "platform": "web",
+            "currentBehavior": "Özet panelde dock label DOCK-07 olarak görülüyor; görünüm yeniden çizilmiş durumda.",
+            "issue": null,
+            "userImpact": null,
+            "designDecisionNeeded": null
+          }
+        ],
+        "componentAudits": [],
+        "accessibilityIssues": [],
+        "decisionBoards": []
+      },
+      "referencedEntityIds": [
+        "ent_ui_state_01"
+      ],
+      "referencedFieldIds": [
+        "stateName",
+        "platform",
+        "currentBehavior"
+      ],
+      "referencedMetricIds": [],
+      "referencedRuleIds": []
+    }
+  ],
+  "questions": [
+    {
+      "id": "q_1",
+      "title": "Kanıt zincirini ayırma",
+      "phase": "diagnosis",
+      "prompt": "Verilen API sözleşmesi, olay zaman çizelgesi, test kodu ve koşu sonuçlarına bakarak hangi gözlemlerin ürün davranışını, hangilerinin test davranışını işaret ettiğini ayırın. Kısa ama net bir kök neden adayları listesi ve her aday için en güçlü/ zayıf kanıtı yazın.",
+      "responseMode": "diagnosis_and_recommendation",
+      "requiredParts": [
+        "Ürün davranışı kanıtları",
+        "Test davranışı kanıtları",
+        "Öncelikli kök neden adayları"
+      ],
+      "required": true,
+      "estimatedMinutes": 12,
+      "referencedArtifactIds": [
+        "art_1",
+        "art_2",
+        "art_3",
+        "art_4"
+      ],
+      "referencedEvidenceIds": [
+        "ev_1",
+        "ev_2",
+        "ev_3"
+      ],
+      "measuredCapabilityIds": [
+        "cap_problem_framing",
+        "cap_evidence_reasoning",
+        "cap_debugging"
+      ],
+      "rubricCriteria": [
+        {
+          "id": "q1_c1",
+          "capabilityId": "cap_evidence_reasoning",
+          "evidenceRefs": [
+            {
+              "artifactId": "art_2",
+              "fieldId": "message"
+            },
+            {
+              "artifactId": "art_4",
+              "fieldId": "$visibleColumnId"
+            }
+          ],
+          "strongSignal": "Aday, API/WS/UI sırası ve koşular arası farkı ayrı sinyaller olarak yorumlayıp hangi kısmın ürün, hangi kısmın test kaynaklı olduğuna bağlar.",
+          "weakSignal": "Aday sadece genel 'flaky test' der ve kanıtları ayırmaz.",
+          "disqualifyingError": "Aday, eski değer görüntüsünü doğrudan kalıcı ürün hatası diye kesinler."
+        },
+        {
+          "id": "q1_c2",
+          "capabilityId": "cap_debugging",
+          "evidenceRefs": [
+            {
+              "artifactId": "art_3",
+              "fieldId": "code"
+            },
+            {
+              "artifactId": "art_2",
+              "fieldId": "timestamp"
+            }
+          ],
+          "strongSignal": "Aday, sabit beklemenin kanıt üretmediğini ve zamanlama yarışını maskeleyebileceğini söyler.",
+          "weakSignal": "Aday bekleme süresini artırmayı ana çözüm olarak sunar.",
+          "disqualifyingError": "Aday, waitForTimeout kullanımını doğru ve yeterli doğrulama yöntemi olarak savunur."
+        },
+        {
+          "id": "q1_c3",
+          "capabilityId": "cap_problem_framing",
+          "evidenceRefs": [
+            {
+              "artifactId": "art_1",
+              "fieldId": "successResponseSchema"
+            },
+            {
+              "artifactId": "art_4",
+              "fieldId": "result"
+            }
+          ],
+          "strongSignal": "Aday, doğrulama noktalarının ayrışması için öncelikli hipotezler sıralar ve belirsizliği açık bırakır.",
+          "weakSignal": "Aday hipotezleri tek cümlede ve önceliklendirmeden verir.",
+          "disqualifyingError": "Aday tek bir kesin kök neden iddiası kurup alternatifleri dışlar."
+        }
+      ]
+    },
+    {
+      "id": "q_2",
+      "title": "Doğrulama stratejisi tasarımı",
+      "phase": "analysis",
+      "prompt": "Ürün davranışı ile test davranışını ayırmak için hangi ek kanıtları toplarsınız? API yanıtı, WebSocket olayı, UI güncellemesi ve test gözlemi arasındaki ayrımı güvenilir biçimde gösterecek en az üç doğrulama adımı önerin.",
+      "responseMode": "test_plan",
+      "requiredParts": [
+        "Ek kanıtlar",
+        "Ayrım adımları",
+        "Ölçüm/başarı kriteri"
+      ],
+      "required": true,
+      "estimatedMinutes": 11,
+      "referencedArtifactIds": [
+        "art_1",
+        "art_2",
+        "art_4",
+        "art_5"
+      ],
+      "referencedEvidenceIds": [
+        "ev_4",
+        "ev_5"
+      ],
+      "measuredCapabilityIds": [
+        "cap_verification_quality",
+        "cap_integration_flow",
+        "cap_test_design"
+      ],
+      "rubricCriteria": [
+        {
+          "id": "q2_c1",
+          "capabilityId": "cap_test_design",
+          "evidenceRefs": [
+            {
+              "artifactId": "art_2",
+              "fieldId": "correlationId"
+            },
+            {
+              "artifactId": "art_5",
+              "fieldId": "currentBehavior"
+            }
+          ],
+          "strongSignal": "Aday, olay bazlı doğrulama, zaman damgası karşılaştırması veya beklenen olay tamamlanması gibi ölçülebilir adımlar önerir.",
+          "weakSignal": "Aday yalnızca daha uzun sleep veya manuel kontrol önerir.",
+          "disqualifyingError": "Aday UI metnini tek doğrulama kaynağı yapar."
+        },
+        {
+          "id": "q2_c2",
+          "capabilityId": "cap_integration_flow",
+          "evidenceRefs": [
+            {
+              "artifactId": "art_1",
+              "fieldId": "path"
+            },
+            {
+              "artifactId": "art_2",
+              "fieldId": "message"
+            }
+          ],
+          "strongSignal": "Aday, API'den çıkan version/eventId ile WS yayını ve UI eşleşmesini birbirinden ayıran adımlar tanımlar.",
+          "weakSignal": "Aday API ve UI arasındaki ara adımları göz ardı eder.",
+          "disqualifyingError": "Aday yalnızca son ekran görüntüsüne bakmayı yeterli sayar."
+        },
+        {
+          "id": "q2_c3",
+          "capabilityId": "cap_verification_quality",
+          "evidenceRefs": [
+            {
+              "artifactId": "art_4",
+              "fieldId": "result"
+            },
+            {
+              "artifactId": "art_5",
+              "fieldId": "stateName"
+            }
+          ],
+          "strongSignal": "Aday, başarı kriterini açıkça tanımlar ve hangi sinyalin geçerli kabul edileceğini belirtir.",
+          "weakSignal": "Aday kriterleri belirsiz bırakır.",
+          "disqualifyingError": "Aday testin geçmesini tek başına ekran güncellenmesiyle eşitler."
+        }
+      ]
+    },
+    {
+      "id": "q_3",
+      "title": "Kalıcı doğrulama yaklaşımı",
+      "phase": "implementation",
+      "prompt": "Mevcut Playwright doğrulamasını daha az kırılgan hale getirmek için nasıl yeniden tasarlardınız? Kod seviyesinde değişiklik türünü, bekleme stratejisini ve hangi noktada hangi sinyalin assert edileceğini anlatın; gerekirse kısa sözde kod kullanın.",
+      "responseMode": "code_and_explanation",
+      "requiredParts": [
+        "Kod seviyesi değişiklik yaklaşımı",
+        "Bekleme stratejisi",
+        "Assert noktaları"
+      ],
+      "required": true,
+      "estimatedMinutes": 11,
+      "referencedArtifactIds": [
+        "art_1",
+        "art_2",
+        "art_3",
+        "art_4"
+      ],
+      "referencedEvidenceIds": [
+        "ev_6"
+      ],
+      "measuredCapabilityIds": [
+        "cap_code_reading",
+        "cap_debugging",
+        "cap_ci_cd"
+      ],
+      "rubricCriteria": [
+        {
+          "id": "q3_c1",
+          "capabilityId": "cap_code_reading",
+          "evidenceRefs": [
+            {
+              "artifactId": "art_3",
+              "fieldId": "code"
+            }
+          ],
+          "strongSignal": "Aday, mevcut testteki zaman tabanlı beklemeyi değiştirip olay/koşul tabanlı beklemeye yönelir.",
+          "weakSignal": "Aday kodu okumadan soyut öneri verir.",
+          "disqualifyingError": "Aday aynı waitForTimeout yapısını koruyup sadece süreyi artırır."
+        },
+        {
+          "id": "q3_c2",
+          "capabilityId": "cap_debugging",
+          "evidenceRefs": [
+            {
+              "artifactId": "art_2",
+              "fieldId": "message"
+            },
+            {
+              "artifactId": "art_1",
+              "fieldId": "successResponseSchema"
+            }
+          ],
+          "strongSignal": "Aday, doğrulamanın hangi olay tamamlandığında yapılacağını açıkça bağlar ve ara sinyalleri ayırır.",
+          "weakSignal": "Aday birden fazla sinyali tek assert içinde karıştırır.",
+          "disqualifyingError": "Aday yalnızca UI metnini son sonuç olarak kabul eder."
+        },
+        {
+          "id": "q3_c3",
+          "capabilityId": "cap_ci_cd",
+          "evidenceRefs": [
+            {
+              "artifactId": "art_4",
+              "fieldId": "environment"
+            },
+            {
+              "artifactId": "art_4",
+              "fieldId": "result"
+            }
+          ],
+          "strongSignal": "Aday, CI ile yerel ortam farkını hesaba katan uygulanabilir bir test davranışı önerir.",
+          "weakSignal": "Aday CI etkisini ele almaz.",
+          "disqualifyingError": "Aday problemin sadece CI'de değil her yerde aynı olduğunu varsayar."
+        }
+      ]
+    },
+    {
+      "id": "q_4",
+      "title": "Karar ve önceliklendirme",
+      "phase": "recommendation",
+      "prompt": "Bu sorunu çözmek için ilk 48 saatte hangi sırayla hareket edersiniz? Kısa vadeli düzeltme, orta vadeli kalıcı iyileştirme ve doğrulama riskleri için önceliklendirilmiş bir plan yazın.",
+      "responseMode": "structured_text",
+      "requiredParts": [
+        "İlk 48 saat aksiyonları",
+        "Kısa vadeli düzeltme",
+        "Orta vadeli kalıcı iyileştirme",
+        "Doğrulama riskleri"
+      ],
+      "required": true,
+      "estimatedMinutes": 11,
+      "referencedArtifactIds": [
+        "art_1",
+        "art_2",
+        "art_3",
+        "art_4",
+        "art_5"
+      ],
+      "referencedEvidenceIds": [
+        "ev_7",
+        "ev_8"
+      ],
+      "measuredCapabilityIds": [
+        "cap_priority",
+        "cap_verification_quality",
+        "cap_problem_framing"
+      ],
+      "rubricCriteria": [
+        {
+          "id": "q4_c1",
+          "capabilityId": "cap_priority",
+          "evidenceRefs": [
+            {
+              "artifactId": "art_2",
+              "fieldId": "message"
+            },
+            {
+              "artifactId": "art_4",
+              "fieldId": "result"
+            }
+          ],
+          "strongSignal": "Aday, en yüksek etki/ en düşük risk adımı önceleyip kısa vadede kanıt toplama ile düzeltmeyi ayırır.",
+          "weakSignal": "Aday planı karışık sırayla verir.",
+          "disqualifyingError": "Aday hiçbir önceliklendirme yapmadan tek büyük yeniden yazım önerir."
+        },
+        {
+          "id": "q4_c2",
+          "capabilityId": "cap_verification_quality",
+          "evidenceRefs": [
+            {
+              "artifactId": "art_3",
+              "fieldId": "code"
+            },
+            {
+              "artifactId": "art_5",
+              "fieldId": "currentBehavior"
+            }
+          ],
+          "strongSignal": "Aday, doğrulama risklerini açıkça listeleyip hangi sinyalin hangi aşamada kullanılacağını belirtir.",
+          "weakSignal": "Aday riskleri yüzeysel geçer.",
+          "disqualifyingError": "Aday test güvenilirliğini ölçmeden kabul eder."
+        },
+        {
+          "id": "q4_c3",
+          "capabilityId": "cap_problem_framing",
+          "evidenceRefs": [
+            {
+              "artifactId": "art_1",
+              "fieldId": "path"
+            },
+            {
+              "artifactId": "art_2",
+              "fieldId": "correlationId"
+            }
+          ],
+          "strongSignal": "Aday, çözümün ürün bug fix mi test refactor mu olduğuna dair net karar çerçevesi kurar ama kesin hüküm vermez.",
+          "weakSignal": "Aday karar çerçevesi olmadan genel tavsiye verir.",
+          "disqualifyingError": "Aday kanıt olmadan tek taraflı kesin kök neden ilan eder."
+        }
+      ]
+    }
+  ],
+  "ownershipPrompts": [
+    {
+      "id": "own_1",
+      "title": "Ekran güncelleme sinyali",
+      "prompt": "Playwright doğrulaması için güvenilir kabul edilecek sinyal hangi olay olmalı?",
+      "evidenceHint": "API yanıtı, WebSocket yayın mesajı ve UI refresh sıralamasını birlikte düşünün.",
+      "relevantArtifactIds": [
+        "art_1",
+        "art_2",
+        "art_5"
+      ]
+    },
+    {
+      "id": "own_2",
+      "title": "Flakiness ayrımı",
+      "prompt": "Yerel ve CI davranışı arasındaki fark, testin mi ürünün mü değiştiğini düşündürür?",
+      "evidenceHint": "Koşu sonuç tablosundaki çevre ve sonuç kalıplarını karşılaştırın.",
+      "relevantArtifactIds": [
+        "art_4",
+        "art_3"
+      ]
+    }
+  ],
+  "expectedFindings": [
+    {
+      "id": "ef_1",
+      "description": "Sabit bekleme yaklaşımı yarış koşusunu gizliyor; doğrulama, olay tamamlanması ve veri tazeliği üzerinden kurulmalı.",
+      "derivationMode": "diagnose",
+      "requiredEvidenceRefs": [
+        {
+          "artifactId": "art_3",
+          "fieldId": "code"
+        },
+        {
+          "artifactId": "art_2",
+          "fieldId": "message"
+        }
+      ],
+      "requiredRuleIds": [
+        "br_2",
+        "br_4"
+      ],
+      "candidateVisible": false
+    },
+    {
+      "id": "ef_2",
+      "description": "API ve WebSocket güncel veriyi taşısa da UI'nin anlık olarak eski değeri göstermesi, UI yenileme zamanlaması ile test gözlem noktasının ayrıştığını gösterir.",
+      "derivationMode": "explain",
+      "requiredEvidenceRefs": [
+        {
+          "artifactId": "art_2",
+          "fieldId": "message"
+        },
+        {
+          "artifactId": "art_5",
+          "fieldId": "currentBehavior"
+        }
+      ],
+      "requiredRuleIds": [
+        "br_1",
+        "br_3"
+      ],
+      "candidateVisible": false
+    },
+    {
+      "id": "ef_3",
+      "description": "Kalıcı çözüm, testin tek bir UI metnini beklemek yerine API/WS olay sıralamasını doğrulayan ve ardından UI eşleşmesini ayrı eden bir model olmalıdır.",
+      "derivationMode": "explain",
+      "requiredEvidenceRefs": [
+        {
+          "artifactId": "art_1",
+          "fieldId": "successResponseSchema"
+        },
+        {
+          "artifactId": "art_4",
+          "fieldId": "result"
+        }
+      ],
+      "requiredRuleIds": [
+        "br_4"
+      ],
+      "candidateVisible": false
+    }
+  ],
+  "hiddenEvaluator": {
+    "strongSignals": [
+      "Adayın cevapları ürün sinyali ile test sinyalini ayırması",
+      "Olay bazlı doğrulama ve sabit gecikme eleştirisi",
+      "CI ile yerel ortam farkını kanıta dayalı tartışması",
+      "Önceliklendirilmiş ve uygulanabilir bir debug planı sunması"
+    ],
+    "weakSignals": [
+      "Genel flaky-test söylemi ama somut ayrım yok",
+      "Sadece retry/wait önerisi",
+      "Tek kaynak olarak UI metnine dayanma",
+      "Kanıt yerine varsayım ağırlıklı açıklama"
+    ],
+    "disqualifyingErrors": [
+      "Bekleme süresini artırmayı kalıcı çözüm olarak önermek",
+      "API/WS/UI ayrışmasını göz ardı etmek",
+      "Kesin kök neden ilan edip alternatifleri dışlamak",
+      "Verilen kanıtlarla çelişmek"
+    ]
+  },
+  "allowedAssumptions": [
+    "Aday, Playwright ve CI kavramlarını ürün ekiplerinde yaygın kullanılan anlamlarıyla yorumlayabilir.",
+    "Aday, ek araç isimleri vermeden genel test tasarım prensipleri önerebilir.",
+    "Aday, kısa sözde kod kullanabilir; gerçek repo adı veya dış URL gerekmiyor."
+  ],
+  "forbiddenConcepts": [
+    "Gerçek müşteri adı veya dış URL",
+    "Fleet, fuel, km gibi alakasız alanlar",
+    "Hazır çözüm, root-cause raporu veya post-fix log",
+    "Gerçek kişi verisi, e-posta, telefon, secret",
+    "AI/ML değerlendirme artefaktları"
+  ]
+}

@@ -185,8 +185,10 @@ export type TechnicalFollowUpAnswers = {
 };
 
 export type DynamicScenarioAnswer = {
+  answerSectionId?: string;
   label: string;
   value: string;
+  parts?: Record<string, string>;
 };
 
 export type DynamicFollowUpAnswer = {

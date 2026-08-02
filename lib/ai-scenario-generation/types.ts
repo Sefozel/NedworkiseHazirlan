@@ -2,12 +2,15 @@ import type { SavedJobAnalysis } from "@/lib/job-analysis-db";
 import type { ScenarioSuggestionDraft } from "@/lib/scenario-engine";
 import type { ApprovedEvaluationPlan } from "@/lib/evaluation-framework/types";
 import type { ScenarioGuidance } from "@/lib/role-intelligence/types";
+import type { ReconciledJobContext } from "@/lib/company-research";
+import type { EvaluationApproachSnapshot } from "@/lib/evaluation-approach-material-contract";
 
 export type AiScenarioLevel = "fast" | "balanced" | "differentiating";
 
 export type AiScenarioConfig = {
   provider: "openai" | "disabled";
   model: string;
+  reasoningEffort: "medium";
   maxGenerationsPerAnalysis: number;
   promptVersion: string;
   schemaVersion: string;
@@ -20,6 +23,8 @@ export type AiScenarioInputSnapshot = {
   jobAnalysisId: string;
   companyName: string;
   sector: string;
+  sectorCatalogId?: string | null;
+  sectorSource?: string | null;
   productType: string;
   targetUsers: string;
   companyDescription: string;
@@ -53,6 +58,8 @@ export type AiScenarioInputSnapshot = {
     productType: string;
   };
   approvedEvaluationPlan?: ApprovedEvaluationPlan;
+  approvedEvaluationPlanHash?: string | null;
+  evaluationApproach?: EvaluationApproachSnapshot | null;
   approvedEvaluationPlanLabels?: {
     measurementAreas: string[];
     priorities: string[];
@@ -63,6 +70,7 @@ export type AiScenarioInputSnapshot = {
    * consume Role Intelligence guidance as evaluation-plan source.
    */
   roleIntelligenceGuidance?: ScenarioGuidance;
+  contextReconciliation?: ReconciledJobContext;
   repairInstructions?: string[];
 };
 

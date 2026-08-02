@@ -5,7 +5,6 @@ import {
   EVALUATION_PRIORITIES,
   ROLE_FAMILIES,
   SCENARIO_PREFERENCES,
-  SECTORS,
   SENIORITIES,
   SKILL_ATLAS_AREAS,
   type JobAnalysisInput,
@@ -24,6 +23,10 @@ import {
 } from "@/lib/job-autofill-normalization";
 import type { JobIntelligenceInput } from "@/lib/job-intelligence/types";
 import type { JobIntelligenceSnapshotOutput } from "@/lib/job-intelligence/schema";
+import type {
+  CompanyResearchResult,
+  ReconciledJobContext,
+} from "@/lib/company-research";
 
 export type AnalysisFieldStatus = "explicit" | "inferred" | "missing" | "conflicting";
 export type FieldConfidence = "HIGH" | "MEDIUM" | "LOW" | "MISSING";
@@ -139,6 +142,8 @@ export type AiJobAnalysisDraft = {
 export type AiJobPostImportAnalysis = {
   source: "openai_job_intelligence";
   aiDraft: AiJobAnalysisDraft;
+  companyResearch?: CompanyResearchResult;
+  reconciledContext?: ReconciledJobContext;
   company: {
     name: ExtractedField<string>;
     sector: ExtractedField<string>;
@@ -205,7 +210,7 @@ export type AiJobPostImportAnalysis = {
     accountCompanyName?: string;
     importedCompanyName?: string;
     originalSectorLabel?: string;
-    canonicalSector?: (typeof SECTORS)[number];
+    canonicalSector?: string;
     sectorMappingReason?: string;
     sectorMappingConfidence?: "HIGH" | "MEDIUM" | "LOW";
     companyNameMismatch: boolean;
@@ -214,7 +219,7 @@ export type AiJobPostImportAnalysis = {
   };
   prefill: Partial<{
     companyName: string;
-    sector: (typeof SECTORS)[number];
+    sector: string;
     productType: string;
     targetUsers: string;
     companyDescription: string;
@@ -649,6 +654,15 @@ export function buildAiFirstJobAnalysisOutput(input: JobAnalysisInput): {
   const planDuration = plan ? `${plan.durationMinutes} dakika` : input.candidateTimeLimit;
   const core = input.mustHaveSkills;
   const supporting = input.niceToHaveSkills;
+  const companyResearch = isCompanyResearchResult(input.companyResearch)
+    ? input.companyResearch
+    : undefined;
+  const reconciledContext = isReconciledJobContext(input.reconciledContext)
+    ? input.reconciledContext
+    : undefined;
+  const guardrailText = reconciledContext?.scenarioGuardrails.length
+    ? ` Context guardrails: ${reconciledContext.scenarioGuardrails.join(" ")}`
+    : "";
   const businessProblems = splitLines(input.realBusinessProblems).length
     ? splitLines(input.realBusinessProblems)
     : focus;
@@ -669,8 +683,8 @@ export function buildAiFirstJobAnalysisOutput(input: JobAnalysisInput): {
     recommendedScenarioType: planSummary?.approachLabel ?? "Onaylı değerlendirme planı bekleniyor",
     scenarioBriefText:
       planSummary
-        ? `${input.jobTitle} rolü için ${planSummary.approachLabel} yaklaşımıyla ${planSummary.measurementAreaLabels.slice(0, 5).join(", ")} alanlarını ölçen onaylı değerlendirme planı kullanılacak.`
-        : `${input.jobTitle} rolü için değerlendirme planı onayı bekleniyor.`,
+        ? `${input.jobTitle} rolü için ${planSummary.approachLabel} yaklaşımıyla ${planSummary.measurementAreaLabels.slice(0, 5).join(", ")} alanlarını ölçen onaylı değerlendirme planı kullanılacak.${guardrailText}`
+        : `${input.jobTitle} rolü için değerlendirme planı onayı bekleniyor.${guardrailText}`,
     customScenarioIncluded: input.wantsCustomScenario,
     customScenarioNote: input.customScenarioText || undefined,
     evaluationPlanSummary: planSummary && plan
@@ -687,6 +701,7 @@ export function buildAiFirstJobAnalysisOutput(input: JobAnalysisInput): {
   const scenarioBrief: ScenarioBrief = {
     companyName: input.companyName,
     sector: input.sector,
+    sectorSelection: input.sectorSelection,
     productType: input.productType,
     targetUsers: input.targetUsers,
     roleFamily: input.roleFamily,
@@ -696,6 +711,9 @@ export function buildAiFirstJobAnalysisOutput(input: JobAnalysisInput): {
     scenarioPreference: planSummary?.approachLabel ?? input.scenarioPreference,
     recommendedScenarioType: planSummary?.approachLabel ?? input.scenarioPreference,
     scenarioContext: analysisOutput.scenarioBriefText,
+    companyResearch,
+    reconciledContext,
+    scenarioGuardrails: reconciledContext?.scenarioGuardrails,
     problemContext: businessProblems,
     measuredSkillAreas: planSummary?.measurementAreaLabels ?? [],
     testedSkills: core,
@@ -730,6 +748,19 @@ export function buildAiFirstJobAnalysisOutput(input: JobAnalysisInput): {
       : undefined,
   };
   return { analysisOutput, scenarioBrief };
+}
+
+function isCompanyResearchResult(value: unknown): value is CompanyResearchResult {
+  return value !== null && typeof value === "object" && "status" in value;
+}
+
+function isReconciledJobContext(value: unknown): value is ReconciledJobContext {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "roleContextType" in value &&
+    "scenarioGuardrails" in value
+  );
 }
 
 export function parseAiDraft(value: unknown): AiJobAnalysisDraft | null {
@@ -1144,24 +1175,6 @@ function nonMissingConfidenceLabel(
 ): "HIGH" | "MEDIUM" | "LOW" | undefined {
   const label = confidenceLabel(confidence, status);
   return label === "MISSING" ? undefined : label;
-}
-
-function canonicalSector(
-  sector: string | null,
-  productType: string | null,
-  description: string | null
-): (typeof SECTORS)[number] {
-  const text = normalize([sector, productType, description].filter(Boolean).join(" "));
-  if (/fintech|payment|payments|credit|bank|finance|financial/.test(text)) return "Fintech";
-  if (/e commerce|retail|commerce|shop|marketplace/.test(text)) return text.includes("marketplace") ? "Marketplace" : "E-commerce";
-  if (/game|gaming/.test(text)) return "Gaming";
-  if (/telecom/.test(text)) return "Telecom";
-  if (/logistics|shipment|delivery/.test(text)) return "Logistics";
-  if (/education|edtech/.test(text)) return "EdTech";
-  if (/health|medical/.test(text)) return "HealthTech";
-  if (/internal tool/.test(text)) return "Internal Tools";
-  if (/saas|software platform/.test(text)) return "SaaS";
-  return "Other";
 }
 
 function uiRoleFamily(

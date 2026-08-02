@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { buildEvaluationPlanInput } from "../lib/evaluation-framework/input";
+import {
+  buildEvaluationPlanInput,
+  buildEvaluationPlanInputHash,
+} from "../lib/evaluation-framework/input";
 import { requestReliableEvaluationPlanDraft } from "../lib/evaluation-framework/reliable-plan";
 import { aiEvaluationPlanDraftSchema } from "../lib/evaluation-framework/schema";
 import {
@@ -35,12 +38,18 @@ async function main() {
       schemaVersion: AI_EVALUATION_PLAN_SCHEMA_VERSION,
       timeoutMs: 1,
       apiKey: undefined,
+      // EvaluationPlanConfig'de zorunlu (lib/evaluation-framework/types.ts:198).
+      reasoningEffort: "medium",
     },
     bypassCache: true,
   });
 
   assert.equal(result.ok, true);
   assert.equal(result.source, "deterministic_catalog_fallback");
+  assert.equal(
+    result.draft.inputHash,
+    buildEvaluationPlanInputHash(input, "test-model")
+  );
   assert.ok(result.warnings.some((warning) => /provider/i.test(warning)));
   assert.equal(aiEvaluationPlanDraftSchema.safeParse(result.draft).success, true);
   assert.ok(result.draft.measurementAreaCandidates.every((item) => item.id && !item.id.includes(" ")));

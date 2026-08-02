@@ -47,9 +47,9 @@ export default async function AdminAiOperationsPage() {
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-b3">
               <thead>
-                <tr className="border-b border-border bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                <tr className="border-b border-border bg-muted/40 text-left text-b4-medium uppercase tracking-wide text-muted-foreground">
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Model</th>
                   <th className="px-4 py-3">Hata</th>
@@ -61,7 +61,7 @@ export default async function AdminAiOperationsPage() {
                   <tr><td className="px-4 py-6 text-muted-foreground" colSpan={4}>Son hata yok.</td></tr>
                 ) : (
                   stats.lastErrors.map((error) => (
-                    <tr key={error.id} className="border-b border-border/60 last:border-0">
+                    <tr key={error.id} className="border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40">
                       <td className="px-4 py-3">{error.status}</td>
                       <td className="px-4 py-3">{error.model}</td>
                       <td className="px-4 py-3 text-muted-foreground">{error.errorMessage}</td>

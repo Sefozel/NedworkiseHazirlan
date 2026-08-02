@@ -1,22 +1,33 @@
+"use client";
+
 import * as React from "react";
+import * as SeparatorPrimitive from "@radix-ui/react-separator";
 import { cn } from "@/lib/utils";
 
-export function Separator({
-  className,
-  orientation = "horizontal",
-  ...props
-}: React.HTMLAttributes<HTMLDivElement> & {
-  orientation?: "horizontal" | "vertical";
-}) {
-  return (
-    <div
-      role="separator"
+/**
+ * Radix Separator. Eski sürüm her zaman `role="separator"` basıyordu; Radix
+ * `decorative` olduğunda rolü DÜŞÜRÜR — ekran okuyucu süs çizgilerini
+ * duyurmaz. Varsayılan `decorative` çünkü depodaki kullanımların hepsi görsel.
+ */
+export const Separator = React.forwardRef<
+  React.ElementRef<typeof SeparatorPrimitive.Root>,
+  React.ComponentPropsWithoutRef<typeof SeparatorPrimitive.Root>
+>(
+  (
+    { className, orientation = "horizontal", decorative = true, ...props },
+    ref
+  ) => (
+    <SeparatorPrimitive.Root
+      ref={ref}
+      decorative={decorative}
+      orientation={orientation}
       className={cn(
-        "bg-border",
-        orientation === "horizontal" ? "h-px w-full" : "w-px h-full",
+        "shrink-0 bg-border",
+        orientation === "horizontal" ? "h-px w-full" : "h-full w-px",
         className
       )}
       {...props}
     />
-  );
-}
+  )
+);
+Separator.displayName = "Separator";

@@ -81,7 +81,7 @@ export type CompanyJobDetail = CompanyJobListItem & {
     title: string;
     scenarioType: string;
     difficulty: string;
-    estimatedDurationMinutes: number;
+    estimatedDurationMinutes: number | null;
     problemContext: string;
     reportedProblemJson: string[];
     candidateTask: string;
@@ -387,7 +387,7 @@ function mapCompanyJobListItem(
     companyProfileId: row.companyProfileId,
     accountCompanyName: presentation.accountContext.companyName,
     companyName: presentation.displayCompanyName,
-    sector: presentation.postingContext.sector ?? row.companyProfile.sector,
+    sector: presentation.postingContext.sector ?? "",
     jobTitle: row.jobTitle,
     roleFamily: row.roleFamily,
     seniority: row.seniority,
@@ -448,7 +448,8 @@ function mapCompanyJobDetail(
           title: row.scenarioPackage.title,
           scenarioType: row.scenarioPackage.scenarioType,
           difficulty: row.scenarioPackage.difficulty,
-          estimatedDurationMinutes: row.scenarioPackage.estimatedDurationMinutes,
+          estimatedDurationMinutes:
+            presentation.selectedScenario?.durationMinutes ?? null,
           problemContext: row.scenarioPackage.problemContext,
           reportedProblemJson: parseJsonArray(row.scenarioPackage.reportedProblemJson),
           candidateTask: row.scenarioPackage.candidateTask,

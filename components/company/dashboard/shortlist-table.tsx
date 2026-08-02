@@ -46,7 +46,7 @@ export function ShortlistTable({
             href={adminHref}
             className="text-xs font-medium text-muted-foreground hover:text-foreground"
           >
-            Admin görünümü →
+            Admin görünümü
           </Link>
         </div>
       </CardHeader>
@@ -169,7 +169,7 @@ function SkillCell({ candidate: c }: { candidate: CandidateApplication }) {
   return (
     <div className="space-y-1.5">
       <div className="flex items-start gap-1.5">
-        <span className="mt-0.5 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        <span className="mt-0.5 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
           Test
         </span>
         <CappedChips skills={c.selectedSkills} tone="tested" />
@@ -194,7 +194,7 @@ function ReportLink({ href, full = false }: { href: string; full?: boolean }) {
     <Link
       href={href}
       className={cn(
-        "inline-flex h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-2.5 text-xs font-medium text-slate-700 dark:text-slate-300 shadow-xs transition-colors hover:border-accent/40 hover:bg-accent/5 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        "inline-flex h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-2.5 text-xs font-medium text-foreground shadow-xs transition-colors hover:border-accent/40 hover:bg-accent/5 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         full && "shrink-0"
       )}
     >

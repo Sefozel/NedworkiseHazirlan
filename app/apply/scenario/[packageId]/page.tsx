@@ -1,5 +1,11 @@
-import { DynamicScenarioApplication } from "@/components/candidate/dynamic-scenario-application";
-import { buildCandidateSkillSelectionOptions } from "@/lib/candidate-skill-options";
+import {
+  DynamicScenarioApplication,
+  ScenarioPackageUnavailableState,
+} from "@/components/candidate/dynamic-scenario-application";
+import {
+  buildCandidateScenarioPackageDto,
+  isCandidateScenarioPackageProjectionError,
+} from "@/lib/candidate-scenario-package";
 import { normalizeJobPublicationStatus } from "@/lib/job-publication";
 import { getReadyScenarioPackageById } from "@/lib/scenario-packages-db";
 
@@ -32,32 +38,17 @@ export default async function DynamicScenarioApplyPage({
     );
   }
 
-  const { coreOptions, supportingOptions } = buildCandidateSkillSelectionOptions({
-    scenarioPackageId: scenarioPackage.id,
-    roleFamily: scenarioPackage.jobAnalysis.roleFamily,
-    seniority: scenarioPackage.jobAnalysis.seniority,
-    sector: scenarioPackage.jobAnalysis.sector,
-    productType: scenarioPackage.jobAnalysis.productType,
-    jobTitle: scenarioPackage.jobAnalysis.jobTitle,
-    scenarioTitle: scenarioPackage.title,
-    scenarioType: scenarioPackage.scenarioType,
-    testedSkills: scenarioPackage.testedSkillsJson,
-    supportingSkills: scenarioPackage.supportingSkillsJson,
-  });
+  try {
+    const candidateScenarioPackage =
+      buildCandidateScenarioPackageDto(scenarioPackage);
 
-  return (
-    <DynamicScenarioApplication
-      scenarioPackage={{
-        ...scenarioPackage,
-        testedSkillsJson: [],
-        supportingSkillsJson: [],
-        measuredSkillAreasJson: [],
-        companyEvidenceJson: {},
-        candidateCoreSkillOptionsJson: coreOptions,
-        candidateSupportingSkillOptionsJson: supportingOptions,
-      }}
-    />
-  );
+    return (
+      <DynamicScenarioApplication scenarioPackage={candidateScenarioPackage} />
+    );
+  } catch (error) {
+    if (!isCandidateScenarioPackageProjectionError(error)) throw error;
+    return <ScenarioPackageUnavailableState />;
+  }
 }
 
 function DynamicApplyState({ title }: { title: string }) {

@@ -1,5 +1,10 @@
 import { createHash } from "crypto";
 import { z } from "zod";
+import { ARTIFACT_TYPES } from "@/lib/artifact-contract-types";
+import {
+  assessmentDurationWarningMessage,
+  resolveEffectiveAssessmentDuration,
+} from "@/lib/assessment-duration";
 import {
   buildCreativeWorkSamplePlan,
   CREATIVE_WORK_SAMPLE_PLANNER_VERSION,
@@ -7,46 +12,61 @@ import {
 } from "@/lib/work-sample/creative-work-sample-planner";
 import { extractWorkActivity } from "@/lib/work-sample/work-activity-extractor";
 import { critiqueScenarioWorkPack } from "@/lib/work-sample/work-sample-soft-critic";
+import {
+  formatEvaluationApproachMaterialIssues,
+  validateCompiledEvaluationApproachMaterialContract,
+  type EvaluationApproachMaterialContract,
+  type EvaluationApproachSnapshot,
+} from "@/lib/evaluation-approach-material-contract";
+import {
+  LEGACY_ROLE_CAPABILITY_TAXONOMY_VERSION,
+  ROLE_CAPABILITY_FAMILY_IDS,
+  ROLE_CAPABILITY_TAXONOMY_VERSION,
+  resolveRoleCapabilityClassification,
+  type RoleCapabilityFamilyId,
+} from "@/lib/role-capability-resolver";
+import { resolveAssessmentWorkModes } from "@/lib/assessment-work-mode-resolver";
+import { resolveAssessmentTaskClass } from "@/lib/assessment-work-mode-resolver";
+import {
+  resolveCandidateEvidenceBudget,
+  normalizeCandidateEvidenceModality,
+} from "@/lib/candidate-evidence-budget";
+import {
+  buildTrustedEvaluatorSourceLedgerIdentity,
+  resolveCanonicalBusinessRulesProvenance,
+  type TrustedEvaluatorSourceLedger,
+} from "@/lib/evaluator-provenance";
+import {
+  buildCandidateEvidenceIndex,
+  buildEvaluatorArtifactEvidenceIndex,
+  stableDedupeEvaluatorStrings,
+  validateEvaluatorSignalCollections,
+  validateEvaluatorEvidenceContract,
+} from "@/lib/evaluator-integrity";
 
-export const ROLE_CAPABILITY_TAXONOMY_VERSION =
-  "role-capability-taxonomy-v1" as const;
+export {
+  LEGACY_ROLE_CAPABILITY_TAXONOMY_VERSION,
+  ROLE_CAPABILITY_FAMILY_IDS,
+  ROLE_CAPABILITY_TAXONOMY_VERSION,
+} from "@/lib/role-capability-resolver";
+export type { RoleCapabilityFamilyId } from "@/lib/role-capability-resolver";
+export { ARTIFACT_TYPES } from "@/lib/artifact-contract-types";
 export const SCENARIO_CASE_SPEC_VERSION = "scenario-case-spec-v2" as const;
 export const SCENARIO_WORK_PACK_VERSION = "scenario-work-pack-v2" as const;
 export const SCENARIO_WORK_PACK_EVALUATION_VERSION =
+  "scenario-work-pack-evaluation-v3" as const;
+export const LEGACY_SCENARIO_WORK_PACK_EVALUATION_VERSION =
   "scenario-work-pack-evaluation-v2" as const;
+export const EVALUATOR_CONTRACT_VERSION = "evaluator-integrity-v1" as const;
 export const SCENARIO_WORK_PACK_PROMPT_VERSION =
   "scenario-work-pack-prompt-v2" as const;
 export const SCENARIO_WORK_PACK_CONTEXT_VERSION =
-  "scenario-work-pack-context-v2" as const;
-export const ARTIFACT_PLANNER_VERSION = "artifact-planner-v2" as const;
+  "scenario-work-pack-context-v3" as const;
+export const ARTIFACT_PLANNER_VERSION = "artifact-planner-v7" as const;
 export const RESPONSE_MODE_CONTRACT_VERSION = "response-mode-contract-v1" as const;
 export const METRIC_CONTRACT_VERSION = "metric-contract-v1" as const;
 
 export const LEGACY_SCENARIO_DATA_PACK_VERSION = "scenario-data-pack-v1" as const;
-
-export const ROLE_CAPABILITY_FAMILY_IDS = [
-  "software_application_engineering",
-  "ai_ml_intelligent_systems",
-  "data_analytics_information",
-  "quality_engineering_testing",
-  "platform_cloud_devops_sre",
-  "cybersecurity_privacy_trust",
-  "architecture_systems_design",
-  "product_project_delivery",
-  "ux_research_design_content",
-  "business_analysis_process_transformation",
-  "it_operations_network_service_support",
-  "solutions_implementation_technical_consulting",
-  "enterprise_applications_automation",
-  "embedded_firmware_hardware_robotics_iot_ot",
-  "game_interactive_media_engineering",
-  "computational_science_simulation_quant",
-  "technical_documentation_developer_education",
-  "engineering_management_technology_leadership",
-] as const;
-
-export type RoleCapabilityFamilyId =
-  (typeof ROLE_CAPABILITY_FAMILY_IDS)[number];
 
 export const WORK_MODE_IDS = [
   "implement",
@@ -61,30 +81,6 @@ export const WORK_MODE_IDS = [
   "plan_prioritize",
   "communicate_explain",
   "research_experiment",
-] as const;
-
-export const ARTIFACT_TYPES = [
-  "screen_mock",
-  "wireframe_cards",
-  "flow_map",
-  "state_cards",
-  "component_audit",
-  "accessibility_issue_cards",
-  "decision_board",
-  "data",
-  "database",
-  "code",
-  "api",
-  "observability",
-  "infrastructure",
-  "ui_ux",
-  "testing",
-  "architecture",
-  "product_research",
-  "security",
-  "ai_ml",
-  "device_system",
-  "document",
 ] as const;
 
 export const RESPONSE_MODES = [
@@ -124,7 +120,10 @@ const sourceEvidenceSchema = z.object({
 });
 
 export const roleCapabilityProfileSchema = z.object({
-  version: z.literal(ROLE_CAPABILITY_TAXONOMY_VERSION),
+  version: z.union([
+    z.literal(ROLE_CAPABILITY_TAXONOMY_VERSION),
+    z.literal(LEGACY_ROLE_CAPABILITY_TAXONOMY_VERSION),
+  ]),
   primaryFamilyId: z.enum(ROLE_CAPABILITY_FAMILY_IDS),
   secondaryFamilyIds: z.array(z.enum(ROLE_CAPABILITY_FAMILY_IDS)),
   specializations: z.array(z.string().trim().min(1)),
@@ -135,17 +134,110 @@ export const roleCapabilityProfileSchema = z.object({
   evidence: z.array(sourceEvidenceSchema),
 });
 
+export const reproObservationRecordSchema = z
+  .object({
+    observationId: z.string().trim().min(1),
+    input: z.string().trim().nullable().optional(),
+    steps: z.array(z.string().trim().min(1)).min(1),
+    observedBehavior: z.string().trim().min(1),
+    environment: z.string().trim().nullable().optional(),
+    expectedBehavior: z.string().trim().nullable().optional(),
+    sourceRef: z.string().trim().nullable().optional(),
+    notes: z.string().trim().nullable().optional(),
+  })
+  .strict();
+
+export const existingTestCaseRecordSchema = z
+  .object({
+    testId: z.string().trim().min(1),
+    name: z.string().trim().nullable().optional(),
+    input: z.string().trim().nullable().optional(),
+    expected: z.string().trim().min(1),
+    actual: z.string().trim().nullable().optional(),
+    assertion: z.string().trim().nullable().optional(),
+    status: z.string().trim().nullable().optional(),
+    sourceRef: z.string().trim().nullable().optional(),
+    evaluatorNotes: z.string().trim().nullable().optional(),
+  })
+  .strict();
+
+export const reproObservationContentSchema = z
+  .object({
+    kind: z.literal("repro_observation"),
+    reproObservations: z.array(reproObservationRecordSchema).min(1),
+  })
+  .strict();
+
+export const existingTestCaseContentSchema = z
+  .object({
+    kind: z.literal("existing_test_case"),
+    existingTestCases: z.array(existingTestCaseRecordSchema).min(1),
+  })
+  .strict();
+
 export const scenarioArtifactSchema = z.object({
   id: z.string().trim().min(1),
   type: z.enum(ARTIFACT_TYPES),
   subtype: z.string().trim().min(1),
   title: z.string().trim().min(1),
   description: z.string().trim().min(1),
+  fileName: z.string().trim().min(1).optional(),
   content: z.unknown(),
   languageOrFormat: z.string().trim().min(1),
-  downloadable: z.boolean(),
+  downloadable: z.boolean().optional(),
   candidateVisible: z.boolean(),
+  /** Safe presentation tier. Legacy v2 packs may omit it. */
+  evidenceTier: z.enum(["core", "supporting"]).optional(),
   sourceCaseHash: z.string().trim().min(16),
+}).superRefine((artifact, context) => {
+  const typedSchema =
+    artifact.type === "repro_observation"
+      ? reproObservationContentSchema
+      : artifact.type === "existing_test_case"
+        ? existingTestCaseContentSchema
+        : null;
+  if (!typedSchema) return;
+  const parsed = typedSchema.safeParse(artifact.content);
+  if (parsed.success) return;
+  for (const issue of parsed.error.issues) {
+    context.addIssue({
+      code: "custom",
+      path: ["content", ...issue.path],
+      message: issue.message,
+    });
+  }
+});
+
+const compiledStateCardSchema = z.object({
+  stateName: z.string().trim().min(1),
+  platform: z.string().trim().min(1).optional(),
+  currentBehavior: z.string().trim().min(1),
+  issue: z.string().trim().min(1).nullable().optional(),
+  userImpact: z.string().trim().min(1).nullable().optional(),
+  designDecisionNeeded: z.string().trim().min(1).nullable().optional(),
+});
+
+const compiledStateCardsSchema = z
+  .array(compiledStateCardSchema)
+  .min(1)
+  .superRefine((cards, context) => {
+    const seen = new Set<string>();
+    for (const [index, card] of cards.entries()) {
+      const fingerprint = JSON.stringify(card);
+      if (seen.has(fingerprint)) {
+        context.addIssue({
+          code: "custom",
+          path: [index],
+          message: "Duplicate state card is not allowed.",
+        });
+      }
+      seen.add(fingerprint);
+    }
+  });
+
+const compiledStateCardsContentSchema = z.object({
+  kind: z.literal("state_cards"),
+  cards: compiledStateCardsSchema,
 });
 
 export const answerSectionSchema = z.object({
@@ -250,6 +342,11 @@ export const scenarioCaseSpecSchema = z.object({
       supportedMeasurementAreaIds: z.array(z.string().trim().min(1)).min(1),
       supportedWorkModes: z.array(z.enum(WORK_MODE_IDS)).min(1),
       supportedQuestionIds: z.array(z.string().trim().min(1)).min(1),
+      requiredByMaterialContract: z.boolean(),
+      evidenceTier: z.enum(["core", "supporting"]),
+      evidenceModality: z.string().trim().min(1),
+      uniqueContributionRatio: z.number().min(0).max(1),
+      soleEvidenceForQuestionIds: z.array(z.string().trim().min(1)),
       required: z.boolean(),
       priority: z.number().int().min(1).max(10),
     })
@@ -293,16 +390,106 @@ export const scenarioWorkPackSchema = z.object({
   artifacts: z.array(scenarioArtifactSchema).min(1).max(12),
   answerSections: z.array(answerSectionSchema).min(1).max(6),
   ownershipPrompts: z.array(ownershipPromptSchema).min(1).max(5),
+  reportedObservations: z.array(z.string().trim().min(1)).optional(),
   publicFacts: z.array(z.string().trim().min(1)),
   candidateVisibleNotes: z.array(z.string().trim().min(1)),
   legacyAdapterSource: z.literal(LEGACY_SCENARIO_DATA_PACK_VERSION).optional(),
 });
 
+const evaluatorBusinessRuleSchema = z.object({
+  id: z.string().trim().min(1),
+  description: z.string().trim().min(1),
+  sourceType: z.enum([
+    "company_provided",
+    "ai_proposed",
+    "deterministic_default",
+    "manual_override",
+  ]),
+  value: z.union([z.string(), z.number(), z.boolean()]),
+  unit: z.string().trim().nullable(),
+  scope: z.string().trim().min(1),
+  rationale: z.string().trim().min(1),
+  candidateVisible: z.literal(false),
+  sourceRefIds: z.array(z.string().trim().min(1)),
+});
+
+export const evaluatorEvidenceRefSchema = z.object({
+  artifactId: z.string().trim().min(1),
+  fieldId: z.string().trim().min(1),
+});
+
+export const evaluatorRubricCriterionSchema = z.object({
+  id: z.string().trim().min(1),
+  capabilityId: z.string().trim().min(1),
+  evidenceRefs: z.array(evaluatorEvidenceRefSchema).min(1),
+  strongSignal: z.string().trim().min(1),
+  weakSignal: z.string().trim().min(1),
+  disqualifyingError: z.string().trim().min(1),
+});
+
+export const evaluatorExpectedFindingSchema = z.object({
+  id: z.string().trim().min(1),
+  description: z.string().trim().min(1),
+  derivationMode: z.enum(["calculate", "validate", "diagnose", "explain"]),
+  requiredEvidenceRefs: z.array(evaluatorEvidenceRefSchema).min(1),
+  requiredRuleIds: z.array(z.string().trim().min(1)),
+  candidateVisible: z.literal(false),
+});
+
 export const scenarioWorkPackEvaluationSchema = z.object({
   version: z.literal(SCENARIO_WORK_PACK_EVALUATION_VERSION),
+  evaluatorContractVersion: z.literal(EVALUATOR_CONTRACT_VERSION),
+  trustedSourceLedgerIdentity: z.string().trim().min(16),
   caseId: z.string().trim().min(1),
   caseHash: z.string().trim().min(16),
   candidatePackHash: z.string().trim().min(16),
+  evaluatorArtifacts: z
+    .array(
+      scenarioArtifactSchema.refine(
+        (artifact) => artifact.candidateVisible === false,
+        "Evaluator artifact must not be candidate-visible."
+      )
+    )
+    .optional(),
+  businessRules: z.array(evaluatorBusinessRuleSchema).optional(),
+  expectedFindings: z.array(evaluatorExpectedFindingSchema).min(1),
+  acceptableAlternatives: z.array(z.string().trim().min(1)),
+  packageGuidance: z.object({
+    strongSignals: z.array(z.string().trim().min(1)).min(1),
+    weakSignals: z.array(z.string().trim().min(1)).min(1),
+    disqualifyingErrors: z.array(z.string().trim().min(1)),
+  }),
+  keyEvidenceBehaviors: z.array(z.string().trim().min(1)),
+  hiddenAnomalies: z.array(z.string().trim().min(1)),
+  failureModes: z.array(z.string().trim().min(1)),
+  roleSeniorityExpectations: z.array(z.string().trim().min(1)),
+  artifactEvidenceMap: z.array(
+    z.object({
+      artifactId: z.string().trim().min(1),
+      expectedUse: z.string().trim().min(1),
+      visibleFieldIds: z.array(z.string().trim().min(1)),
+      answerSectionIds: z.array(z.string().trim().min(1)),
+    })
+  ),
+  answerSectionRubric: z.array(
+    z.object({
+      answerSectionId: z.string().trim().min(1),
+      measuredCapabilityIds: z.array(z.string().trim().min(1)).min(1),
+      criteria: z.array(evaluatorRubricCriterionSchema).min(1).max(4),
+    })
+  ),
+  ownershipEvidenceExpectations: z.array(z.string().trim().min(1)),
+});
+
+/** Read-only compatibility shape. It is never used to generate or stage new work. */
+export const legacyScenarioWorkPackEvaluationSchema = z.object({
+  version: z.literal(LEGACY_SCENARIO_WORK_PACK_EVALUATION_VERSION),
+  caseId: z.string().trim().min(1),
+  caseHash: z.string().trim().min(16),
+  candidatePackHash: z.string().trim().min(16),
+  businessRules: z.array(
+    evaluatorBusinessRuleSchema.omit({ sourceRefIds: true })
+  ).optional(),
   expectedFindings: z.array(z.string().trim().min(1)),
   acceptableAlternatives: z.array(z.string().trim().min(1)),
   keyEvidenceBehaviors: z.array(z.string().trim().min(1)),
@@ -334,6 +521,9 @@ export type ScenarioWorkPackV1 = z.infer<typeof scenarioWorkPackSchema>;
 export type ScenarioWorkPackEvaluationV1 = z.infer<
   typeof scenarioWorkPackEvaluationSchema
 >;
+export type LegacyScenarioWorkPackEvaluationV2 = z.infer<
+  typeof legacyScenarioWorkPackEvaluationSchema
+>;
 export type ScenarioWorkPackValidationResult = {
   ok: boolean;
   errors: string[];
@@ -344,6 +534,12 @@ export type ScenarioWorkPackBuildInput = {
   jobAnalysisId: string;
   selectedScenarioId: string;
   selectedScenarioTitle?: string;
+  /** Durable selected-scenario complexity; never inferred from provider copy. */
+  scenarioDifficulty?: string | null;
+  /** Durable selected/approved assessment duration used for material budgeting. */
+  assessmentDurationMinutes?: number | null;
+  /** Durable selected-scenario required answer count used for prompt budgeting. */
+  requiredQuestionCount?: number | null;
   generationKey: string;
   roleFamily: string;
   scenarioType: string;
@@ -356,8 +552,18 @@ export type ScenarioWorkPackBuildInput = {
   measuredSkillAreas: string[];
   testedSkills: string[];
   supportingSkills: string[];
+  evaluationApproach?: EvaluationApproachSnapshot | null;
+  /**
+   * Typed, durable scenario metadata used only as the second-precedence task
+   * class source when an approved evaluation approach does not provide one.
+   */
+  selectedScenarioSnapshot?: unknown;
+  materialContract?: EvaluationApproachMaterialContract | null;
+  selectedScenarioApprovedEvaluationPlanHash?: string | null;
   approvedEvaluationPlanHash?: string | null;
   approvedJobContextHash?: string | null;
+  /** Server-owned provenance sources. This ledger is evaluator-only. */
+  trustedEvaluatorSourceLedger?: TrustedEvaluatorSourceLedger;
 };
 
 export type ScenarioWorkPackBuildResult = {
@@ -460,7 +666,7 @@ const CAPABILITY_SIGNALS: CapabilitySignal[] = [
     patterns: [
       /software|full.?stack|frontend|backend|api|web|mobile|react|next|node|nestjs|java|spring|developer|implementation|kod|uygulama/i,
     ],
-    artifacts: ["code", "api", "database", "ui_ux", "testing"],
+    artifacts: ["code", "api", "database", "ui_ux", "repro_observation"],
     workModes: ["implement", "debug", "design", "test"],
     specializations: ["Application engineering"],
   },
@@ -483,7 +689,7 @@ const CAPABILITY_SIGNALS: CapabilitySignal[] = [
   {
     familyId: "quality_engineering_testing",
     patterns: [/qa|quality|test automation|test plan|bug|defect|requirement|acceptance criteria|coverage/i],
-    artifacts: ["testing", "code", "api"],
+    artifacts: ["repro_observation", "code", "api"],
     workModes: ["test", "diagnose", "communicate_explain"],
     specializations: ["Quality engineering"],
   },
@@ -539,7 +745,7 @@ const CAPABILITY_SIGNALS: CapabilitySignal[] = [
   {
     familyId: "game_interactive_media_engineering",
     patterns: [/game|oyun|in.?game|unity|unreal|player|level|interactive/i],
-    artifacts: ["data", "code", "testing"],
+    artifacts: ["data", "code", "repro_observation"],
     workModes: ["implement", "analyze", "test"],
     specializations: ["Game systems"],
   },
@@ -577,8 +783,18 @@ export function buildScenarioWorkPack(
 ): ScenarioWorkPackBuildResult {
   const caseSpec = buildScenarioCaseSpec(input);
   const publicPack = projectCaseSpecToWorkPack(caseSpec);
-  const evaluatorPack = projectCaseSpecToEvaluationPack(caseSpec, publicPack);
-  const validation = validateScenarioWorkPack(publicPack, evaluatorPack);
+  const trustedEvaluatorSourceLedger =
+    input.trustedEvaluatorSourceLedger ?? [];
+  const evaluatorPack = projectCaseSpecToEvaluationPack(
+    caseSpec,
+    publicPack,
+    trustedEvaluatorSourceLedger
+  );
+  const validation = validateScenarioWorkPack(publicPack, evaluatorPack, {
+    evaluationApproach: input.evaluationApproach,
+    materialContract: input.materialContract,
+    trustedEvaluatorSourceLedger,
+  });
   return { caseSpec, publicPack, evaluatorPack, validation };
 }
 
@@ -615,6 +831,14 @@ export function buildScenarioCaseSpec(
     measuredSkillAreas: input.measuredSkillAreas,
     testedSkills: input.testedSkills,
     supportingSkills: input.supportingSkills,
+    scenarioDifficulty: input.scenarioDifficulty ?? null,
+    assessmentDurationMinutes: input.assessmentDurationMinutes ?? null,
+    requiredQuestionCount: input.requiredQuestionCount ?? null,
+    scenarioType: input.scenarioType,
+    evaluationApproach: input.evaluationApproach ?? null,
+    materialContract: input.materialContract ?? null,
+    approvedEvaluationPlanHash:
+      input.selectedScenarioApprovedEvaluationPlanHash ?? null,
     creativeWorkSamplePlannerVersion: CREATIVE_WORK_SAMPLE_PLANNER_VERSION,
     workActivityExtraction: creativeWorkSamplePlan.extraction,
     creativeWorkSamplePlan,
@@ -678,10 +902,18 @@ export function buildRoleCapabilityProfile(input: {
   const measuredSkillAreas = filterWeakAssessmentSkillSignals(input.measuredSkillAreas, input);
   const testedSkills = filterWeakAssessmentSkillSignals(input.testedSkills, input);
   const supportingSkills = filterWeakAssessmentSkillSignals(input.supportingSkills, input);
+  const classification = resolveRoleCapabilityClassification({
+    roleFamily: input.roleFamily,
+    jobTitle: input.jobTitle,
+    candidateTask: input.candidateTask,
+    problemContext: input.problemContext,
+    scenarioType: input.scenarioType,
+    measuredSkillAreas,
+    testedSkills,
+    supportingSkills,
+  });
   const text = [
-    input.roleFamily,
     input.scenarioType,
-    input.jobTitle,
     input.problemContext,
     input.candidateTask,
     input.companyContext,
@@ -689,51 +921,26 @@ export function buildRoleCapabilityProfile(input: {
     ...testedSkills,
     ...supportingSkills,
   ].map(stripSystemMetadataSignals).join(" ");
-  const roleEvidenceText = [
-    input.roleFamily,
-    input.scenarioType,
-    input.jobTitle,
-  ].map(stripSystemMetadataSignals).join(" ");
   const scores = CAPABILITY_SIGNALS.map((signal) => {
-    const evidence = signal.patterns
-      .filter((pattern) => pattern.test(text))
-      .map((pattern) => ({
-        origin: "approved_scenario_and_plan",
-        value: String(pattern),
-        weight: 1,
-      }));
-    const titleBoost = roleTitleBoost(signal.familyId, roleEvidenceText);
-    if (titleBoost > 0) {
-      evidence.push({
-        origin: "approved_role_signal",
-        value: `role/title boost for ${signal.familyId}`,
-        weight: titleBoost,
-      });
-    }
+    const score = signal.patterns.filter((pattern) => pattern.test(text)).length;
     return {
       signal,
-      score: evidence.reduce((sum, item) => sum + item.weight, 0),
-      evidence,
+      score,
     };
   }).sort((left, right) => right.score - left.score);
-  const best = scores[0]?.score
-    ? scores[0]
-    : {
-        signal: CAPABILITY_SIGNALS[0],
-        score: 0,
-        evidence: [
-          {
-            origin: "fallback",
-            value: "No strong role capability signal; using software-neutral work pack baseline.",
-            weight: 0.2,
-          },
-        ],
-      };
+  const primarySignal =
+    CAPABILITY_SIGNALS.find(
+      (signal) => signal.familyId === classification.primaryFamilyId
+    ) ?? fallbackCapabilitySignal(classification.primaryFamilyId);
   const secondary = scores
-    .filter((item) => item.score > 0 && item.signal.familyId !== best.signal.familyId)
-    .slice(0, 3);
+    .filter(
+      (item) =>
+        item.score > 0 &&
+        item.signal.familyId !== classification.primaryFamilyId
+    )
+    .slice(0, 2);
   const artifactTypes = unique([
-    ...best.signal.artifacts,
+    ...primarySignal.artifacts,
     ...secondary.flatMap((item) =>
       item.signal.artifacts
         .filter((artifactType) => artifactType !== "ai_ml")
@@ -741,71 +948,54 @@ export function buildRoleCapabilityProfile(input: {
     ),
   ]);
   const workModes = unique([
-    ...best.signal.workModes,
+    ...primarySignal.workModes,
     ...secondary.flatMap((item) => item.signal.workModes.slice(0, 1)),
   ]);
+  const explicitSpecialization =
+    input.roleFamily.trim() &&
+    !/^(other|unknown|generic|unspecified|belirtilmedi|diğer|diger)$/i.test(
+      input.roleFamily.trim()
+    )
+      ? input.roleFamily.trim()
+      : "";
   return roleCapabilityProfileSchema.parse({
     version: ROLE_CAPABILITY_TAXONOMY_VERSION,
-    primaryFamilyId: best.signal.familyId,
+    primaryFamilyId: classification.primaryFamilyId,
     secondaryFamilyIds: secondary.map((item) => item.signal.familyId),
     specializations: unique([
-      ...best.signal.specializations,
+      explicitSpecialization,
+      ...primarySignal.specializations,
+      ...measuredSkillAreas,
+      ...testedSkills,
+      ...supportingSkills,
       ...secondary.flatMap((item) => item.signal.specializations),
-    ]).slice(0, 5),
+    ]).filter(Boolean).slice(0, 12),
     capabilityIds: unique([
-      best.signal.familyId,
+      classification.primaryFamilyId,
       ...secondary.map((item) => item.signal.familyId),
       ...measuredSkillAreas.map(slugify),
       ...testedSkills.map(slugify),
+      ...supportingSkills.map(slugify),
     ])
       .filter(Boolean)
-      .slice(0, 12),
+      .slice(0, 18),
     preferredWorkModes: workModes.length ? workModes : ["analyze"],
     preferredArtifactTypes: artifactTypes.length ? artifactTypes : ["document"],
-    confidence: Math.min(0.95, 0.45 + best.score * 0.2 + secondary.length * 0.08),
-    evidence: [...best.evidence, ...secondary.flatMap((item) => item.evidence)].slice(0, 8),
+    confidence: classification.confidence,
+    evidence: classification.evidence,
   });
 }
 
-function roleTitleBoost(familyId: RoleCapabilityFamilyId, value: string) {
-  const text = value.toLocaleLowerCase("tr-TR");
-  if (
-    familyId === "software_application_engineering" &&
-    /\b(full.?stack|frontend|backend|developer|software engineer|implementation)\b/i.test(text)
-  ) {
-    return 1.5;
-  }
-  if (
-    familyId === "ai_ml_intelligent_systems" &&
-    /\b(ai\/ml|ai engineering|ai engineer|ai evaluation|llm|rag|machine learning|model evaluation)\b/i.test(text)
-  ) {
-    return 2.5;
-  }
-  if (
-    familyId === "data_analytics_information" &&
-    /\b(data analyst|analytics engineer|bi|sql|metric analysis)\b/i.test(text)
-  ) {
-    return 2;
-  }
-  if (
-    familyId === "platform_cloud_devops_sre" &&
-    /\b(devops|sre|platform|incident|observability|deployment)\b/i.test(text)
-  ) {
-    return 2;
-  }
-  if (
-    familyId === "quality_engineering_testing" &&
-    /\b(qa|quality|test automation|sdet)\b/i.test(text)
-  ) {
-    return 2;
-  }
-  if (
-    familyId === "product_project_delivery" &&
-    /\b(product manager|product owner|roadmap|prioriti[sz]ation)\b/i.test(text)
-  ) {
-    return 2;
-  }
-  return 0;
+function fallbackCapabilitySignal(
+  familyId: RoleCapabilityFamilyId
+): CapabilitySignal {
+  return {
+    familyId,
+    patterns: [],
+    artifacts: ["document"],
+    workModes: ["analyze", "communicate_explain"],
+    specializations: [familyId.replace(/_/g, " ")],
+  };
 }
 
 function stripSystemMetadataSignals(value: string) {
@@ -898,6 +1088,10 @@ function projectCaseSpecToWorkPack(caseSpec: ScenarioCaseSpecV1): ScenarioWorkPa
     artifacts,
     answerSections,
     ownershipPrompts,
+    reportedObservations: [
+      caseSpec.publicFacts[0] ||
+        `${caseSpec.businessContext} bağlamında bir teknik problem bildirildi.`,
+    ],
     publicFacts: caseSpec.publicFacts,
     candidateVisibleNotes: candidateVisibleNotesForCase(caseSpec),
   };
@@ -907,15 +1101,91 @@ function projectCaseSpecToWorkPack(caseSpec: ScenarioCaseSpecV1): ScenarioWorkPa
 
 function projectCaseSpecToEvaluationPack(
   caseSpec: ScenarioCaseSpecV1,
-  publicPack: ScenarioWorkPackV1
+  publicPack: ScenarioWorkPackV1,
+  trustedEvaluatorSourceLedger: TrustedEvaluatorSourceLedger
 ): ScenarioWorkPackEvaluationV1 {
+  const evidenceIndex = buildCandidateEvidenceIndex({
+    artifacts: publicPack.artifacts,
+    questions: publicPack.answerSections,
+  });
+  const evidenceRefForArtifact = (artifactId: string) => {
+    const fieldId = Array.from(
+      evidenceIndex.artifactsById.get(artifactId)?.projectedFieldIds ?? []
+    ).sort()[0];
+    return fieldId ? { artifactId, fieldId } : null;
+  };
+  const sectionRubrics = publicPack.answerSections.map((section, index) => {
+    const evidenceRefs = section.relevantArtifactIds
+      .map(evidenceRefForArtifact)
+      .filter(
+        (ref): ref is { artifactId: string; fieldId: string } => Boolean(ref)
+      )
+      .slice(0, 2);
+    return {
+      answerSectionId: section.id,
+      measuredCapabilityIds: [
+        caseSpec.roleCapabilityProfile.capabilityIds[index] ??
+          caseSpec.roleCapabilityProfile.capabilityIds[0] ??
+          caseSpec.roleCapabilityProfile.primaryFamilyId,
+      ],
+      criteria: [
+        {
+          id: `criterion_${section.id}`,
+          capabilityId:
+            caseSpec.roleCapabilityProfile.capabilityIds[index] ??
+            caseSpec.roleCapabilityProfile.capabilityIds[0] ??
+            caseSpec.roleCapabilityProfile.primaryFamilyId,
+          evidenceRefs,
+          strongSignal: `${section.title} cevabı ilgili artifact alanındaki gözlemlenebilir kanıtı kararına bağlar.`,
+          weakSignal: `${section.title} cevabı genel kalır ve ilgili artifact alanını kanıt olarak kullanmaz.`,
+          disqualifyingError: `${section.title} cevabında candidate-visible materyalde olmayan bir sonucu gerçekleşmiş gibi sunar.`,
+        },
+      ],
+    };
+  });
+  const expectedFindings = caseSpec.expectedFindings.flatMap(
+    (description, index) => {
+      const artifact = publicPack.artifacts[index % publicPack.artifacts.length];
+      const evidenceRef = artifact
+        ? evidenceRefForArtifact(artifact.id)
+        : null;
+      return evidenceRef
+        ? [
+            {
+              id: `finding_${index + 1}`,
+              description,
+              derivationMode: "diagnose" as const,
+              requiredEvidenceRefs: [evidenceRef],
+              requiredRuleIds: [],
+              candidateVisible: false as const,
+            },
+          ]
+        : [];
+    }
+  );
   return scenarioWorkPackEvaluationSchema.parse({
     version: SCENARIO_WORK_PACK_EVALUATION_VERSION,
+    evaluatorContractVersion: EVALUATOR_CONTRACT_VERSION,
+    trustedSourceLedgerIdentity:
+      buildTrustedEvaluatorSourceLedgerIdentity(trustedEvaluatorSourceLedger),
     caseId: caseSpec.caseId,
     caseHash: caseSpec.caseHash,
     candidatePackHash: publicPack.packHash,
-    expectedFindings: caseSpec.expectedFindings,
-    acceptableAlternatives: caseSpec.acceptableAlternatives,
+    expectedFindings,
+    acceptableAlternatives: stableDedupeEvaluatorStrings(
+      caseSpec.acceptableAlternatives
+    ),
+    packageGuidance: {
+      strongSignals: [
+        "Aday kararını candidate-visible artifact kanıtına bağlar.",
+      ],
+      weakSignals: [
+        "Aday materyale referans vermeden genel bir cevap verir.",
+      ],
+      disqualifyingErrors: [
+        "Aday candidate-visible pakette olmayan veri veya sonucu gerçekmiş gibi sunar.",
+      ],
+    },
     keyEvidenceBehaviors: [
       "Aday kararını en az iki artifact referansına bağlar.",
       "Aday artifact'ta bulunmayan domain, tablo, endpoint veya log uydurmaz.",
@@ -929,18 +1199,14 @@ function projectCaseSpecToEvaluationPack(
     artifactEvidenceMap: publicPack.artifacts.map((artifact) => ({
       artifactId: artifact.id,
       expectedUse: `${artifact.title} materyalini ilgili cevap bölümünde kanıt olarak kullanır.`,
+      visibleFieldIds: Array.from(
+        evidenceIndex.artifactsById.get(artifact.id)?.projectedFieldIds ?? []
+      ).sort(),
+      answerSectionIds: publicPack.answerSections
+        .filter((section) => section.relevantArtifactIds.includes(artifact.id))
+        .map((section) => section.id),
     })),
-    answerSectionRubric: publicPack.answerSections.map((section) => ({
-      answerSectionId: section.id,
-      strongSignals: [
-        `${section.title} cevabı ilgili materyallere açık referans verir.`,
-        "Varsayımlarını ve doğrulama adımlarını ayırır.",
-      ],
-      weakSignals: [
-        "Materyale referans vermeden genel çözüm anlatır.",
-        "Pakette olmayan tablo, endpoint, dosya veya metrik uydurur.",
-      ],
-    })),
+    answerSectionRubric: sectionRubrics,
     ownershipEvidenceExpectations: publicPack.ownershipPrompts.map(
       (prompt) => `${prompt.title}: ${prompt.evidenceHint}`
     ),
@@ -983,7 +1249,13 @@ function candidateVisibleNotesForCase(caseSpec: ScenarioCaseSpecV1) {
 
 export function validateScenarioWorkPack(
   publicPack: unknown,
-  evaluatorPack?: unknown
+  evaluatorPack?: unknown,
+  materialContext?: {
+    evaluationApproach?: EvaluationApproachSnapshot | null;
+    materialContract?: EvaluationApproachMaterialContract | null;
+    trustedEvaluatorSourceLedger?: TrustedEvaluatorSourceLedger;
+    trustedSourceLedgerIdentity?: string | null;
+  }
 ): ScenarioWorkPackValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -996,6 +1268,11 @@ export function validateScenarioWorkPack(
     };
   }
   const pack = parsed.data;
+  if (!pack.answerSections.some((section) => section.required === true)) {
+    errors.push(
+      "Scenario work pack must include at least one required answer section."
+    );
+  }
   const artifactIds = new Set(pack.artifacts.map((artifact) => artifact.id));
   if (pack.artifacts.some((artifact) => !artifact.candidateVisible)) {
     errors.push("Candidate work pack contains candidateVisible=false artifact.");
@@ -1003,6 +1280,9 @@ export function validateScenarioWorkPack(
   const serialized = JSON.stringify(pack);
   if (/hiddenAnomalies|answerSectionRubric|scoringGuidance|expectedFindings/i.test(serialized)) {
     errors.push("Candidate-visible work pack contains evaluator-only keys.");
+  }
+  if (/assessmentBlueprint|assessmentMetadata|rubricUseOnly|influencesWorkPackGeneration/i.test(serialized)) {
+    errors.push("Candidate-visible work pack contains assessment metadata.");
   }
   if (containsPii(serialized)) {
     errors.push("Candidate-visible work pack appears to contain PII.");
@@ -1026,24 +1306,39 @@ export function validateScenarioWorkPack(
     }),
     pack,
   });
-  errors.push(...critic.blockingIssues);
+  warnings.push(...critic.blockingIssues);
   warnings.push(...critic.warnings);
   if (/km\/litre|km\/liter|km_per_liter|kilometers_per_liter|litres_per_100_km/i.test(serialized)) {
-    errors.push("Work pack mixes fuel economy units; use canonical liters_per_100_km / L/100 km only.");
+    warnings.push("Work pack mixes fuel economy units; use canonical liters_per_100_km / L/100 km only.");
   }
   for (const artifact of pack.artifacts) {
     if (artifact.sourceCaseHash !== pack.caseHash) {
       errors.push(`${artifact.id} sourceCaseHash does not match pack caseHash.`);
+    }
+    if (artifact.type === "state_cards") {
+      const primaryContent = compiledStateCardsContentSchema.safeParse(
+        artifact.content
+      );
+      if (!primaryContent.success) {
+        errors.push(
+          ...primaryContent.error.issues.map((issue) => {
+            const path = issue.path.length
+              ? `.content.${issue.path.join(".")}`
+              : ".content";
+            return `${artifact.id} state_cards primary content is invalid at ${artifact.id}${path}: ${issue.message}`;
+          })
+        );
+      }
     }
     const contentText = JSON.stringify(artifact.content);
     if (/TODO_COMPANY|REAL_CUSTOMER|answer_key/i.test(contentText)) {
       errors.push(`${artifact.id} contains unsafe placeholder or answer-key text.`);
     }
     if (artifact.type === "ai_ml" && pack.roleCapabilityProfile.primaryFamilyId !== "ai_ml_intelligent_systems") {
-      errors.push(`${artifact.id} is AI/ML material without primary AI/ML role capability.`);
+      warnings.push(`${artifact.id} is AI/ML material without primary AI/ML role capability.`);
     }
     if (/için\s+[a-z0-9_]+\s+alanı/i.test(contentText)) {
-      errors.push(`${artifact.id} contains generic field descriptions.`);
+      warnings.push(`${artifact.id} contains generic field descriptions.`);
     }
   }
   const referencedArtifactIds = new Set<string>();
@@ -1068,16 +1363,15 @@ export function validateScenarioWorkPack(
   }
   for (const artifact of pack.artifacts) {
     if (!referencedArtifactIds.has(artifact.id)) {
-      errors.push(`${artifact.id} is candidate-visible but not used by any answer section.`);
+      warnings.push(`${artifact.id} is candidate-visible but not used by any answer section.`);
     }
   }
-  const estimatedMinutes = pack.answerSections.reduce(
-    (sum, section) => sum + section.estimatedMinutes,
-    0
+  const durationResolution = resolveEffectiveAssessmentDuration({
+    workPack: pack,
+  });
+  warnings.push(
+    ...durationResolution.warnings.map(assessmentDurationWarningMessage)
   );
-  if (estimatedMinutes > 60) {
-    warnings.push(`Answer sections estimate ${estimatedMinutes} minutes; verify duration.`);
-  }
   if (evaluatorPack !== undefined) {
     const evaluation = scenarioWorkPackEvaluationSchema.safeParse(evaluatorPack);
     if (!evaluation.success) {
@@ -1101,6 +1395,242 @@ export function validateScenarioWorkPack(
           errors.push(`Evaluator references missing artifact ${entry.artifactId}.`);
         }
       }
+      const evidenceIndex = buildCandidateEvidenceIndex({
+        artifacts: pack.artifacts,
+        questions: pack.answerSections,
+      });
+      const evaluatorArtifactIds = new Set<string>();
+      for (const artifact of evaluation.data.evaluatorArtifacts ?? []) {
+        if (artifactIds.has(artifact.id) || evaluatorArtifactIds.has(artifact.id)) {
+          errors.push(
+            `[EVALUATOR_ARTIFACT_ID_DUPLICATE] artifact=${artifact.id}`
+          );
+        }
+        evaluatorArtifactIds.add(artifact.id);
+        if (artifact.sourceCaseHash !== pack.caseHash) {
+          errors.push(
+            `[EVALUATOR_ARTIFACT_CASE_HASH_MISMATCH] artifact=${artifact.id}`
+          );
+        }
+      }
+      const expectedFindingEvidenceIndex =
+        buildEvaluatorArtifactEvidenceIndex({
+          artifacts: [
+            ...pack.artifacts,
+            ...(evaluation.data.evaluatorArtifacts ?? []),
+          ],
+        });
+      for (const artifact of pack.artifacts) {
+        const matches = evaluation.data.artifactEvidenceMap.filter(
+          (entry) => entry.artifactId === artifact.id
+        );
+        if (matches.length !== 1) {
+          errors.push(
+            `[EVALUATOR_EVIDENCE_MAP_INVALID] artifact=${artifact.id} expected exactly one evidence-map entry.`
+          );
+          continue;
+        }
+        const expectedFieldIds = Array.from(
+          evidenceIndex.artifactsById.get(artifact.id)?.projectedFieldIds ?? []
+        ).sort();
+        const actualFieldIds = stableDedupeEvaluatorStrings(
+          matches[0].visibleFieldIds
+        ).sort();
+        if (
+          actualFieldIds.length !== matches[0].visibleFieldIds.length ||
+          actualFieldIds.join("\u0000") !== expectedFieldIds.join("\u0000")
+        ) {
+          errors.push(
+            `[EVALUATOR_EVIDENCE_MAP_INVALID] artifact=${artifact.id} visible fields do not match the candidate projection.`
+          );
+        }
+        const expectedSectionIds = pack.answerSections
+          .filter((section) => section.relevantArtifactIds.includes(artifact.id))
+          .map((section) => section.id)
+          .sort();
+        const actualSectionIds = stableDedupeEvaluatorStrings(
+          matches[0].answerSectionIds
+        ).sort();
+        if (
+          actualSectionIds.length !== matches[0].answerSectionIds.length ||
+          actualSectionIds.join("\u0000") !== expectedSectionIds.join("\u0000")
+        ) {
+          errors.push(
+            `[EVALUATOR_EVIDENCE_MAP_INVALID] artifact=${artifact.id} answer sections do not match candidate references.`
+          );
+        }
+      }
+      const rubricBySectionId = new Map(
+        evaluation.data.answerSectionRubric.map((rubric) => [
+          rubric.answerSectionId,
+          rubric,
+        ])
+      );
+      for (const section of pack.answerSections) {
+        const matches = evaluation.data.answerSectionRubric.filter(
+          (rubric) => rubric.answerSectionId === section.id
+        );
+        if (matches.length !== 1) {
+          errors.push(
+            `[EVALUATOR_SECTION_RUBRIC_UNAVAILABLE] answerSection=${section.id}`
+          );
+        }
+      }
+      for (const rubric of evaluation.data.answerSectionRubric) {
+        if (!pack.answerSections.some((section) => section.id === rubric.answerSectionId)) {
+          errors.push(
+            `[EVALUATOR_SECTION_RUBRIC_UNAVAILABLE] unknown answerSection=${rubric.answerSectionId}`
+          );
+        }
+      }
+      const integrity = validateEvaluatorEvidenceContract({
+        index: evidenceIndex,
+        expectedFindingIndex: expectedFindingEvidenceIndex,
+        questions: pack.answerSections.map((section) => {
+          const rubric = rubricBySectionId.get(section.id);
+          const criteria = rubric?.criteria ?? [];
+          return {
+            answerSectionId: section.id,
+            measuredCapabilityIds: rubric?.measuredCapabilityIds ?? [],
+            referencedArtifactIds: section.relevantArtifactIds,
+            criteria,
+          };
+        }),
+        expectedFindings: evaluation.data.expectedFindings,
+      });
+      errors.push(
+        ...integrity.issues.map((issue) =>
+          [
+            `[${issue.code}]`,
+            issue.answerSectionId
+              ? `answerSection=${issue.answerSectionId}`
+              : "",
+            issue.criterionId ? `criterion=${issue.criterionId}` : "",
+            issue.expectedFindingId
+              ? `finding=${issue.expectedFindingId}`
+              : "",
+            issue.artifactId ? `artifact=${issue.artifactId}` : "",
+            issue.fieldId ? `field=${issue.fieldId}` : "",
+          ]
+            .filter(Boolean)
+            .join(" ")
+        )
+      );
+      const packageGuidanceIntegrity = validateEvaluatorSignalCollections(
+        evaluation.data.packageGuidance
+      );
+      errors.push(
+        ...packageGuidanceIntegrity.issues.map(
+          (issue) => `[${issue.code}] packageGuidance`
+        )
+      );
+      if (
+        stableDedupeEvaluatorStrings(
+          evaluation.data.acceptableAlternatives
+        ).length !== evaluation.data.acceptableAlternatives.length
+      ) {
+        errors.push(
+          "[EVALUATOR_ACCEPTABLE_ALTERNATIVES_DUPLICATE] Evaluator alternatives must be unique."
+        );
+      }
+      const ruleIds = new Set<string>();
+      for (const rule of evaluation.data.businessRules ?? []) {
+        if (ruleIds.has(rule.id)) {
+          errors.push(`[BUSINESS_RULE_ID_DUPLICATE] rule=${rule.id}`);
+        }
+        ruleIds.add(rule.id);
+        if (
+          rule.sourceType !== "ai_proposed" &&
+          rule.sourceRefIds.length === 0
+        ) {
+          errors.push(
+            `[BUSINESS_RULE_SOURCE_REFERENCE_INVALID] rule=${rule.id}`
+          );
+        }
+        if (
+          stableDedupeEvaluatorStrings(rule.sourceRefIds).length !==
+          rule.sourceRefIds.length
+        ) {
+          errors.push(
+            `[BUSINESS_RULE_SOURCE_REFERENCE_INVALID] duplicate sourceRefIds rule=${rule.id}`
+          );
+        }
+      }
+      const findingIds = new Set<string>();
+      for (const finding of evaluation.data.expectedFindings) {
+        if (findingIds.has(finding.id)) {
+          errors.push(
+            `[EVALUATOR_EXPECTED_FINDING_UNSUPPORTED] duplicate finding=${finding.id}`
+          );
+        }
+        findingIds.add(finding.id);
+        for (const requiredRuleId of finding.requiredRuleIds) {
+          if (!ruleIds.has(requiredRuleId)) {
+            errors.push(
+              `[EVALUATOR_EXPECTED_FINDING_UNSUPPORTED] finding=${finding.id} rule=${requiredRuleId}`
+            );
+          }
+        }
+      }
+      const trustedLedger = materialContext?.trustedEvaluatorSourceLedger;
+      const expectedLedgerIdentity = trustedLedger
+        ? buildTrustedEvaluatorSourceLedgerIdentity(trustedLedger)
+        : materialContext?.trustedSourceLedgerIdentity ?? null;
+      if (
+        expectedLedgerIdentity &&
+        evaluation.data.trustedSourceLedgerIdentity !== expectedLedgerIdentity
+      ) {
+        errors.push(
+          "[BUSINESS_RULE_PROVENANCE_AMBIGUOUS] Evaluator trusted source ledger identity does not match the server input."
+        );
+      }
+      if (trustedLedger) {
+        const provenance = resolveCanonicalBusinessRulesProvenance(
+          evaluation.data.businessRules ?? [],
+          trustedLedger
+        );
+        errors.push(
+          ...provenance.issues.map(
+            (issue) => `[${issue.code}] rule=${issue.ruleId}`
+          )
+        );
+        for (const [index, canonicalRule] of provenance.rules.entries()) {
+          const storedRule = evaluation.data.businessRules?.[index];
+          if (
+            !storedRule ||
+            storedRule.sourceType !== canonicalRule.sourceType ||
+            storedRule.sourceRefIds.join("\u0000") !==
+              canonicalRule.sourceRefIds.join("\u0000")
+          ) {
+            errors.push(
+              `[BUSINESS_RULE_PROVENANCE_AMBIGUOUS] rule=${storedRule?.id ?? canonicalRule.id}`
+            );
+          }
+        }
+      } else if (
+        !expectedLedgerIdentity &&
+        (evaluation.data.businessRules ?? []).some(
+          (rule) =>
+            rule.sourceType !== "ai_proposed" || rule.sourceRefIds.length > 0
+        )
+      ) {
+        errors.push(
+          "[BUSINESS_RULE_SOURCE_REFERENCE_INVALID] Trusted provenance cannot be validated without the server ledger identity."
+        );
+      }
+    }
+  }
+  if (materialContext?.evaluationApproach?.id === "code_review") {
+    const materialValidation =
+      validateCompiledEvaluationApproachMaterialContract({
+        evaluationApproach: materialContext.evaluationApproach,
+        materialContract: materialContext.materialContract,
+        workPack: pack,
+      });
+    if (!materialValidation.ok) {
+      errors.push(
+        formatEvaluationApproachMaterialIssues(materialValidation.issues)
+      );
     }
   }
   return { ok: errors.length === 0, errors, warnings };
@@ -1154,7 +1684,16 @@ export function parseScenarioWorkPackEvaluation(value?: string | null) {
   try {
     const parsed = typeof value === "string" ? JSON.parse(value) : value;
     const result = scenarioWorkPackEvaluationSchema.safeParse(parsed);
-    return result.success ? result.data : undefined;
+    if (result.success) return result.data;
+    const legacy = legacyScenarioWorkPackEvaluationSchema.safeParse(parsed);
+    return legacy.success
+      ? {
+          ...legacy.data,
+          acceptableAlternatives: stableDedupeEvaluatorStrings(
+            legacy.data.acceptableAlternatives
+          ),
+        }
+      : undefined;
   } catch {
     return undefined;
   }
@@ -1193,7 +1732,8 @@ function buildArtifacts(caseSpec: ScenarioCaseSpecV1): ScenarioArtifact[] {
       content,
       languageOrFormat: formatForArtifact(plan.type, plan.subtype),
       downloadable: true,
-      candidateVisible: true,
+      candidateVisible: plan.type !== "existing_test_case",
+      evidenceTier: plan.evidenceTier,
       sourceCaseHash: caseSpec.caseHash,
     });
   });
@@ -1301,7 +1841,7 @@ function buildAnswerSections(
       estimatedMinutes: 10,
     });
   }
-  if (has("testing")) {
+  if (has("repro_observation")) {
     sections.push({
       id: "validation_plan",
       title: "Test ve validation planını yaz",
@@ -1309,7 +1849,11 @@ function buildAnswerSections(
       prompt: "Requirement, test veya bug materyaline göre hangi testleri ekleyeceğinizi ve hangi edge-case'leri doğrulayacağınızı yazın.",
       responseMode: "test_plan",
       expectedResponseParts: ["test case", "edge-case", "beklenen sonuç"],
-      relevantArtifactIds: [has("testing"), has("api"), has("code")].filter(Boolean) as string[],
+      relevantArtifactIds: [
+        has("repro_observation"),
+        has("api"),
+        has("code"),
+      ].filter(Boolean) as string[],
       required: true,
       estimatedMinutes: 7,
     });
@@ -1489,6 +2033,10 @@ function contentForArtifact(
       return buildCodeContent(domain, caseSpec);
     case "ui_ux":
       return buildUiStateContent(domain, caseSpec);
+    case "repro_observation":
+      return buildReproObservationContent(domain, caseSpec);
+    case "existing_test_case":
+      return buildExistingTestCaseContent(domain, caseSpec);
     case "testing":
       return buildTestingContent(domain, caseSpec);
     case "observability":
@@ -1555,6 +2103,12 @@ function buildArtifactPlan(
       supportedMeasurementAreaIds: measurementIds.slice(0, 6),
       supportedWorkModes: unique([workModes.primary, ...workModes.secondary]).slice(0, 4),
       supportedQuestionIds: questionIds,
+      requiredByMaterialContract:
+        input.materialContract?.approachId === "code_review" && type === "code",
+      evidenceTier: required ? "core" : "supporting",
+      evidenceModality: deterministicEvidenceModality(type),
+      uniqueContributionRatio: 1,
+      soleEvidenceForQuestionIds: required ? questionIds : [],
       required,
       priority,
     });
@@ -1571,23 +2125,47 @@ function buildArtifactPlan(
       creativeArtifact.required
     );
   }
-  const needsCodeArtifact = /code|kod|service|logic|implement|feature|debug|typescript|javascript/i.test(plannerText);
+  const needsCodeArtifact = /code|kod|service|logic|implement|feature|debug|typescript|javascript/i.test(
+    [input.scenarioType, input.problemContext, input.candidateTask].join(" ")
+  );
   const needsApiArtifact = /api|endpoint|rest|request|response|integration/i.test(plannerText);
   const needsDatabaseArtifact = /database|db|schema|sql|query|relational|persistence/i.test(plannerText);
   const needsUiArtifact = /ui|frontend|react|component|state|screen|responsive|panel/i.test(plannerText);
   const needsTestingArtifact = /test|validation|edge|regression|acceptance/i.test(plannerText);
-  if (preferred.includes("code") || needsCodeArtifact) add("code", "service_logic", "Adayın implementasyon ve debugging yaklaşımını ölçmek.", ["implementation_plan"], 2);
-  if (preferred.includes("api") || needsApiArtifact) add("api", "rest_contract", "Request/response ve hata yönetimi tasarımını ölçmek.", ["api_contract_design", "implementation_plan"], 2);
-  if (!isGeospatialFrontend && (preferred.includes("database") || needsDatabaseArtifact)) add("database", "schema", "Veri modeli ve kayıt tutarlılığı düşüncesini ölçmek.", ["evidence_diagnosis", "implementation_plan"], 3);
-  if (preferred.includes("ui_ux") || needsUiArtifact) add("ui_ux", "state_matrix", "UI state ve kullanıcı davranışı kararlarını ölçmek.", ["ui_decision"], 5, false);
-  if (preferred.includes("testing") || needsTestingArtifact) add("testing", "test_case", "Validation, edge-case ve regression düşüncesini ölçmek.", ["validation_plan"], 4);
+  const requiresCodeArtifact =
+    input.materialContract?.requiredRawArtifactTypes.some(
+      (type) => normalizeCandidateEvidenceModality(type) === "source_code"
+    ) || needsCodeArtifact;
+  if (preferred.includes("code") || requiresCodeArtifact) {
+    add(
+      "code",
+      "service_logic",
+      "Adayın implementasyon ve debugging yaklaşımını ölçmek.",
+      ["implementation_plan"],
+      2,
+      requiresCodeArtifact
+    );
+  }
+  if (preferred.includes("api") || needsApiArtifact) add("api", "rest_contract", "Request/response ve hata yönetimi tasarımını ölçmek.", ["api_contract_design", "implementation_plan"], 2, needsApiArtifact);
+  if (!isGeospatialFrontend && (preferred.includes("database") || needsDatabaseArtifact)) add("database", "schema", "Veri modeli ve kayıt tutarlılığı düşüncesini ölçmek.", ["evidence_diagnosis", "implementation_plan"], 3, needsDatabaseArtifact);
+  if (preferred.includes("ui_ux") || needsUiArtifact) add("ui_ux", "state_matrix", "UI state ve kullanıcı davranışı kararlarını ölçmek.", ["ui_decision"], 5, needsUiArtifact);
+  if (preferred.includes("repro_observation") || needsTestingArtifact) {
+    add(
+      "repro_observation",
+      "reproduction_observation",
+      "Factual reproduction input, steps and observed behavior üzerinden validation düşüncesini ölçmek.",
+      ["validation_plan"],
+      4,
+      needsTestingArtifact
+    );
+  }
   const needsDataArtifact = /metric|metrik|rapor|report|yakıt|yakit|fuel|km|sql|query|veri|data/i.test(
     [
       plannerText,
     ].join(" ")
   );
   if (preferred.includes("data") || workModes.primary === "analyze" || needsDataArtifact) {
-    add("data", "sample_table", "Metric, SQL ve veri kanıtı yorumlamayı ölçmek.", ["evidence_diagnosis"], 1);
+    add("data", "sample_table", "Metric, SQL ve veri kanıtı yorumlamayı ölçmek.", ["evidence_diagnosis"], 1, needsDataArtifact);
   }
   if (preferred.includes("observability")) add("observability", "logs_metrics", "Log/metric korelasyonu ile teşhis becerisini ölçmek.", ["diagnosis_and_response"], 2);
   if (preferred.includes("infrastructure")) add("infrastructure", "config", "Config/deployment/runbook kararlarını ölçmek.", ["diagnosis_and_response"], 4);
@@ -1604,7 +2182,119 @@ function buildArtifactPlan(
   if (preferred.includes("architecture")) add("architecture", "component_flow", "Sistem tasarımı ve trade-off düşüncesini ölçmek.", ["architecture_review"], 5, false);
   if (preferred.includes("device_system")) add("device_system", "telemetry", "Cihaz/telemetry/protocol teşhis becerisini ölçmek.", ["diagnosis_and_response"], 3);
   if (plan.length === 0) add("document", "technical_brief", "Adayın kanıtlı açıklama ve karar verme becerisini ölçmek.", ["case_reasoning"], 1);
-  return plan.slice(0, 7);
+  const taskClass = resolveAssessmentTaskClass({
+    evaluationApproach: input.evaluationApproach,
+    selectedScenarioSnapshot: input.selectedScenarioSnapshot,
+    candidateTask: input.candidateTask,
+    scenarioType: input.scenarioType,
+    packageTitle: input.selectedScenarioTitle,
+    measuredSkillAreas: input.measuredSkillAreas,
+    testedSkills: input.testedSkills,
+    supportingSkills: input.supportingSkills,
+  }).taskClass;
+  const budget = resolveCandidateEvidenceBudget({
+    evaluationApproach: input.evaluationApproach?.id ?? null,
+    taskClass,
+    scenarioDifficulty: input.scenarioDifficulty ?? null,
+    durationMinutes:
+      typeof input.assessmentDurationMinutes === "number" &&
+      input.assessmentDurationMinutes > 0
+        ? input.assessmentDurationMinutes
+        : estimateDurationMinutes(input, profile),
+    requiredQuestionCount:
+      typeof input.requiredQuestionCount === "number" &&
+      input.requiredQuestionCount > 0
+        ? Math.floor(input.requiredQuestionCount)
+        : 3,
+    measuredCapabilityCount: profile.capabilityIds.length,
+    requiredMaterialContract: input.materialContract ?? null,
+    roleCapabilityFamily: profile.primaryFamilyId,
+  });
+  const requiredCreativeArtifactTypes = new Set<string>(
+    creativePlan.artifacts
+      .filter((artifact) => artifact.required)
+      .map((artifact) => artifact.artifactType)
+  );
+  const creativeArtifactPriorities = new Map<string, number>(
+    creativePlan.artifacts.map((artifact) => [
+      artifact.artifactType,
+      artifact.priority,
+    ])
+  );
+  const requiredModalities = new Set(budget.requiredEvidenceModalities);
+  const ordered = [...plan].sort((left, right) => {
+    const leftRequired = left.requiredByMaterialContract ? 1 : 0;
+    const rightRequired = right.requiredByMaterialContract ? 1 : 0;
+    if (leftRequired !== rightRequired) return rightRequired - leftRequired;
+    const leftCreativeRequired = requiredCreativeArtifactTypes.has(left.type) ? 1 : 0;
+    const rightCreativeRequired = requiredCreativeArtifactTypes.has(right.type) ? 1 : 0;
+    if (leftCreativeRequired !== rightCreativeRequired) {
+      return rightCreativeRequired - leftCreativeRequired;
+    }
+    const leftModality = requiredModalities.has(
+      normalizeCandidateEvidenceModality(left.evidenceModality)
+    )
+      ? 1
+      : 0;
+    const rightModality = requiredModalities.has(
+      normalizeCandidateEvidenceModality(right.evidenceModality)
+    )
+      ? 1
+      : 0;
+    if (leftModality !== rightModality) return rightModality - leftModality;
+    if (left.required !== right.required) return left.required ? -1 : 1;
+    const leftCreativePriority = creativeArtifactPriorities.get(left.type);
+    const rightCreativePriority = creativeArtifactPriorities.get(right.type);
+    const leftCreativePlanned = leftCreativePriority === undefined ? 0 : 1;
+    const rightCreativePlanned = rightCreativePriority === undefined ? 0 : 1;
+    if (leftCreativePlanned !== rightCreativePlanned) {
+      return rightCreativePlanned - leftCreativePlanned;
+    }
+    if (
+      leftCreativePriority !== undefined &&
+      rightCreativePriority !== undefined &&
+      leftCreativePriority !== rightCreativePriority
+    ) {
+      return leftCreativePriority - rightCreativePriority;
+    }
+    if (left.supportedQuestionIds.length !== right.supportedQuestionIds.length) {
+      return right.supportedQuestionIds.length - left.supportedQuestionIds.length;
+    }
+    if (left.priority !== right.priority) return left.priority - right.priority;
+    return `${left.type}:${left.subtype}`.localeCompare(
+      `${right.type}:${right.subtype}`
+    );
+  });
+  return ordered
+    .slice(
+      0,
+      Math.min(
+        budget.maximumCandidateVisibleArtifacts,
+        budget.targetCoreArtifacts + budget.maximumSupportingArtifacts
+      )
+    )
+    .map((entry, index) => ({
+      ...entry,
+      evidenceTier:
+        index < budget.targetCoreArtifacts ? ("core" as const) : ("supporting" as const),
+      required: index < budget.minimumCoreArtifacts || entry.required,
+      priority: index + 1,
+    }));
+}
+
+function deterministicEvidenceModality(type: ScenarioArtifact["type"]) {
+  if (type === "code") return "source_code";
+  if (["screen_mock", "wireframe_cards", "ui_ux", "state_cards"].includes(type)) {
+    return "current_render";
+  }
+  if (["observability", "api", "data"].includes(type)) {
+    return "raw_trace";
+  }
+  if (type === "repro_observation" || type === "testing") {
+    return "failing_test";
+  }
+  if (["database", "infrastructure"].includes(type)) return "schema_configuration";
+  return type;
 }
 
 function shouldPreAddCreativeArtifact(type: ScenarioArtifact["type"]) {
@@ -1636,7 +2326,9 @@ function questionIdsForArtifact(type: ScenarioArtifact["type"]) {
   if (type === "api") return ["api_contract_design"];
   if (type === "code") return ["implementation_plan"];
   if (type === "database") return ["evidence_diagnosis", "implementation_plan"];
-  if (type === "testing") return ["validation_plan"];
+  if (type === "repro_observation" || type === "testing") {
+    return ["validation_plan"];
+  }
   if (type === "ai_ml") return ["model_evaluation"];
   if (type === "observability" || type === "infrastructure" || type === "security") {
     return ["diagnosis_and_response"];
@@ -1686,6 +2378,8 @@ function reasonForArtifact(
     observability: "teşhis ve operasyonel kanıt gerektiren sorulara kaynak olur",
     infrastructure: "deployment/config/trade-off kararını role uygun kanıta bağlar",
     ui_ux: "UI state, empty/error/success davranışı ve kullanıcı etkisini ölçer",
+    repro_observation: "factual yeniden üretim girdi, adım ve gözlemlerini ölçer",
+    existing_test_case: "mevcut exact test doğrulamasını evaluator kanıtına bağlar",
     testing: "test kapsamı, regression ve acceptance düşüncesini ölçer",
     architecture: "sistem sınırı ve trade-off kararını görünür kılar",
     product_research: "ürün etkisi ve önceliklendirme kararını kanıtlar",
@@ -1787,27 +2481,17 @@ function estimateDurationMinutes(
 
 function inferWorkModes(
   input: ScenarioWorkPackBuildInput,
-  profile: RoleCapabilityProfile
+  _profile: RoleCapabilityProfile
 ): ScenarioCaseSpecV1["workModes"] {
-  const text = [
-    input.scenarioType,
-    input.problemContext,
-    input.candidateTask,
-    ...input.measuredSkillAreas,
-    ...input.testedSkills,
-  ].join(" ");
-  const modes: Array<(typeof WORK_MODE_IDS)[number]> = [];
-  if (/implement|develop|code|feature|geliştir|kod|api|ui/i.test(text)) modes.push("implement");
-  if (/debug|bug|root cause|kök|incident|teşhis|diagnose|log/i.test(text)) modes.push("diagnose");
-  if (/sql|metric|metrik|analysis|analiz|report|dashboard|data/i.test(text)) modes.push("analyze");
-  if (/test|validation|qa|doğrula|edge/i.test(text)) modes.push("test");
-  if (/design|architecture|tasarım|mimari/i.test(text)) modes.push("design");
-  if (/operate|runbook|deploy|on.?call|respond|monitor/i.test(text)) modes.push("operate_respond");
-  const all = unique([...modes, ...profile.preferredWorkModes]);
-  return {
-    primary: all[0] ?? "analyze",
-    secondary: all.slice(1, 4),
-  };
+  return resolveAssessmentWorkModes({
+    evaluationApproach: input.evaluationApproach,
+    candidateTask: input.candidateTask,
+    scenarioType: input.scenarioType,
+    packageTitle: input.selectedScenarioTitle,
+    measuredSkillAreas: input.measuredSkillAreas,
+    testedSkills: input.testedSkills,
+    supportingSkills: input.supportingSkills,
+  });
 }
 
 function inferDomainSpec(input: ScenarioWorkPackBuildInput): DomainSpec {
@@ -2937,17 +3621,78 @@ function buildTestingContent(domain: DomainSpec, caseSpec: ScenarioCaseSpecV1) {
   };
 }
 
+function buildReproObservationContent(
+  domain: DomainSpec,
+  caseSpec: ScenarioCaseSpecV1
+) {
+  return {
+    kind: "repro_observation" as const,
+    reproObservations: [
+      {
+        observationId: "REPRO-01",
+        input: `Synthetic ${domain.entities[0] ?? "record"} request`,
+        steps: [
+          "Open the current synthetic scenario material.",
+          "Submit the documented input once.",
+          "Record the returned state and visible output.",
+        ],
+        observedBehavior:
+          caseSpec.publicFacts[0] ??
+          `The current ${domain.label} flow returns an inconsistent result.`,
+        environment: "Synthetic assessment environment",
+        expectedBehavior:
+          "The same valid input should produce a stable, internally consistent result.",
+        sourceRef: caseSpec.caseId,
+        notes: "This record contains observed reproduction facts, not a test assertion.",
+      },
+    ],
+  };
+}
+
+function buildExistingTestCaseContent(
+  domain: DomainSpec,
+  caseSpec: ScenarioCaseSpecV1
+) {
+  return {
+    kind: "existing_test_case" as const,
+    existingTestCases: [
+      {
+        testId: "EXISTING-TEST-01",
+        name: `Existing ${domain.label} verification`,
+        input: `Synthetic ${domain.entities[0] ?? "record"} fixture`,
+        expected: "The existing exact verification expectation is satisfied.",
+        actual: "The existing verification currently fails.",
+        assertion: "expect(actual).toEqual(expected)",
+        status: "failed",
+        sourceRef: caseSpec.caseId,
+        evaluatorNotes: "Evaluator-only deterministic compatibility payload.",
+      },
+    ],
+  };
+}
+
 function buildObservabilityContent(domain: DomainSpec) {
   return {
     kind: "logs_metrics",
-    logs: [
-      `2026-06-25T09:12:10Z INFO request_id=req_101 metric=${domain.metrics[0] ?? "success_rate"} status=ok`,
-      `2026-06-25T09:14:42Z WARN request_id=req_117 entity=${domain.entities[0] ?? "records"} status=degraded`,
-      "2026-06-25T09:15:08Z ERROR request_id=req_118 code=VALIDATION_ERROR",
-    ],
-    metrics: [
-      { name: "p95_latency_ms", values: [240, 260, 410, 390] },
-      { name: "error_rate", values: [0.01, 0.01, 0.04, 0.03] },
+    logLines: [
+      {
+        timestamp: "2026-06-25T09:12:10Z",
+        level: "INFO",
+        message: `metric=${domain.metrics[0] ?? "success_rate"} status=ok p95_latency_ms=240 error_rate=0.01`,
+        correlationId: "req_101",
+      },
+      {
+        timestamp: "2026-06-25T09:14:42Z",
+        level: "WARN",
+        message: `entity=${domain.entities[0] ?? "records"} status=degraded p95_latency_ms=410 error_rate=0.04`,
+        correlationId: "req_117",
+      },
+      {
+        timestamp: "2026-06-25T09:15:08Z",
+        level: "ERROR",
+        message: "code=VALIDATION_ERROR",
+        correlationId: "req_118",
+      },
     ],
   };
 }
@@ -3065,7 +3810,9 @@ function expectedOutputsFor(
         : "SQL/pseudo-SQL ve metric bulgusu"
     );
   }
-  if (profile.preferredArtifactTypes.includes("testing")) outputs.push("Test/validation planı");
+  if (profile.preferredArtifactTypes.includes("repro_observation")) {
+    outputs.push("Test/validation planı");
+  }
   if (workModes.primary === "operate_respond") outputs.push("Incident aksiyonu ve kalıcı önlem");
   return unique(outputs).slice(0, 5);
 }
@@ -3204,6 +3951,8 @@ function titleForArtifact(
     observability: `${domainLabel} log ve metrikleri`,
     infrastructure: `${domainLabel} yapılandırma notu`,
     ui_ux: `${domainLabel} ekran durumları`,
+    repro_observation: `${domainLabel} yeniden üretim gözlemleri`,
+    existing_test_case: `${domainLabel} mevcut test kanıtı`,
     testing: `${domainLabel} test senaryoları`,
     architecture: `${domainLabel} sistem akışı`,
     product_research: `${domainLabel} kullanıcı ve ürün sinyalleri`,

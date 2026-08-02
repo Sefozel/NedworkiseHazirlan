@@ -37,6 +37,42 @@ function main() {
   wrongEvaluator.caseHash = "1234567890abcdef";
   assert.equal(validateScenarioDataPack(result.publicPack, wrongEvaluator).ok, false);
 
+  const forgedProvenance = structuredClone(result.evaluatorPack);
+  forgedProvenance.businessRules = [
+    {
+      id: "BR-FORGED",
+      description: "Kritik durum alanları görünür olmalıdır.",
+      sourceType: "company_provided",
+      value: true,
+      unit: null,
+      scope: "assessment",
+      rationale: "Provider claim cannot establish provenance.",
+      candidateVisible: false,
+      sourceRefIds: ["FAKE-SOURCE"],
+    },
+  ];
+  const forgedValidation = validateScenarioDataPack(
+    result.publicPack,
+    forgedProvenance
+  );
+  assert.equal(forgedValidation.ok, false);
+  assert.ok(
+    forgedValidation.errors.some((error) =>
+      error.includes("BUSINESS_RULE_SOURCE_REFERENCE_INVALID")
+    )
+  );
+
+  const noFindings = structuredClone(result.evaluatorPack);
+  noFindings.expectedFindings = [];
+  assert.equal(validateScenarioDataPack(result.publicPack, noFindings).ok, false);
+
+  const noStrongGuidance = structuredClone(result.evaluatorPack);
+  noStrongGuidance.packageGuidance.strongSignals = [];
+  assert.equal(
+    validateScenarioDataPack(result.publicPack, noStrongGuidance).ok,
+    false
+  );
+
   const hiddenArtifactPack = structuredClone(result.publicPack);
   hiddenArtifactPack.artifacts[0].candidateVisible = false;
   assert.equal(validateScenarioDataPack(hiddenArtifactPack, result.evaluatorPack).ok, false);

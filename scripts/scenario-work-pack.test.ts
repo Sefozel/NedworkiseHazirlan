@@ -23,6 +23,9 @@ function build(input: Partial<Parameters<typeof buildScenarioDataPack>[0]>) {
   return buildScenarioDataPack({
     jobAnalysisId: input.jobAnalysisId ?? "job_001",
     selectedScenarioId: input.selectedScenarioId ?? "scenario_001",
+    scenarioDifficulty: input.scenarioDifficulty ?? "deep",
+    assessmentDurationMinutes: input.assessmentDurationMinutes ?? 75,
+    requiredQuestionCount: input.requiredQuestionCount ?? 4,
     generationKey: input.generationKey ?? "job_001:selected",
     roleFamily: input.roleFamily ?? "Full Stack Development",
     scenarioType: input.scenarioType ?? "Feature implementation",
@@ -114,11 +117,12 @@ function main() {
   const types = fullStack.publicPack.artifacts.map((artifact) => artifact.type);
   assert.equal(fullStack.publicPack.title, "Araç tüketim çalışma paketi");
   assert.doesNotMatch(fullStack.publicPack.title, /vehicles|fuel_logs|trip_logs/i);
-  assert.ok(types.includes("code"));
+  assert.ok(types.includes("data"));
   assert.ok(types.includes("api"));
   assert.ok(types.includes("database"));
   assert.ok(types.includes("ui_ux"));
-  assert.ok(types.includes("testing"));
+  assert.ok(types.includes("repro_observation"));
+  assert.equal(types.includes("testing"), false);
   assert.equal(fullStack.validation.ok, true, fullStack.validation.errors.join("; "));
 
   const innovaLikeFrontend = build({

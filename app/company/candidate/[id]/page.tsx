@@ -65,7 +65,7 @@ export default async function CompanyCandidateReportPage({
       >
         <LegacyReportLinks candidateId={c.id} jobAnalysisId={c.jobAnalysisId} />
 
-        <Card className="border-border/70">
+        <Card className="rounded-card border-border/80">
           <CardContent className="space-y-4 p-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>

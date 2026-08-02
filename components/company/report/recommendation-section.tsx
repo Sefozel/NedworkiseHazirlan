@@ -23,7 +23,7 @@ export function RecommendationSection({
         {evaluation.strengths.map((s, i) => (
           <li
             key={i}
-            className="flex items-start gap-2.5 rounded-md border border-emerald-100 bg-emerald-50/60 p-3 text-sm text-foreground"
+            className="flex items-start gap-2.5 rounded-md border border-emerald-100 bg-emerald-50/60 p-3 text-sm text-foreground dark:border-emerald-900/50 dark:bg-emerald-950/40"
           >
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
             <span>{s}</span>

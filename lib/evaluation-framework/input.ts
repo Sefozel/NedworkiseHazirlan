@@ -16,6 +16,7 @@ export type EvaluationPlanSourceInput = {
   specialization?: string | null;
   seniority: string;
   sector?: string | null;
+  sectorCatalogId?: string | null;
   productType?: string | null;
   targetUsers?: string | string[];
   realJobProblem?: string | null;
@@ -30,25 +31,39 @@ export type EvaluationPlanSourceInput = {
 export function buildEvaluationPlanInput(
   source: EvaluationPlanSourceInput
 ): EvaluationPlanInput {
-  const canonicalRoleFamily = normalizeCanonicalRoleFamily(
-    [source.roleFamily, source.jobTitle, source.specialization].filter(Boolean).join(" ")
-  );
+  const jobTitle = normalizeRequiredSourceText(source.jobTitle);
+  const roleFamily = normalizeRequiredSourceText(source.roleFamily);
+  const specialization = normalizeOptionalSourceText(source.specialization);
+  const seniority = normalizeRequiredSourceText(source.seniority);
+  const sector = normalizeOptionalSourceText(source.sector);
+  const sectorCatalogId = normalizeOptionalSourceText(source.sectorCatalogId);
+  const productType = normalizeOptionalSourceText(source.productType);
+  const selectedCanonicalRoleFamily = normalizeCanonicalRoleFamily(roleFamily);
+  const canonicalRoleFamily =
+    selectedCanonicalRoleFamily === "other_technical"
+      ? normalizeCanonicalRoleFamily(
+          [roleFamily, jobTitle, specialization].filter(Boolean).join(" ")
+        )
+      : selectedCanonicalRoleFamily;
   const industryOverlay = normalizeIndustryOverlay(
-    [source.sector, source.productType].filter(Boolean).join(" ")
+    [sector, productType].filter(Boolean).join(" ")
   );
   return {
-    approvedJobAnalysisId: source.approvedJobAnalysisId,
+    approvedJobAnalysisId: normalizeRequiredSourceText(
+      source.approvedJobAnalysisId
+    ),
     role: {
-      title: source.jobTitle,
-      roleFamily: source.roleFamily,
+      title: jobTitle,
+      roleFamily,
       canonicalRoleFamily,
-      specialization: source.specialization ?? null,
-      seniority: normalizeSeniority(source.seniority),
+      specialization,
+      seniority: normalizeSeniority(seniority),
     },
     companyContext: {
-      sector: source.sector ?? null,
+      sector,
+      sectorCatalogId,
       industryOverlay,
-      productType: source.productType ?? null,
+      productType,
       targetUsers: normalizeList(source.targetUsers),
     },
     realJobProblem: source.realJobProblem?.trim() || null,
@@ -72,6 +87,8 @@ export function buildEvaluationPlanInputHash(
     specialization: input.role.specialization,
     seniority: input.role.seniority,
     industryOverlay: input.companyContext.industryOverlay,
+    sectorCatalogId: input.companyContext.sectorCatalogId,
+    sector: normalizeText(input.companyContext.sector ?? ""),
     productType: input.companyContext.productType,
     realJobProblem: input.realJobProblem,
     coreSkills: input.skills.core.map(normalizeText).sort(),
@@ -182,4 +199,13 @@ function normalizeText(value: string) {
     .replace(/[^a-z0-9çğıöşü. ]+/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function normalizeRequiredSourceText(value: string) {
+  return value.trim();
+}
+
+function normalizeOptionalSourceText(value?: string | null) {
+  const cleaned = value?.trim();
+  return cleaned || null;
 }

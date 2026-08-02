@@ -1,0 +1,1234 @@
+{
+  "allowedAssumptions": [
+    "Aday, React tabanlı bir frontend ve istemci tarafında state/cache katmanı olduğunu varsayabilir.",
+    "Aday, request cancellation veya sequencing için genel frontend mekanizmalarını önerebilir; belirli kütüphane adı vermesi şart değildir.",
+    "Aday, doğrulama için birim, entegrasyon ve e2e testleri birlikte önerebilir."
+  ],
+  "artifacts": [
+    {
+      "assessmentRole": "current_state_evidence",
+      "candidateDescription": "Sepet özetini ve aksiyonları yöneten mevcut React hook’u. Aday, state güncellemeleri ile fetch akışının nasıl yarışabildiğini buradan incelemeli.",
+      "content": {
+        "accessibilityIssues": [],
+        "accessibilityNotes": [],
+        "aiMlExamples": [],
+        "annotations": [],
+        "architectureComponents": [],
+        "branchStates": [],
+        "breakpoints": [],
+        "code": "import { useCallback, useEffect, useMemo, useRef, useState } from 'react';\n\ntype CartSummary = {\n  couponCode: string | null;\n  itemCount: number;\n  subtotal: number;\n  discount: number;\n  total: number;\n  updatedAt: string;\n};\n\ntype ActionResult = {\n  ok: boolean;\n  summary: CartSummary;\n};\n\nexport function useCartSummary(cartId: string) {\n  const [summary, setSummary] = useState<CartSummary | null>(null);\n  const [isLoading, setIsLoading] = useState(false);\n  const latestRequestId = useRef(0);\n  const mountedRef = useRef(true);\n\n  const fetchSummary = useCallback(async () => {\n    const requestId = ++latestRequestId.current;\n    setIsLoading(true);\n    const response = await fetch(`/api/carts/${cartId}/summary`);\n    const data: CartSummary = await response.json();\n\n    if (mountedRef.current) {\n      setSummary(data);\n      setIsLoading(false);\n    }\n  }, [cartId]);\n\n  const applyCoupon = useCallback(async (couponCode: string) => {\n    const response = await fetch(`/api/carts/${cartId}/coupon`, {\n      method: 'POST',\n      headers: { 'Content-Type': 'application/json' },\n      body: JSON.stringify({ couponCode }),\n    });\n    const result: ActionResult = await response.json();\n    setSummary(result.summary);\n  }, [cartId]);\n\n  const updateItemCount = useCallback(async (itemCount: number) => {\n    const response = await fetch(`/api/carts/${cartId}/items`, {\n      method: 'PATCH',\n      headers: { 'Content-Type': 'application/json' },\n      body: JSON.stringify({ itemCount }),\n    });\n    const result: ActionResult = await response.json();\n    setSummary(result.summary);\n  }, [cartId]);\n\n  useEffect(() => {\n    fetchSummary();\n    return () => {\n      mountedRef.current = false;\n    };\n  }, [fetchSummary]);\n\n  return {\n    summary,\n    isLoading,\n    applyCoupon,\n    updateItemCount,\n    refresh: fetchSummary,\n  };\n}\n",
+        "columns": [],
+        "component": null,
+        "componentAudits": [],
+        "configurationEntries": [],
+        "context": null,
+        "decisionBoards": [],
+        "device": null,
+        "documentSections": [],
+        "errorResponseSchema": null,
+        "fields": [],
+        "flowEdges": [],
+        "flowSteps": [],
+        "frictionPoints": [],
+        "hierarchyNotes": [],
+        "language": "TypeScript",
+        "layoutBlocks": [],
+        "logLines": [],
+        "method": null,
+        "microcopyNotes": [],
+        "notes": [
+          "`latestRequestId` sayaç olarak tutuluyor ama response geldiğinde kontrol edilmiyor.",
+          "`mountedRef` sadece unmount için kullanılıyor; route geri dönüşünde aynı component yeniden kullanılırsa eski state korunabilir.",
+          "`applyCoupon` ve `updateItemCount` mutasyon sonuçlarını doğrudan state’e yazıyor.",
+          "`fetchSummary` ile mutasyon çağrıları arasında iptal mekanizması yok.",
+          "`isLoading` yalnızca fetchSummary içinde kontrol ediliyor, mutation akışlarını kapsamıyor."
+        ],
+        "path": null,
+        "platformDifferences": [],
+        "problems": [],
+        "proposedFocusAreas": [],
+        "query": [],
+        "relationships": [],
+        "requestSchema": null,
+        "requirements": [],
+        "rows": [],
+        "screenName": null,
+        "stateCards": [],
+        "states": [],
+        "successResponseSchema": null,
+        "tableName": null,
+        "tables": [],
+        "testCases": [],
+        "timelineEvents": [],
+        "visibleElements": []
+      },
+      "fileName": "useCartSummary.ts",
+      "id": "art1",
+      "mimeType": "text/plain",
+      "referencedEntityIds": [
+        "useCartSummary"
+      ],
+      "referencedFieldIds": [
+        "code"
+      ],
+      "referencedMetricIds": [],
+      "referencedRuleIds": [
+        "br1",
+        "br2"
+      ],
+      "subtype": "cart-state-orchestration",
+      "title": "Cart state orchestration hook",
+      "type": "source_code"
+    },
+    {
+      "assessmentRole": "raw_failure_evidence",
+      "candidateDescription": "Kupon uygulama, adet değiştirme, ödeme adımına gitme ve geri dönme sırasındaki istemci olayları. Aday, çakışan response ve yeniden render sıralamasını buradan yorumlamalı.",
+      "content": {
+        "accessibilityIssues": [],
+        "accessibilityNotes": [],
+        "aiMlExamples": [],
+        "annotations": [],
+        "architectureComponents": [],
+        "branchStates": [],
+        "breakpoints": [],
+        "code": "",
+        "columns": [],
+        "component": null,
+        "componentAudits": [],
+        "configurationEntries": [],
+        "context": null,
+        "decisionBoards": [],
+        "device": null,
+        "documentSections": [],
+        "errorResponseSchema": null,
+        "fields": [],
+        "flowEdges": [],
+        "flowSteps": [],
+        "frictionPoints": [],
+        "hierarchyNotes": [],
+        "language": null,
+        "layoutBlocks": [],
+        "logLines": [
+          {
+            "correlationId": "nav-1001",
+            "level": "info",
+            "message": "cart-page mounted cartId=C-1842 summaryVersion=18",
+            "timestamp": "2026-07-22T09:14:11.102Z"
+          },
+          {
+            "correlationId": "req-21",
+            "level": "info",
+            "message": "applyCoupon started couponCode=KARGO10 requestId=21",
+            "timestamp": "2026-07-22T09:14:11.210Z"
+          },
+          {
+            "correlationId": "req-22",
+            "level": "info",
+            "message": "updateItemCount started itemCount=3 requestId=22",
+            "timestamp": "2026-07-22T09:14:11.298Z"
+          },
+          {
+            "correlationId": "nav-1002",
+            "level": "info",
+            "message": "navigate checkout-step=payment cartSummaryVersion=20",
+            "timestamp": "2026-07-22T09:14:11.612Z"
+          },
+          {
+            "correlationId": "req-22",
+            "level": "info",
+            "message": "updateItemCount response received requestId=22 summaryVersion=20 total=48500",
+            "timestamp": "2026-07-22T09:14:12.044Z"
+          },
+          {
+            "correlationId": "req-21",
+            "level": "info",
+            "message": "applyCoupon response received requestId=21 summaryVersion=19 total=52000",
+            "timestamp": "2026-07-22T09:14:12.407Z"
+          },
+          {
+            "correlationId": "nav-1003",
+            "level": "info",
+            "message": "cart-page remounted after back navigation summaryVersion=18",
+            "timestamp": "2026-07-22T09:14:12.410Z"
+          },
+          {
+            "correlationId": "nav-1003",
+            "level": "info",
+            "message": "summary render committed version=19 total=52000",
+            "timestamp": "2026-07-22T09:14:12.438Z"
+          },
+          {
+            "correlationId": "req-23",
+            "level": "info",
+            "message": "summary fetch completed version=20 total=48500",
+            "timestamp": "2026-07-22T09:14:12.571Z"
+          }
+        ],
+        "method": null,
+        "microcopyNotes": [],
+        "notes": [],
+        "path": null,
+        "platformDifferences": [],
+        "problems": [],
+        "proposedFocusAreas": [],
+        "query": [],
+        "relationships": [],
+        "requestSchema": null,
+        "requirements": [],
+        "rows": [],
+        "screenName": null,
+        "stateCards": [],
+        "states": [],
+        "successResponseSchema": null,
+        "tableName": null,
+        "tables": [],
+        "testCases": [],
+        "timelineEvents": [],
+        "visibleElements": []
+      },
+      "fileName": "cart-runtime-events.json",
+      "id": "art2",
+      "mimeType": "application/json",
+      "referencedEntityIds": [
+        "req-21",
+        "req-22",
+        "req-23"
+      ],
+      "referencedFieldIds": [
+        "timestamp",
+        "level",
+        "message",
+        "correlationId"
+      ],
+      "referencedMetricIds": [],
+      "referencedRuleIds": [
+        "br1",
+        "br2",
+        "br4"
+      ],
+      "subtype": "frontend-runtime-events",
+      "title": "Client-side runtime events during slow-network cart flow",
+      "type": "logs"
+    },
+    {
+      "assessmentRole": "current_state_evidence",
+      "candidateDescription": "Tek bir sepet oturumunda gözlenen mutation ve refresh cevap sırası. Aday, hangi cevabın neden yanlış sırada uygulandığını ve hangi kayıtların yeni state yerine eski state’i yansıttığını buradan analiz eder.",
+      "content": {
+        "accessibilityIssues": [],
+        "accessibilityNotes": [],
+        "aiMlExamples": [],
+        "annotations": [],
+        "architectureComponents": [],
+        "branchStates": [],
+        "breakpoints": [],
+        "code": "",
+        "columns": [
+          {
+            "description": "Gözlenen sıra numarası",
+            "id": "step",
+            "label": "Step"
+          },
+          {
+            "description": "İstemci aksiyonu veya yanıt olayı",
+            "id": "event",
+            "label": "Event"
+          },
+          {
+            "description": "İstek kimliği",
+            "id": "requestId",
+            "label": "Request ID"
+          },
+          {
+            "description": "Sepet özeti sürüm numarası",
+            "id": "responseVersion",
+            "label": "Response Version"
+          },
+          {
+            "description": "Yanıt anındaki toplam",
+            "id": "total",
+            "label": "Total"
+          },
+          {
+            "description": "Olayın geldiği akış",
+            "id": "source",
+            "label": "Source"
+          }
+        ],
+        "component": null,
+        "componentAudits": [],
+        "configurationEntries": [],
+        "context": null,
+        "decisionBoards": [],
+        "device": null,
+        "documentSections": [],
+        "errorResponseSchema": null,
+        "fields": [],
+        "flowEdges": [],
+        "flowSteps": [],
+        "frictionPoints": [],
+        "hierarchyNotes": [],
+        "language": null,
+        "layoutBlocks": [],
+        "logLines": [],
+        "method": null,
+        "microcopyNotes": [],
+        "notes": [],
+        "path": null,
+        "platformDifferences": [],
+        "problems": [],
+        "proposedFocusAreas": [],
+        "query": [],
+        "relationships": [],
+        "requestSchema": null,
+        "requirements": [],
+        "rows": [
+          {
+            "cells": [
+              {
+                "cellValue": 1,
+                "columnId": "step"
+              },
+              {
+                "cellValue": "applyCoupon started",
+                "columnId": "event"
+              },
+              {
+                "cellValue": "21",
+                "columnId": "requestId"
+              },
+              {
+                "cellValue": null,
+                "columnId": "responseVersion"
+              },
+              {
+                "cellValue": null,
+                "columnId": "total"
+              },
+              {
+                "cellValue": "mutation",
+                "columnId": "source"
+              }
+            ]
+          },
+          {
+            "cells": [
+              {
+                "cellValue": 2,
+                "columnId": "step"
+              },
+              {
+                "cellValue": "updateItemCount started",
+                "columnId": "event"
+              },
+              {
+                "cellValue": "22",
+                "columnId": "requestId"
+              },
+              {
+                "cellValue": null,
+                "columnId": "responseVersion"
+              },
+              {
+                "cellValue": null,
+                "columnId": "total"
+              },
+              {
+                "cellValue": "mutation",
+                "columnId": "source"
+              }
+            ]
+          },
+          {
+            "cells": [
+              {
+                "cellValue": 3,
+                "columnId": "step"
+              },
+              {
+                "cellValue": "navigate to payment",
+                "columnId": "event"
+              },
+              {
+                "cellValue": "nav-1002",
+                "columnId": "requestId"
+              },
+              {
+                "cellValue": null,
+                "columnId": "responseVersion"
+              },
+              {
+                "cellValue": null,
+                "columnId": "total"
+              },
+              {
+                "cellValue": "navigation",
+                "columnId": "source"
+              }
+            ]
+          },
+          {
+            "cells": [
+              {
+                "cellValue": 4,
+                "columnId": "step"
+              },
+              {
+                "cellValue": "updateItemCount response received",
+                "columnId": "event"
+              },
+              {
+                "cellValue": "22",
+                "columnId": "requestId"
+              },
+              {
+                "cellValue": 20,
+                "columnId": "responseVersion"
+              },
+              {
+                "cellValue": 48500,
+                "columnId": "total"
+              },
+              {
+                "cellValue": "mutation response",
+                "columnId": "source"
+              }
+            ]
+          },
+          {
+            "cells": [
+              {
+                "cellValue": 5,
+                "columnId": "step"
+              },
+              {
+                "cellValue": "applyCoupon response received",
+                "columnId": "event"
+              },
+              {
+                "cellValue": "21",
+                "columnId": "requestId"
+              },
+              {
+                "cellValue": 19,
+                "columnId": "responseVersion"
+              },
+              {
+                "cellValue": 52000,
+                "columnId": "total"
+              },
+              {
+                "cellValue": "mutation response",
+                "columnId": "source"
+              }
+            ]
+          },
+          {
+            "cells": [
+              {
+                "cellValue": 6,
+                "columnId": "step"
+              },
+              {
+                "cellValue": "back navigation remount",
+                "columnId": "event"
+              },
+              {
+                "cellValue": "nav-1003",
+                "columnId": "requestId"
+              },
+              {
+                "cellValue": 18,
+                "columnId": "responseVersion"
+              },
+              {
+                "cellValue": null,
+                "columnId": "total"
+              },
+              {
+                "cellValue": "navigation",
+                "columnId": "source"
+              }
+            ]
+          },
+          {
+            "cells": [
+              {
+                "cellValue": 7,
+                "columnId": "step"
+              },
+              {
+                "cellValue": "summary render committed",
+                "columnId": "event"
+              },
+              {
+                "cellValue": "nav-1003",
+                "columnId": "requestId"
+              },
+              {
+                "cellValue": 19,
+                "columnId": "responseVersion"
+              },
+              {
+                "cellValue": 52000,
+                "columnId": "total"
+              },
+              {
+                "cellValue": "render",
+                "columnId": "source"
+              }
+            ]
+          },
+          {
+            "cells": [
+              {
+                "cellValue": 8,
+                "columnId": "step"
+              },
+              {
+                "cellValue": "summary fetch completed",
+                "columnId": "event"
+              },
+              {
+                "cellValue": "23",
+                "columnId": "requestId"
+              },
+              {
+                "cellValue": 20,
+                "columnId": "responseVersion"
+              },
+              {
+                "cellValue": 48500,
+                "columnId": "total"
+              },
+              {
+                "cellValue": "refresh response",
+                "columnId": "source"
+              }
+            ]
+          }
+        ],
+        "screenName": null,
+        "stateCards": [],
+        "states": [],
+        "successResponseSchema": null,
+        "tableName": "cart_response_sequence",
+        "tables": [],
+        "testCases": [],
+        "timelineEvents": [],
+        "visibleElements": []
+      },
+      "fileName": "cart-response-sequence.json",
+      "id": "art3",
+      "mimeType": "application/json",
+      "referencedEntityIds": [
+        "cart_response_sequence"
+      ],
+      "referencedFieldIds": [
+        "step",
+        "event",
+        "requestId",
+        "responseVersion",
+        "total",
+        "source"
+      ],
+      "referencedMetricIds": [],
+      "referencedRuleIds": [
+        "br1",
+        "br2"
+      ],
+      "subtype": "cart-response-sequence",
+      "title": "Observed cart response sequence under slow network",
+      "type": "data_table"
+    },
+    {
+      "assessmentRole": "current_state_evidence",
+      "candidateDescription": "Sepet özeti için mevcut API yüzeyi. Aday, API’nin veriyi doğru döndürdüğünü ama istemci tarafındaki akışın yine de bozulabildiğini bu sözleşmeden görmelidir.",
+      "content": {
+        "accessibilityIssues": [],
+        "accessibilityNotes": [],
+        "aiMlExamples": [],
+        "annotations": [],
+        "architectureComponents": [],
+        "branchStates": [],
+        "breakpoints": [],
+        "code": "",
+        "columns": [],
+        "component": null,
+        "componentAudits": [],
+        "configurationEntries": [],
+        "context": null,
+        "decisionBoards": [],
+        "device": null,
+        "documentSections": [],
+        "errorResponseSchema": "{ error: { code: string, message: string } }",
+        "fields": [],
+        "flowEdges": [],
+        "flowSteps": [],
+        "frictionPoints": [],
+        "hierarchyNotes": [],
+        "language": null,
+        "layoutBlocks": [],
+        "logLines": [],
+        "method": "GET",
+        "microcopyNotes": [],
+        "notes": [],
+        "path": "/api/carts/{cartId}/summary",
+        "platformDifferences": [],
+        "problems": [],
+        "proposedFocusAreas": [],
+        "query": [
+          "cartId"
+        ],
+        "relationships": [],
+        "requestSchema": "{ cartId: string }",
+        "requirements": [],
+        "rows": [],
+        "screenName": null,
+        "stateCards": [],
+        "states": [],
+        "successResponseSchema": "{ cartId: string, couponCode: string | null, itemCount: number, subtotal: number, discount: number, total: number, updatedAt: string, version: number }",
+        "tableName": null,
+        "tables": [],
+        "testCases": [],
+        "timelineEvents": [],
+        "visibleElements": []
+      },
+      "fileName": "cart-summary-api.json",
+      "id": "art4",
+      "mimeType": "application/json",
+      "referencedEntityIds": [
+        "cart-summary-api"
+      ],
+      "referencedFieldIds": [
+        "method",
+        "path",
+        "query",
+        "requestSchema",
+        "successResponseSchema",
+        "errorResponseSchema"
+      ],
+      "referencedMetricIds": [],
+      "referencedRuleIds": [
+        "br2"
+      ],
+      "subtype": "cart-summary-api",
+      "title": "Current cart summary API contract",
+      "type": "api_contract"
+    },
+    {
+      "assessmentRole": "supporting_context",
+      "candidateDescription": "Sepet ve ödeme akışında görülen mevcut durumlar. Aday, yeniden kullanım ve geri dönüş anındaki davranışları bu durum kartlarıyla ilişkilendirmelidir.",
+      "content": {
+        "accessibilityIssues": [],
+        "accessibilityNotes": [],
+        "aiMlExamples": [],
+        "annotations": [],
+        "architectureComponents": [],
+        "branchStates": [],
+        "breakpoints": [],
+        "code": "",
+        "columns": [],
+        "component": null,
+        "componentAudits": [],
+        "configurationEntries": [],
+        "context": null,
+        "decisionBoards": [],
+        "device": null,
+        "documentSections": [],
+        "errorResponseSchema": null,
+        "fields": [],
+        "flowEdges": [],
+        "flowSteps": [],
+        "frictionPoints": [],
+        "hierarchyNotes": [],
+        "language": null,
+        "layoutBlocks": [],
+        "logLines": [],
+        "method": null,
+        "microcopyNotes": [],
+        "notes": [],
+        "path": null,
+        "platformDifferences": [],
+        "problems": [],
+        "proposedFocusAreas": [],
+        "query": [],
+        "relationships": [],
+        "requestSchema": null,
+        "requirements": [],
+        "rows": [],
+        "screenName": null,
+        "stateCards": [
+          {
+            "currentBehavior": "Cart summary renders from in-memory state immediately, then a fetch is triggered to refresh the summary.",
+            "designDecisionNeeded": null,
+            "issue": null,
+            "platform": "web",
+            "stateName": "Cart page mounted after back navigation",
+            "userImpact": null
+          },
+          {
+            "currentBehavior": "Coupon request is in flight while item count can still be changed from the same page instance.",
+            "designDecisionNeeded": null,
+            "issue": null,
+            "platform": "web",
+            "stateName": "Coupon mutation pending",
+            "userImpact": null
+          },
+          {
+            "currentBehavior": "Cart data is preserved in navigation state and the cart page may reuse prior summary data on return.",
+            "designDecisionNeeded": null,
+            "issue": null,
+            "platform": "web",
+            "stateName": "Checkout payment step",
+            "userImpact": null
+          }
+        ],
+        "states": [],
+        "successResponseSchema": null,
+        "tableName": null,
+        "tables": [],
+        "testCases": [],
+        "timelineEvents": [],
+        "visibleElements": []
+      },
+      "fileName": "cart-checkout-state-cards.json",
+      "id": "art5",
+      "mimeType": "application/json",
+      "referencedEntityIds": [
+        "cart-page",
+        "checkout-payment-step"
+      ],
+      "referencedFieldIds": [
+        "stateName",
+        "platform",
+        "currentBehavior"
+      ],
+      "referencedMetricIds": [],
+      "referencedRuleIds": [
+        "br1",
+        "br2",
+        "br3"
+      ],
+      "subtype": "cart-and-checkout-current-states",
+      "title": "Observed cart and checkout current states",
+      "type": "state_cards"
+    }
+  ],
+  "businessRules": [
+    {
+      "candidateVisible": false,
+      "description": "Sorun, yavaş ağ altında art arda tetiklenen kupon ve adet güncellemelerinden sonra geri dönüş sırasında eski state’in yeni state’i ezmesi ile ilgilidir.",
+      "id": "br1",
+      "rationale": "Adayın akış önceliği, istek sıralaması ve state yeniden kullanımı üzerinden düşünmesini gerektiren ana hata sınıfını tanımlar.",
+      "scope": "cart detail state flow",
+      "sourceRefIds": [],
+      "sourceType": "ai_proposed",
+      "unit": null,
+      "value": "true"
+    },
+    {
+      "candidateVisible": false,
+      "description": "API yanıtları tek başına hatalı kabul edilmemelidir; problem frontend’de stale response ve navigation sonrası state restore davranışının koordinasyonundadır.",
+      "id": "br2",
+      "rationale": "Adayın root cause’u backend’e yanlış taşımadan, istemci tarafı veri akışı olarak teşhis etmesini hedefler.",
+      "scope": "cart and checkout navigation",
+      "sourceRefIds": [],
+      "sourceType": "ai_proposed",
+      "unit": null,
+      "value": "true"
+    },
+    {
+      "candidateVisible": false,
+      "description": "Kalıcı düzeltme, request iptali, response sıralama koruması, navigation sonrası yeniden senkronizasyon ve cache/state invalidation kombinasyonunu değerlendirmelidir.",
+      "id": "br3",
+      "rationale": "Adayın önerilerini tekil düzeltme yerine güvenilir bir istemci stratejisi olarak çerçevelemesini sağlar.",
+      "scope": "frontend remediation strategy",
+      "sourceRefIds": [],
+      "sourceType": "ai_proposed",
+      "unit": null,
+      "value": "true"
+    },
+    {
+      "candidateVisible": false,
+      "description": "Doğrulama; yavaş ağ, response yarışı ve geri dönüş senaryolarında deterministik testler ile yapılmalıdır.",
+      "id": "br4",
+      "rationale": "Adayın sadece el ile kontrol değil, otomasyon ve tekrar üretilebilir testler önermesini bekler.",
+      "scope": "validation strategy",
+      "sourceRefIds": [],
+      "sourceType": "ai_proposed",
+      "unit": null,
+      "value": "true"
+    }
+  ],
+  "candidateBrief": {
+    "expectedDeliverables": [
+      "Kök neden analizi",
+      "Önerilen frontend değişiklikleri",
+      "Doğrulama ve test yaklaşımı"
+    ],
+    "problem": "Yavaş ağda kupon uygulama, ürün adedini değiştirme, ödeme adımına ilerleme ve sepete geri dönme akışında bazen eski sepet özeti görünür. Bazı durumlarda geç gelen bir response, daha yeni state’i ezmiş gibi davranır; bazı durumlarda da dönüşten sonra arayüz API’nin döndürdüğü son veriyi hemen yansıtmaz.",
+    "task": "Bu akışta hatanın hangi frontend mekanizmasından kaynaklandığını analiz et. Ardından kalıcı düzeltme için önerdiğin frontend değişikliklerini ve bunları doğrulamak için gerekli test yaklaşımını açıkla."
+  },
+  "durationMinutes": 45,
+  "expectedFindings": [
+    {
+      "candidateVisible": false,
+      "derivationMode": "diagnose",
+      "description": "Sorunun ana kaynağı, stale response koruması olmadığı için eski bir mutation veya refresh yanıtının daha yeni state’i ezebilmesidir; bu durum navigation sonrası remount ile daha görünür hale gelir.",
+      "id": "ef1",
+      "requiredEvidenceRefs": [
+        {
+          "artifactId": "art1",
+          "fieldId": "code"
+        },
+        {
+          "artifactId": "art2",
+          "fieldId": "message"
+        },
+        {
+          "artifactId": "art3",
+          "fieldId": "responseVersion"
+        }
+      ],
+      "requiredRuleIds": [
+        "br1",
+        "br2"
+      ]
+    },
+    {
+      "candidateVisible": false,
+      "derivationMode": "explain",
+      "description": "Kalıcı çözüm, request iptali veya sıra koruması, remount sonrası yeniden senkronizasyon ve cache/state invalidation kombinasyonunu içermelidir.",
+      "id": "ef2",
+      "requiredEvidenceRefs": [
+        {
+          "artifactId": "art1",
+          "fieldId": "code"
+        },
+        {
+          "artifactId": "art5",
+          "fieldId": "currentBehavior"
+        }
+      ],
+      "requiredRuleIds": [
+        "br3"
+      ]
+    },
+    {
+      "candidateVisible": false,
+      "derivationMode": "validate",
+      "description": "Doğrulama, yavaş ağ ve ters sıralı response koşullarını deterministik testlerle kapsamalıdır; manuel gözlem tek başına yeterli değildir.",
+      "id": "ef3",
+      "requiredEvidenceRefs": [
+        {
+          "artifactId": "art2",
+          "fieldId": "correlationId"
+        },
+        {
+          "artifactId": "art3",
+          "fieldId": "step"
+        }
+      ],
+      "requiredRuleIds": [
+        "br4"
+      ]
+    }
+  ],
+  "forbiddenConcepts": [
+    "Gerçek kişi veya müşteri verisi",
+    "Harici URL",
+    "Backend tarafında kök neden aramayı ana çözüm olarak dayatmak",
+    "Hazır cevap anahtarı veya tamamlanmış fix kodu",
+    "AI/ML değerlendirme dili",
+    "E-ticaret dışı alanlardan gelen alakasız domain metaforları"
+  ],
+  "hiddenEvaluator": {
+    "disqualifyingErrors": [
+      "Aday root cause’u backend API bozukluğu olarak tanımlar.",
+      "Aday çözüm olarak sadece sayfayı yenilemeyi önerir.",
+      "Aday geç gelen response’un yeni state’i ezebildiği gerçeğini göz ardı eder."
+    ],
+    "strongSignals": [
+      "Aday hem stale-response guard hem navigation sonrası rehydrate ihtiyacını birlikte ele alıyor.",
+      "Aday test planında ters sıralı response ve yavaş ağ simülasyonunu ayırıyor.",
+      "Aday backend yerine istemci tarafı yarış durumunu kanıtlarla açıklıyor."
+    ],
+    "weakSignals": [
+      "Aday çözümü yalnızca yeniden fetch etmeye indirger.",
+      "Aday testleri sadece manuel senaryo olarak bırakır.",
+      "Aday zaman çizelgesi kanıtlarını kullanmadan genelleme yapar."
+    ]
+  },
+  "ownershipPrompts": [
+    {
+      "evidenceHint": "useCartSummary hook, log sırası ve state kartları istemci tarafını işaret ediyor.",
+      "id": "op1",
+      "prompt": "Bu akışta problemin hangi kısmı istemci durum yönetimi, hangi kısmı navigation yeniden kullanımından geliyor? Kısa bir sahiplik ayrımı yap.",
+      "relevantArtifactIds": [
+        "art1",
+        "art2",
+        "art5"
+      ],
+      "title": "Sahiplik netleştirme"
+    },
+    {
+      "evidenceHint": "latestRequestId sayaç kullanımı, mountedRef ve responseVersion sırası önemli.",
+      "id": "op2",
+      "prompt": "Geç gelen response ile geri dönüş remount’u birlikte olduğunda en kırılgan iki nokta nedir?",
+      "relevantArtifactIds": [
+        "art1",
+        "art2",
+        "art3"
+      ],
+      "title": "Teknik risk taraması"
+    }
+  ],
+  "packageTitle": "Geri Dönüş ve Geç Gelen Yanıt Senaryosunda Kalıcı Düzeltme Tasarımı",
+  "questions": [
+    {
+      "estimatedMinutes": 12,
+      "id": "q1",
+      "measuredCapabilityIds": [
+        "root_cause_reasoning",
+        "state_race_analysis",
+        "evidence_synthesis"
+      ],
+      "phase": "diagnosis",
+      "prompt": "Verilen code, logs, API contract ve state kartlarına dayanarak bu hatanın en olası frontend kök nedenini analiz et. Özellikle geç gelen response, navigation geri dönüşü ve mevcut state yeniden kullanımı arasındaki ilişkiyi açıkla.",
+      "referencedArtifactIds": [
+        "art1",
+        "art2",
+        "art3",
+        "art4",
+        "art5"
+      ],
+      "referencedEvidenceIds": [
+        "req-21",
+        "req-22",
+        "req-23",
+        "nav-1002",
+        "nav-1003"
+      ],
+      "required": true,
+      "requiredParts": [
+        "Kök neden",
+        "Hangi kanıtlar bunu destekliyor",
+        "Neden backend değil frontend sorunu"
+      ],
+      "responseMode": "diagnosis_and_recommendation",
+      "rubricCriteria": [
+        {
+          "capabilityId": "root_cause_reasoning",
+          "disqualifyingError": "Aday problemi backend API hatası olarak tanımlar veya kanıta dayanmayan başka bir kök neden uydurur.",
+          "evidenceRefs": [
+            {
+              "artifactId": "art1",
+              "fieldId": "code"
+            },
+            {
+              "artifactId": "art2",
+              "fieldId": "message"
+            },
+            {
+              "artifactId": "art3",
+              "fieldId": "responseVersion"
+            }
+          ],
+          "id": "q1c1",
+          "strongSignal": "Aday, stale response korumasının uygulanmadığını ve eski yanıtın daha yeni state’i ezebildiğini net biçimde teşhis eder.",
+          "weakSignal": "Aday sadece 'state problemi var' der; sıranın neden bozulduğunu göstermez."
+        },
+        {
+          "capabilityId": "state_race_analysis",
+          "disqualifyingError": "Aday response sıralamasının olay zaman çizelgesiyle ilişkisini göz ardı eder.",
+          "evidenceRefs": [
+            {
+              "artifactId": "art2",
+              "fieldId": "timestamp"
+            },
+            {
+              "artifactId": "art3",
+              "fieldId": "step"
+            },
+            {
+              "artifactId": "art5",
+              "fieldId": "currentBehavior"
+            }
+          ],
+          "id": "q1c2",
+          "strongSignal": "Aday, navigation sonrası remount ile in-flight mutation/refresh response çakışmasını zaman çizelgesi üzerinden açıklar.",
+          "weakSignal": "Aday zaman çizelgesini kullanmadan genel race condition ifadesi verir."
+        },
+        {
+          "capabilityId": "evidence_synthesis",
+          "disqualifyingError": "Aday contract ve notlardaki kanıtları yanlış yorumlayarak veri modelini suçlar.",
+          "evidenceRefs": [
+            {
+              "artifactId": "art4",
+              "fieldId": "successResponseSchema"
+            },
+            {
+              "artifactId": "art1",
+              "fieldId": "notes"
+            }
+          ],
+          "id": "q1c3",
+          "strongSignal": "Aday API’nin doğru veri taşıdığını ama istemcide uygulama sırasının sorun yarattığını ayırır.",
+          "weakSignal": "Aday API kontratını anmadan değerlendirme yapar."
+        }
+      ],
+      "title": "Kök neden analizi"
+    },
+    {
+      "estimatedMinutes": 13,
+      "id": "q2",
+      "measuredCapabilityIds": [
+        "frontend_state_management",
+        "async_control_flow",
+        "remediation_design"
+      ],
+      "phase": "implementation",
+      "prompt": "Bu problemi kalıcı olarak azaltmak için hangi frontend değişikliklerini önerirsin? Öneriyi kod seviyesinde davranış olarak tarif et; çözümün request iptali, response sıralama koruması, navigation sonrası yeniden senkronizasyon ve cache/state invalidation boyutlarını nasıl ele alacağını açıkla.",
+      "referencedArtifactIds": [
+        "art1",
+        "art2",
+        "art5"
+      ],
+      "referencedEvidenceIds": [
+        "req-21",
+        "req-22",
+        "req-23"
+      ],
+      "required": true,
+      "requiredParts": [
+        "Önerilen değişiklikler",
+        "Neden bu değişiklikler gerekli",
+        "Hangi akışları kapsamalı"
+      ],
+      "responseMode": "code_and_explanation",
+      "rubricCriteria": [
+        {
+          "capabilityId": "async_control_flow",
+          "disqualifyingError": "Aday kalıcı çözüm yerine yalnızca UI yeniden yükleme önerir.",
+          "evidenceRefs": [
+            {
+              "artifactId": "art1",
+              "fieldId": "code"
+            },
+            {
+              "artifactId": "art2",
+              "fieldId": "message"
+            }
+          ],
+          "id": "q2c1",
+          "strongSignal": "Aday request cancellation, request sequencing veya stale-response ignore mekanizmasını açıkça önerir.",
+          "weakSignal": "Aday sadece 'debounce' ya da 'setState'i azalt' gibi yüzeysel öneriler verir."
+        },
+        {
+          "capabilityId": "frontend_state_management",
+          "disqualifyingError": "Aday mevcut state reuse akışını olduğu gibi bırakmayı önerir.",
+          "evidenceRefs": [
+            {
+              "artifactId": "art1",
+              "fieldId": "code"
+            },
+            {
+              "artifactId": "art5",
+              "fieldId": "currentBehavior"
+            }
+          ],
+          "id": "q2c2",
+          "strongSignal": "Aday, mount/unmount ve route geri dönüşünde state’in nasıl invalidate veya rehydrate edileceğini tanımlar.",
+          "weakSignal": "Aday state yönetimini genel ifadelerle anlatır ama geri dönüş senaryosunu kapsamaz."
+        },
+        {
+          "capabilityId": "remediation_design",
+          "disqualifyingError": "Aday çözümü sadece API kontratını değiştirmeye indirger.",
+          "evidenceRefs": [
+            {
+              "artifactId": "art4",
+              "fieldId": "path"
+            },
+            {
+              "artifactId": "art3",
+              "fieldId": "source"
+            }
+          ],
+          "id": "q2c3",
+          "strongSignal": "Aday çözümü mutasyon, refresh ve navigation akışlarının tamamını kapsayacak şekilde tasarlar.",
+          "weakSignal": "Aday yalnızca tek bir endpoint davranışına odaklanır."
+        }
+      ],
+      "title": "Kalıcı düzeltme önerisi"
+    },
+    {
+      "estimatedMinutes": 10,
+      "id": "q3",
+      "measuredCapabilityIds": [
+        "test_design",
+        "automation_strategy",
+        "edge_case_coverage"
+      ],
+      "phase": "validation",
+      "prompt": "Bu düzeltmenin gerçekten işe yaradığını göstermek için hangi testleri tasarlarsın? Manuel, unit/integration ve e2e düzeylerini ayır; yavaş ağ, geç response ve geri dönüş senaryolarını nasıl otomasyona bağlayacağını yaz.",
+      "referencedArtifactIds": [
+        "art2",
+        "art3",
+        "art5"
+      ],
+      "referencedEvidenceIds": [
+        "req-21",
+        "req-22",
+        "req-23"
+      ],
+      "required": true,
+      "requiredParts": [
+        "Test katmanları",
+        "Kritik test senaryoları",
+        "Otomasyon yaklaşımı"
+      ],
+      "responseMode": "test_plan",
+      "rubricCriteria": [
+        {
+          "capabilityId": "test_design",
+          "disqualifyingError": "Aday race condition senaryosunu test dışı bırakır.",
+          "evidenceRefs": [
+            {
+              "artifactId": "art3",
+              "fieldId": "step"
+            },
+            {
+              "artifactId": "art2",
+              "fieldId": "message"
+            }
+          ],
+          "id": "q3c1",
+          "strongSignal": "Aday, response sırası ters döndüğünde eski state’in kalıcı olmaması gerektiğini doğrulayan net testler yazar.",
+          "weakSignal": "Aday yalnızca mutlu yol testleri listeler."
+        },
+        {
+          "capabilityId": "automation_strategy",
+          "disqualifyingError": "Aday testlerin tekrarlanabilirliğini sağlamadan yalnızca izleme önerir.",
+          "evidenceRefs": [
+            {
+              "artifactId": "art2",
+              "fieldId": "correlationId"
+            },
+            {
+              "artifactId": "art5",
+              "fieldId": "currentBehavior"
+            }
+          ],
+          "id": "q3c2",
+          "strongSignal": "Aday, ağ gecikmesini deterministik simüle eden ve geri dönüşü kapsayan otomatik test yaklaşımı önerir.",
+          "weakSignal": "Aday otomasyon yerine sadece manuel test der."
+        },
+        {
+          "capabilityId": "edge_case_coverage",
+          "disqualifyingError": "Aday backend fixture değişmeden test yapılmayacağını söyleyerek kapsamı daraltır.",
+          "evidenceRefs": [
+            {
+              "artifactId": "art1",
+              "fieldId": "code"
+            },
+            {
+              "artifactId": "art4",
+              "fieldId": "successResponseSchema"
+            }
+          ],
+          "id": "q3c3",
+          "strongSignal": "Aday, mutation ve refresh arasındaki çakışma ile remount sonrası state doğrulamasını birlikte kapsar.",
+          "weakSignal": "Aday edge case’lerin bir kısmını atlar."
+        }
+      ],
+      "title": "Test tasarımı ve otomasyon"
+    },
+    {
+      "estimatedMinutes": 10,
+      "id": "q4",
+      "measuredCapabilityIds": [
+        "prioritization",
+        "risk_management",
+        "observability_thinking"
+      ],
+      "phase": "recommendation",
+      "prompt": "Eğer bu düzeltmeyi bir sprint içinde ele alsaydın, hangi adımlarla ilerlerdin? Önce hangi değişikliği güvenlik/etki açısından koyarsın, sonra hangi ölçüm veya gözlemle doğrularsın?",
+      "referencedArtifactIds": [
+        "art1",
+        "art2",
+        "art3",
+        "art5"
+      ],
+      "referencedEvidenceIds": [
+        "req-21",
+        "req-22",
+        "req-23",
+        "nav-1002",
+        "nav-1003"
+      ],
+      "required": true,
+      "requiredParts": [
+        "Uygulama sırası",
+        "Öncelik gerekçesi",
+        "Doğrulama sinyali"
+      ],
+      "responseMode": "structured_text",
+      "rubricCriteria": [
+        {
+          "capabilityId": "prioritization",
+          "disqualifyingError": "Aday en düşük etkili UI kozmetiğini ilk iş olarak seçer.",
+          "evidenceRefs": [
+            {
+              "artifactId": "art2",
+              "fieldId": "message"
+            },
+            {
+              "artifactId": "art3",
+              "fieldId": "source"
+            }
+          ],
+          "id": "q4c1",
+          "strongSignal": "Aday, en yüksek riske sahip stale response korumasını önce ele alır.",
+          "weakSignal": "Aday öncelik sırasını belirsiz bırakır."
+        },
+        {
+          "capabilityId": "risk_management",
+          "disqualifyingError": "Aday remount riskini hiç dikkate almaz.",
+          "evidenceRefs": [
+            {
+              "artifactId": "art5",
+              "fieldId": "currentBehavior"
+            },
+            {
+              "artifactId": "art1",
+              "fieldId": "notes"
+            }
+          ],
+          "id": "q4c2",
+          "strongSignal": "Aday, geri dönüş ve component reuse riskini ayrıca ele alır.",
+          "weakSignal": "Aday sadece tek senaryo üzerinden risk tanımlar."
+        },
+        {
+          "capabilityId": "observability_thinking",
+          "disqualifyingError": "Aday doğrulamayı yalnızca kullanıcı beyanına bağlar.",
+          "evidenceRefs": [
+            {
+              "artifactId": "art2",
+              "fieldId": "correlationId"
+            },
+            {
+              "artifactId": "art3",
+              "fieldId": "responseVersion"
+            }
+          ],
+          "id": "q4c3",
+          "strongSignal": "Aday, çözümün etkisini responseVersion ve correlationId ile izlemeyi önerir.",
+          "weakSignal": "Aday ölçüm yöntemini somutlaştırmaz."
+        }
+      ],
+      "title": "Önceliklendirme ve uygulama sırası"
+    }
+  ],
+  "scenarioFormat": "debugging_root_cause",
+  "syntheticDataNotice": "Bu çalışma paketi sentetiktir. Gerçek kişi, müşteri, sistem veya şirket verisi içermez; tüm kimlikler, kayıtlar, kod ve loglar kurgusaldır."
+}

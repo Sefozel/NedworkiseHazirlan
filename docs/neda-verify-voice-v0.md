@@ -516,7 +516,8 @@ Env notları:
 - `OPENAI_API_KEY` yalnızca server tarafında okunmalıdır.
 - `ENABLE_VERIFY_VOICE_REALTIME=true` veya `NEXT_PUBLIC_ENABLE_VERIFY_VOICE_REALTIME=true` olmadan Realtime PoC görünmemelidir.
 - `NEXT_PUBLIC_VERIFY_VOICE_PROVIDER=openai_realtime` sadece PoC UI’da varsayılan provider seçimi için kullanılabilir.
-- `OPENAI_REALTIME_MODEL` varsayılanı `gpt-realtime-2`.
+- Realtime Voice lane modeli sabit `gpt-realtime-2.1-mini`; legacy
+  `OPENAI_REALTIME_MODEL` production routing'i değiştirmez.
 - `OPENAI_REALTIME_VOICE` varsayılanı `marin`.
 
 PoC davranışı:

@@ -1,0 +1,449 @@
+{
+  "evaluatorEvidenceReplacements": [
+    {
+      "criterionId": "q1c3",
+      "oldRefKey": "art1:notes",
+      "questionId": "q1",
+      "replacementRefKeys": [
+        "art1:code",
+        "art4:successResponseSchema"
+      ]
+    },
+    {
+      "criterionId": "q4c2",
+      "oldRefKey": "art1:notes",
+      "questionId": "q4",
+      "replacementRefKeys": [
+        "art1:code",
+        "art5:currentBehavior"
+      ]
+    }
+  ],
+  "expectedFindingEvidenceReplacements": [],
+  "issueOwnedFragments": {
+    "artifacts": [
+      {
+        "assessmentRole": "current_state_evidence",
+        "candidateDescription": "Sepet özetini ve aksiyonları yöneten mevcut React hook’u. Aday, state güncellemeleri ile fetch akışının nasıl yarışabildiğini buradan incelemeli.",
+        "content": {
+          "accessibilityIssues": [],
+          "accessibilityNotes": [],
+          "aiMlExamples": [],
+          "annotations": [],
+          "architectureComponents": [],
+          "branchStates": [],
+          "breakpoints": [],
+          "code": "import { useCallback, useEffect, useMemo, useRef, useState } from 'react';\n\ntype CartSummary = {\n  couponCode: string | null;\n  itemCount: number;\n  subtotal: number;\n  discount: number;\n  total: number;\n  updatedAt: string;\n};\n\ntype ActionResult = {\n  ok: boolean;\n  summary: CartSummary;\n};\n\nexport function useCartSummary(cartId: string) {\n  const [summary, setSummary] = useState<CartSummary | null>(null);\n  const [isLoading, setIsLoading] = useState(false);\n  const latestRequestId = useRef(0);\n  const mountedRef = useRef(true);\n\n  const fetchSummary = useCallback(async () => {\n    const requestId = ++latestRequestId.current;\n    setIsLoading(true);\n    const response = await fetch(`/api/carts/${cartId}/summary`);\n    const data: CartSummary = await response.json();\n\n    if (mountedRef.current) {\n      setSummary(data);\n      setIsLoading(false);\n    }\n  }, [cartId]);\n\n  const applyCoupon = useCallback(async (couponCode: string) => {\n    const response = await fetch(`/api/carts/${cartId}/coupon`, {\n      method: 'POST',\n      headers: { 'Content-Type': 'application/json' },\n      body: JSON.stringify({ couponCode }),\n    });\n    const result: ActionResult = await response.json();\n    setSummary(result.summary);\n  }, [cartId]);\n\n  const updateItemCount = useCallback(async (itemCount: number) => {\n    const response = await fetch(`/api/carts/${cartId}/items`, {\n      method: 'PATCH',\n      headers: { 'Content-Type': 'application/json' },\n      body: JSON.stringify({ itemCount }),\n    });\n    const result: ActionResult = await response.json();\n    setSummary(result.summary);\n  }, [cartId]);\n\n  useEffect(() => {\n    fetchSummary();\n    return () => {\n      mountedRef.current = false;\n    };\n  }, [fetchSummary]);\n\n  return {\n    summary,\n    isLoading,\n    applyCoupon,\n    updateItemCount,\n    refresh: fetchSummary,\n  };\n}\n",
+          "columns": [],
+          "component": null,
+          "componentAudits": [],
+          "configurationEntries": [],
+          "context": null,
+          "decisionBoards": [],
+          "device": null,
+          "documentSections": [],
+          "errorResponseSchema": null,
+          "fields": [],
+          "flowEdges": [],
+          "flowSteps": [],
+          "frictionPoints": [],
+          "hierarchyNotes": [],
+          "language": "TypeScript",
+          "layoutBlocks": [],
+          "logLines": [],
+          "method": null,
+          "microcopyNotes": [],
+          "notes": [],
+          "path": null,
+          "platformDifferences": [],
+          "problems": [],
+          "proposedFocusAreas": [],
+          "query": [],
+          "relationships": [],
+          "requestSchema": null,
+          "requirements": [],
+          "rows": [],
+          "screenName": null,
+          "stateCards": [],
+          "states": [],
+          "successResponseSchema": null,
+          "tableName": null,
+          "tables": [],
+          "testCases": [],
+          "timelineEvents": [],
+          "visibleElements": []
+        },
+        "fileName": "useCartSummary.ts",
+        "id": "art1",
+        "mimeType": "text/plain",
+        "referencedEntityIds": [
+          "useCartSummary"
+        ],
+        "referencedFieldIds": [
+          "code"
+        ],
+        "referencedMetricIds": [],
+        "referencedRuleIds": [
+          "br1",
+          "br2"
+        ],
+        "subtype": "cart-state-orchestration",
+        "title": "Cart state orchestration hook",
+        "type": "source_code"
+      }
+    ],
+    "businessRules": [],
+    "expectedFindings": [],
+    "hiddenEvaluator": null,
+    "ownershipPrompts": [],
+    "questions": [
+      {
+        "estimatedMinutes": 12,
+        "id": "q1",
+        "measuredCapabilityIds": [
+          "root_cause_reasoning",
+          "state_race_analysis",
+          "evidence_synthesis"
+        ],
+        "phase": "diagnosis",
+        "prompt": "Verilen code, logs, API contract ve state kartlarına dayanarak bu hatanın en olası frontend kök nedenini analiz et. Özellikle geç gelen response, navigation geri dönüşü ve mevcut state yeniden kullanımı arasındaki ilişkiyi açıkla.",
+        "referencedArtifactIds": [
+          "art1",
+          "art2",
+          "art3",
+          "art4",
+          "art5"
+        ],
+        "referencedEvidenceIds": [
+          "req-21",
+          "req-22",
+          "req-23",
+          "nav-1002",
+          "nav-1003"
+        ],
+        "required": true,
+        "requiredParts": [
+          "Kök neden",
+          "Hangi kanıtlar bunu destekliyor",
+          "Neden backend değil frontend sorunu"
+        ],
+        "responseMode": "diagnosis_and_recommendation",
+        "rubricCriteria": [
+          {
+            "capabilityId": "root_cause_reasoning",
+            "disqualifyingError": "Aday problemi backend API hatası olarak tanımlar veya kanıta dayanmayan başka bir kök neden uydurur.",
+            "evidenceRefs": [
+              {
+                "artifactId": "art1",
+                "fieldId": "code"
+              },
+              {
+                "artifactId": "art2",
+                "fieldId": "message"
+              },
+              {
+                "artifactId": "art3",
+                "fieldId": "responseVersion"
+              }
+            ],
+            "id": "q1c1",
+            "strongSignal": "Aday, stale response korumasının uygulanmadığını ve eski yanıtın daha yeni state’i ezebildiğini net biçimde teşhis eder.",
+            "weakSignal": "Aday sadece 'state problemi var' der; sıranın neden bozulduğunu göstermez."
+          },
+          {
+            "capabilityId": "state_race_analysis",
+            "disqualifyingError": "Aday response sıralamasının olay zaman çizelgesiyle ilişkisini göz ardı eder.",
+            "evidenceRefs": [
+              {
+                "artifactId": "art2",
+                "fieldId": "timestamp"
+              },
+              {
+                "artifactId": "art3",
+                "fieldId": "step"
+              },
+              {
+                "artifactId": "art5",
+                "fieldId": "currentBehavior"
+              }
+            ],
+            "id": "q1c2",
+            "strongSignal": "Aday, navigation sonrası remount ile in-flight mutation/refresh response çakışmasını zaman çizelgesi üzerinden açıklar.",
+            "weakSignal": "Aday zaman çizelgesini kullanmadan genel race condition ifadesi verir."
+          },
+          {
+            "capabilityId": "evidence_synthesis",
+            "disqualifyingError": "Aday contract ve notlardaki kanıtları yanlış yorumlayarak veri modelini suçlar.",
+            "evidenceRefs": [
+              {
+                "artifactId": "art1",
+                "fieldId": "code"
+              },
+              {
+                "artifactId": "art4",
+                "fieldId": "successResponseSchema"
+              }
+            ],
+            "id": "q1c3",
+            "strongSignal": "Aday API’nin doğru veri taşıdığını ama istemcide uygulama sırasının sorun yarattığını ayırır.",
+            "weakSignal": "Aday API kontratını anmadan değerlendirme yapar."
+          }
+        ],
+        "title": "Kök neden analizi"
+      },
+      {
+        "estimatedMinutes": 13,
+        "id": "q2",
+        "measuredCapabilityIds": [
+          "frontend_state_management",
+          "async_control_flow",
+          "remediation_design"
+        ],
+        "phase": "implementation",
+        "prompt": "Bu problemi kalıcı olarak azaltmak için hangi frontend değişikliklerini önerirsin? Öneriyi kod seviyesinde davranış olarak tarif et; çözümün request iptali, response sıralama koruması, navigation sonrası yeniden senkronizasyon ve cache/state invalidation boyutlarını nasıl ele alacağını açıkla.",
+        "referencedArtifactIds": [
+          "art1",
+          "art2",
+          "art3",
+          "art4",
+          "art5"
+        ],
+        "referencedEvidenceIds": [
+          "req-21",
+          "req-22",
+          "req-23"
+        ],
+        "required": true,
+        "requiredParts": [
+          "Önerilen değişiklikler",
+          "Neden bu değişiklikler gerekli",
+          "Hangi akışları kapsamalı"
+        ],
+        "responseMode": "code_and_explanation",
+        "rubricCriteria": [
+          {
+            "capabilityId": "async_control_flow",
+            "disqualifyingError": "Aday kalıcı çözüm yerine yalnızca UI yeniden yükleme önerir.",
+            "evidenceRefs": [
+              {
+                "artifactId": "art1",
+                "fieldId": "code"
+              },
+              {
+                "artifactId": "art2",
+                "fieldId": "message"
+              }
+            ],
+            "id": "q2c1",
+            "strongSignal": "Aday request cancellation, request sequencing veya stale-response ignore mekanizmasını açıkça önerir.",
+            "weakSignal": "Aday sadece 'debounce' ya da 'setState'i azalt' gibi yüzeysel öneriler verir."
+          },
+          {
+            "capabilityId": "frontend_state_management",
+            "disqualifyingError": "Aday mevcut state reuse akışını olduğu gibi bırakmayı önerir.",
+            "evidenceRefs": [
+              {
+                "artifactId": "art1",
+                "fieldId": "code"
+              },
+              {
+                "artifactId": "art5",
+                "fieldId": "currentBehavior"
+              }
+            ],
+            "id": "q2c2",
+            "strongSignal": "Aday, mount/unmount ve route geri dönüşünde state’in nasıl invalidate veya rehydrate edileceğini tanımlar.",
+            "weakSignal": "Aday state yönetimini genel ifadelerle anlatır ama geri dönüş senaryosunu kapsamaz."
+          },
+          {
+            "capabilityId": "remediation_design",
+            "disqualifyingError": "Aday çözümü sadece API kontratını değiştirmeye indirger.",
+            "evidenceRefs": [
+              {
+                "artifactId": "art3",
+                "fieldId": "source"
+              },
+              {
+                "artifactId": "art4",
+                "fieldId": "path"
+              }
+            ],
+            "id": "q2c3",
+            "strongSignal": "Aday çözümü mutasyon, refresh ve navigation akışlarının tamamını kapsayacak şekilde tasarlar.",
+            "weakSignal": "Aday yalnızca tek bir endpoint davranışına odaklanır."
+          }
+        ],
+        "title": "Kalıcı düzeltme önerisi"
+      },
+      {
+        "estimatedMinutes": 10,
+        "id": "q3",
+        "measuredCapabilityIds": [
+          "test_design",
+          "automation_strategy",
+          "edge_case_coverage"
+        ],
+        "phase": "validation",
+        "prompt": "Bu düzeltmenin gerçekten işe yaradığını göstermek için hangi testleri tasarlarsın? Manuel, unit/integration ve e2e düzeylerini ayır; yavaş ağ, geç response ve geri dönüş senaryolarını nasıl otomasyona bağlayacağını yaz.",
+        "referencedArtifactIds": [
+          "art2",
+          "art3",
+          "art4",
+          "art5"
+        ],
+        "referencedEvidenceIds": [
+          "req-21",
+          "req-22",
+          "req-23"
+        ],
+        "required": true,
+        "requiredParts": [
+          "Test katmanları",
+          "Kritik test senaryoları",
+          "Otomasyon yaklaşımı"
+        ],
+        "responseMode": "test_plan",
+        "rubricCriteria": [
+          {
+            "capabilityId": "test_design",
+            "disqualifyingError": "Aday race condition senaryosunu test dışı bırakır.",
+            "evidenceRefs": [
+              {
+                "artifactId": "art2",
+                "fieldId": "message"
+              },
+              {
+                "artifactId": "art3",
+                "fieldId": "step"
+              }
+            ],
+            "id": "q3c1",
+            "strongSignal": "Aday, response sırası ters döndüğünde eski state’in kalıcı olmaması gerektiğini doğrulayan net testler yazar.",
+            "weakSignal": "Aday yalnızca mutlu yol testleri listeler."
+          },
+          {
+            "capabilityId": "automation_strategy",
+            "disqualifyingError": "Aday testlerin tekrarlanabilirliğini sağlamadan yalnızca izleme önerir.",
+            "evidenceRefs": [
+              {
+                "artifactId": "art2",
+                "fieldId": "correlationId"
+              },
+              {
+                "artifactId": "art5",
+                "fieldId": "currentBehavior"
+              }
+            ],
+            "id": "q3c2",
+            "strongSignal": "Aday, ağ gecikmesini deterministik simüle eden ve geri dönüşü kapsayan otomatik test yaklaşımı önerir.",
+            "weakSignal": "Aday otomasyon yerine sadece manuel test der."
+          },
+          {
+            "capabilityId": "edge_case_coverage",
+            "disqualifyingError": "Aday backend fixture değişmeden test yapılmayacağını söyleyerek kapsamı daraltır.",
+            "evidenceRefs": [
+              {
+                "artifactId": "art1",
+                "fieldId": "code"
+              },
+              {
+                "artifactId": "art4",
+                "fieldId": "successResponseSchema"
+              }
+            ],
+            "id": "q3c3",
+            "strongSignal": "Aday, mutation ve refresh arasındaki çakışma ile remount sonrası state doğrulamasını birlikte kapsar.",
+            "weakSignal": "Aday edge case’lerin bir kısmını atlar."
+          }
+        ],
+        "title": "Test tasarımı ve otomasyon"
+      },
+      {
+        "estimatedMinutes": 10,
+        "id": "q4",
+        "measuredCapabilityIds": [
+          "prioritization",
+          "risk_management",
+          "observability_thinking"
+        ],
+        "phase": "recommendation",
+        "prompt": "Eğer bu düzeltmeyi bir sprint içinde ele alsaydın, hangi adımlarla ilerlerdin? Önce hangi değişikliği güvenlik/etki açısından koyarsın, sonra hangi ölçüm veya gözlemle doğrularsın?",
+        "referencedArtifactIds": [
+          "art1",
+          "art2",
+          "art3",
+          "art5"
+        ],
+        "referencedEvidenceIds": [
+          "req-21",
+          "req-22",
+          "req-23",
+          "nav-1002",
+          "nav-1003"
+        ],
+        "required": true,
+        "requiredParts": [
+          "Uygulama sırası",
+          "Öncelik gerekçesi",
+          "Doğrulama sinyali"
+        ],
+        "responseMode": "structured_text",
+        "rubricCriteria": [
+          {
+            "capabilityId": "prioritization",
+            "disqualifyingError": "Aday en düşük etkili UI kozmetiğini ilk iş olarak seçer.",
+            "evidenceRefs": [
+              {
+                "artifactId": "art2",
+                "fieldId": "message"
+              },
+              {
+                "artifactId": "art3",
+                "fieldId": "source"
+              }
+            ],
+            "id": "q4c1",
+            "strongSignal": "Aday, en yüksek riske sahip stale response korumasını önce ele alır.",
+            "weakSignal": "Aday öncelik sırasını belirsiz bırakır."
+          },
+          {
+            "capabilityId": "risk_management",
+            "disqualifyingError": "Aday remount riskini hiç dikkate almaz.",
+            "evidenceRefs": [
+              {
+                "artifactId": "art1",
+                "fieldId": "code"
+              },
+              {
+                "artifactId": "art5",
+                "fieldId": "currentBehavior"
+              }
+            ],
+            "id": "q4c2",
+            "strongSignal": "Aday, geri dönüş ve component reuse riskini ayrıca ele alır.",
+            "weakSignal": "Aday sadece tek senaryo üzerinden risk tanımlar."
+          },
+          {
+            "capabilityId": "observability_thinking",
+            "disqualifyingError": "Aday doğrulamayı yalnızca kullanıcı beyanına bağlar.",
+            "evidenceRefs": [
+              {
+                "artifactId": "art2",
+                "fieldId": "correlationId"
+              },
+              {
+                "artifactId": "art3",
+                "fieldId": "responseVersion"
+              }
+            ],
+            "id": "q4c3",
+            "strongSignal": "Aday, çözümün etkisini responseVersion ve correlationId ile izlemeyi önerir.",
+            "weakSignal": "Aday ölçüm yöntemini somutlaştırmaz."
+          }
+        ],
+        "title": "Önceliklendirme ve uygulama sırası"
+      }
+    ]
+  },
+  "version": "work-pack-repair-patch-v1"
+}

@@ -46,7 +46,10 @@ export function NedaAiProcessingOverlay({
       className={cn(
         "z-40 flex items-center justify-center p-4",
         variant === "page-center" &&
-          "fixed inset-0 bg-slate-950/22 backdrop-blur-[2px]",
+          // Palet renklerinde opaklık YALNIZ theme.opacity ölçeğinden alınır
+          // (token renklerinin aksine). `/22` ölçek dışıydı → CSS üretilmiyordu,
+          // yani overlay'in karartma zemini hiç basılmıyordu.
+          "fixed inset-0 bg-overlay/25 backdrop-blur-[2px]",
         variant === "section-center" &&
           "absolute inset-0 min-h-[360px] bg-background/70 backdrop-blur-[1px]",
         variant === "compact" &&

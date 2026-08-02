@@ -1,0 +1,153 @@
+{
+  "jobAnalysisId": "cmrvsrr0p000bl09pta7oqtiz",
+  "scenarioTitle": "Mid Frontend Developer - Geri Dönüş ve Geç Gelen Yanıt Senaryosunda Kalıcı Düzeltme Tasarımı",
+  "routeEventId": "e0ef12ce-8190-4ea6-9443-4696c813c760",
+  "generationEventId": "2a15dc6b-6033-4b10-a39f-ee7ca939b2df",
+  "artifact": {
+    "id": "art-3",
+    "type": "api_contract",
+    "assessmentRole": "current_state_evidence",
+    "subtype": "cart api contract",
+    "title": "Sepet API sözleşmesinin mevcut hali",
+    "candidateDescription": "Sepet verisini ve mutasyon endpointlerini tanımlayan mevcut API yüzeyi. Sözleşme doğru veriyi nasıl döndürdüğünü gösterir; çözüm önermez.",
+    "mimeType": "text/plain",
+    "fileName": "cart-api-contract.md",
+    "content": {
+      "tableName": null,
+      "columns": [],
+      "rows": [],
+      "language": null,
+      "code": "",
+      "notes": [],
+      "method": "GET",
+      "path": "/api/cart",
+      "query": [
+        "sessionId"
+      ],
+      "requestSchema": "{ sessionId: string }",
+      "successResponseSchema": "{ cart: { items: Array<{ id: string; name: string; quantity: number; unitPrice: number }>; summary: { subtotal: number; discount: number; total: number; couponCode?: string }; updatedAt: string } }",
+      "errorResponseSchema": "{ error: { code: string; message: string } }",
+      "tables": [],
+      "relationships": [],
+      "component": null,
+      "states": [],
+      "fields": [],
+      "requirements": [],
+      "testCases": [],
+      "documentSections": [],
+      "configurationEntries": [],
+      "logLines": [],
+      "architectureComponents": [],
+      "timelineEvents": [],
+      "aiMlExamples": [],
+      "device": null,
+      "screenName": null,
+      "context": null,
+      "visibleElements": [],
+      "annotations": [],
+      "problems": [],
+      "accessibilityNotes": [],
+      "microcopyNotes": [],
+      "layoutBlocks": [],
+      "hierarchyNotes": [],
+      "frictionPoints": [],
+      "proposedFocusAreas": [],
+      "flowSteps": [],
+      "flowEdges": [],
+      "branchStates": [],
+      "breakpoints": [],
+      "platformDifferences": [],
+      "stateCards": [],
+      "componentAudits": [],
+      "accessibilityIssues": [],
+      "decisionBoards": []
+    },
+    "referencedEntityIds": [],
+    "referencedFieldIds": [
+      "method",
+      "path",
+      "query",
+      "requestSchema",
+      "successResponseSchema",
+      "errorResponseSchema"
+    ],
+    "referencedMetricIds": [],
+    "referencedRuleIds": []
+  },
+  "question": {
+    "id": "q2",
+    "title": "Düzeltme tasarımı",
+    "phase": "implementation",
+    "prompt": "Kalıcı çözüm için frontend’de hangi değişiklikleri önerirsin? İlgili state ownership, request iptali/versiyonlama, geri dönüşte yeniden doğrulama ve render davranışını ele al.",
+    "responseMode": "structured_text",
+    "requiredParts": [
+      "Önerilen değişiklikler",
+      "Neden gerekli",
+      "Beklenen etki"
+    ],
+    "required": true,
+    "estimatedMinutes": 14,
+    "referencedArtifactIds": [
+      "art-1",
+      "art-2",
+      "art-3",
+      "art-4"
+    ],
+    "referencedEvidenceIds": [],
+    "measuredCapabilityIds": [
+      "state_management",
+      "api_integration",
+      "problem_solving"
+    ],
+    "rubricCriteria": [
+      {
+        "id": "q2c1",
+        "capabilityId": "state_management",
+        "evidenceRefs": [
+          {
+            "artifactId": "art-1",
+            "fieldId": "code"
+          }
+        ],
+        "strongSignal": "Stale response koruması, tek doğruluk kaynağı ve navigation geri dönüşünde state reset/revalidate yaklaşımını önerir.",
+        "weakSignal": "Sadece 'loading ekleyelim' gibi genel iyileştirmeler sunar.",
+        "disqualifyingError": "Mevcut kodda olmayan bir merkezi state mimarisini var sayıp somut değişiklik önermemek."
+      },
+      {
+        "id": "q2c2",
+        "capabilityId": "api_integration",
+        "evidenceRefs": [
+          {
+            "artifactId": "art-3",
+            "fieldId": "successResponseSchema"
+          },
+          {
+            "artifactId": "art-4",
+            "fieldId": "apiTotal"
+          }
+        ],
+        "strongSignal": "updatedAt veya request version gibi sinyallerle response önceliklendirmesini açıklar ve frontend uygulama adımlarına bağlar.",
+        "weakSignal": "Response sıralaması ihtiyacını sezdirir ama nasıl çözüleceğini anlatmaz.",
+        "disqualifyingError": "İstemci tarafı koruma olmadan yalnızca backend değişikliği önerir."
+      },
+      {
+        "id": "q2c3",
+        "capabilityId": "problem_solving",
+        "evidenceRefs": [
+          {
+            "artifactId": "art-2",
+            "fieldId": "message"
+          },
+          {
+            "artifactId": "art-4",
+            "fieldId": "viewState"
+          }
+        ],
+        "strongSignal": "Geri dönüşte reused mounted state ile yeni fetch arasındaki pencereyi kapatacak davranışı tanımlar.",
+        "weakSignal": "Zamanlama etkisini kabul eder ama kesin bir davranış tasarlamaz.",
+        "disqualifyingError": "Sorunun geri dönüşte oluştuğunu göz ardı eder."
+      }
+    ]
+  },
+  "safeStubReplacement": "Sepet verisi ve ilgili endpointler için mevcut istek ve yanıt şemalarını içeren API sözleşmesi."
+}

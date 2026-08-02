@@ -2,6 +2,10 @@ import {
   AI_SCENARIO_OUTPUT_JSON_SCHEMA,
   buildAiScenarioGenerationPrompt,
 } from "@/lib/ai-scenario-generation/prompt";
+import {
+  recordAiDebugPayloadEvent,
+  toAiDebugError,
+} from "@/lib/ai-debug-payloads";
 import type {
   AiScenarioConfig,
   AiScenarioInputSnapshot,
@@ -26,6 +30,36 @@ export async function requestAiScenarioGeneration(
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), config.timeoutMs);
+  const requestMessages = buildAiScenarioGenerationPrompt(input);
+  const requestPayload = {
+    model: config.model,
+    input: requestMessages,
+    reasoning: {
+      effort: config.reasoningEffort,
+    },
+    text: {
+      format: {
+        type: "json_schema",
+        name: "neda_ai_scenario_generation",
+        schema: AI_SCENARIO_OUTPUT_JSON_SCHEMA,
+        strict: true,
+      },
+    },
+  };
+  const startedAt = Date.now();
+  const debugBase = {
+    stage: "scenario_suggestions" as const,
+    provider: "openai" as const,
+    model: config.model,
+    jobAnalysisId: input.jobAnalysisId,
+    requestPayload,
+    requestMessages,
+    metadata: {
+      companyName: input.companyName,
+      roleTitle: input.jobTitle,
+      roleFamily: input.roleFamily,
+    },
+  };
 
   try {
     const response = await fetch(OPENAI_RESPONSES_URL, {
@@ -35,18 +69,7 @@ export async function requestAiScenarioGeneration(
         Authorization: `Bearer ${config.apiKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        model: config.model,
-        input: buildAiScenarioGenerationPrompt(input),
-        text: {
-          format: {
-            type: "json_schema",
-            name: "neda_ai_scenario_generation",
-            schema: AI_SCENARIO_OUTPUT_JSON_SCHEMA,
-            strict: true,
-          },
-        },
-      }),
+      body: JSON.stringify(requestPayload),
     });
 
     const payloadResult = await safeReadJsonResponse(response);
@@ -58,6 +81,18 @@ export async function requestAiScenarioGeneration(
           status: response.status,
         });
       console.error("[ai-scenario-generation] OpenAI request failed", debugError);
+      recordAiDebugPayloadEvent({
+        ...debugBase,
+        status: "failed",
+        responseRaw: payload,
+        completedAt: new Date().toISOString(),
+        durationMs: Date.now() - startedAt,
+        error: {
+          message: formatDebugErrorMessage(debugError),
+          code: String(response.status),
+          details: debugError,
+        },
+      });
       return {
         ok: false,
         status: "failed",
@@ -79,6 +114,17 @@ export async function requestAiScenarioGeneration(
         "[ai-scenario-generation] OpenAI response parse failed",
         debugError
       );
+      recordAiDebugPayloadEvent({
+        ...debugBase,
+        status: "failed",
+        responseRaw: payload,
+        completedAt: new Date().toISOString(),
+        durationMs: Date.now() - startedAt,
+        error: {
+          message: formatDebugErrorMessage(debugError),
+          details: debugError,
+        },
+      });
       return {
         ok: false,
         status: "failed",
@@ -103,6 +149,18 @@ export async function requestAiScenarioGeneration(
         "[ai-scenario-generation] OpenAI response text missing",
         debugError
       );
+      recordAiDebugPayloadEvent({
+        ...debugBase,
+        status: "failed",
+        responseRaw: payload,
+        completedAt: new Date().toISOString(),
+        durationMs: Date.now() - startedAt,
+        error: {
+          message: formatDebugErrorMessage(debugError),
+          code: "OPENAI_OUTPUT_MISSING",
+          details: debugError,
+        },
+      });
       return {
         ok: false,
         status: "failed",
@@ -121,6 +179,17 @@ export async function requestAiScenarioGeneration(
         status: response.status,
       });
       console.error("[ai-scenario-generation] OpenAI JSON parse failed", debugError);
+      recordAiDebugPayloadEvent({
+        ...debugBase,
+        status: "failed",
+        responseRaw: payload,
+        completedAt: new Date().toISOString(),
+        durationMs: Date.now() - startedAt,
+        error: {
+          message: formatDebugErrorMessage(debugError),
+          details: debugError,
+        },
+      });
       return {
         ok: false,
         status: "failed",
@@ -131,6 +200,16 @@ export async function requestAiScenarioGeneration(
       };
     }
 
+    recordAiDebugPayloadEvent({
+      ...debugBase,
+      status: "success",
+      responseRaw: payload,
+      responseParsed: parsed,
+      normalizedOutput: parsed,
+      completedAt: new Date().toISOString(),
+      durationMs: Date.now() - startedAt,
+    });
+
     return {
       ok: true,
       rawOutput: parsed,
@@ -140,6 +219,13 @@ export async function requestAiScenarioGeneration(
   } catch (error) {
     const debugError = buildSafeError(error, "openai_request", config);
     console.error("[ai-scenario-generation] OpenAI request failed", debugError);
+    recordAiDebugPayloadEvent({
+      ...debugBase,
+      status: "failed",
+      completedAt: new Date().toISOString(),
+      durationMs: Date.now() - startedAt,
+      error: toAiDebugError(error, debugError),
+    });
     return {
       ok: false,
       status: "failed",

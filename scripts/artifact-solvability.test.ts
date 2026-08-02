@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { compileAiWorkPackOutput } from "../lib/scenario-work-pack-ai";
+import {
+  compileAiWorkPackOutput,
+  isEvaluatorIntegrityValidationError,
+} from "../lib/scenario-work-pack-ai";
 import {
   buildAiWorkPackTestInput,
   buildValidAiWorkPackOutput,
@@ -7,14 +10,17 @@ import {
 
 function main() {
   const input = buildAiWorkPackTestInput();
+  const validOutput = buildValidAiWorkPackOutput();
 
   const missingArtifact = buildValidAiWorkPackOutput({
-    questions: [
-      {
-        ...buildValidAiWorkPackOutput().questions[0],
-        referencedArtifactIds: ["art_usage_table", "missing_artifact"],
-      },
-    ],
+    questions: validOutput.questions.map((question, index) =>
+      index === 0
+        ? {
+            ...question,
+            referencedArtifactIds: ["art_usage_table", "missing_artifact"],
+          }
+        : question
+    ),
   });
   const missingArtifactResult = compileAiWorkPackOutput(input, missingArtifact);
   assert.equal(missingArtifactResult.validation.ok, false);
@@ -23,19 +29,16 @@ function main() {
     /references missing artifact missing_artifact/
   );
 
-  const hiddenRule = buildValidAiWorkPackOutput({
-    businessRules: [
-      {
-        ...buildValidAiWorkPackOutput().businessRules[0],
-        candidateVisible: false,
-      },
-    ],
+  const missingRule = buildValidAiWorkPackOutput({
+    businessRules: [],
   });
-  const hiddenRuleResult = compileAiWorkPackOutput(input, hiddenRule);
-  assert.equal(hiddenRuleResult.validation.ok, false);
-  assert.match(
-    hiddenRuleResult.validation.errors.join("\n"),
-    /requires hidden or missing rules/
+  assert.throws(
+    () => compileAiWorkPackOutput(input, missingRule),
+    (error: unknown) =>
+      isEvaluatorIntegrityValidationError(error) &&
+      error.issues.some(
+        (issue) => issue.code === "EVALUATOR_EXPECTED_FINDING_UNSUPPORTED"
+      )
   );
 
   console.log("artifact-solvability tests passed");

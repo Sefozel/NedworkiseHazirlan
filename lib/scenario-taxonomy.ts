@@ -57,6 +57,7 @@ export function deriveScenarioTaxonomy(
   input: ScenarioTaxonomyInput
 ): ScenarioTaxonomyDisplay {
   const roleFamilyText = normalizeScenarioTaxonomyText(input.roleFamily ?? "");
+  const roleKind = approvedRoleFamilyKind(roleFamilyText);
   const text = normalizeScenarioTaxonomyText([
     input.roleFamily,
     input.jobTitle,
@@ -72,7 +73,16 @@ export function deriveScenarioTaxonomy(
     ...(input.selectionTags ?? []),
   ].join(" "));
 
-  if (isAiEvaluationScenarioText(text)) {
+  const roleScopedTaxonomy = roleFamilyScopedTaxonomy(roleKind, text);
+  if (roleScopedTaxonomy) {
+    return roleScopedTaxonomy;
+  }
+
+  if (roleKind === "unknown") {
+    return rolelessScenarioTaxonomy();
+  }
+
+  if (canUseAiEvaluationTaxonomy(roleKind) && isAiEvaluationScenarioText(text)) {
     return aiEvaluationScenarioTaxonomy(text);
   }
 
@@ -106,21 +116,12 @@ export function deriveScenarioTaxonomy(
     ]);
   }
 
-  if (isAiDataScenarioText(text)) {
-    return taxonomy("DATA_METRIC_ANALYSIS", "AI training data / SQL-Python doğrulama", [
-      "Training data quality",
-      "SQL reasoning",
-      "Python / data handling",
-      "LLM-assisted review",
-    ]);
+  if (canUseDataMetricTaxonomy(roleKind, text) && isAiDataScenarioText(text)) {
+    return aiTrainingDataTaxonomy();
   }
 
-  if (isDataScenarioText(text)) {
-    return taxonomy("DATA_METRIC_ANALYSIS", "Metric / dashboard / SQL doğrulama", [
-      "Metric definition",
-      "SQL validation",
-      "Data quality",
-    ]);
+  if (canUseDataMetricTaxonomy(roleKind, text) && isDataScenarioText(text)) {
+    return dataMetricScenarioTaxonomy();
   }
 
   if (isGameDevelopmentScenarioText(text)) {
@@ -134,20 +135,11 @@ export function deriveScenarioTaxonomy(
   }
 
   if (roleFamilyText.includes("backend") || isBackendText(text)) {
-    return taxonomy("FEATURE_IMPLEMENTATION", "API contract / data consistency", [
-      "API contract",
-      "Service logic",
-      "Data access",
-      "Error handling",
-    ]);
+    return backendScenarioTaxonomy(text);
   }
 
   if (roleFamilyText.includes("frontend") || isFrontendText(text)) {
-    return taxonomy("FEATURE_IMPLEMENTATION", "API response / UI state consistency", [
-      "API response",
-      "Component state",
-      "Loading / error",
-    ]);
+    return frontendScenarioTaxonomy(text);
   }
 
   if (isSeniorReviewText(text) || hasAny(text, ["mimari", "architecture", "system design", "tasarim", "trade-off"])) {
@@ -184,6 +176,8 @@ export function deriveScenarioTaxonomy(
 export function deriveScenarioDomains(
   input: ScenarioDomainInput
 ): ScenarioTaxonomyDisplay {
+  const roleFamilyText = normalizeScenarioTaxonomyText(input.roleFamily ?? "");
+  const roleKind = approvedRoleFamilyKind(roleFamilyText);
   const focusedText = normalizeScenarioTaxonomyText([
     input.scenarioTitle,
     input.title,
@@ -211,8 +205,24 @@ export function deriveScenarioDomains(
     ...(input.measuredSkillAreas ?? []),
   ].join(" "));
 
-  if (isAiEvaluationScenarioText(text)) {
+  if (roleKind === "frontend") {
+    return frontendScenarioTaxonomy(text);
+  }
+
+  if (roleKind === "backend") {
+    return backendScenarioTaxonomy(text);
+  }
+
+  if (roleKind === "data") {
+    return dataMetricScenarioTaxonomy();
+  }
+
+  if (roleKind === "ai_evaluation") {
     return aiEvaluationScenarioTaxonomy(text);
+  }
+
+  if (roleKind === "unknown") {
+    return rolelessScenarioTaxonomy();
   }
 
   if (isDatabaseOperationsText(text)) {
@@ -300,6 +310,222 @@ function isAiDataScenarioText(text: string) {
     ]) &&
     hasAny(text, ["sql", "python", "data validation", "data quality", "data handling"])
   );
+}
+
+type ApprovedRoleFamilyKind =
+  | "frontend"
+  | "backend"
+  | "data"
+  | "ai_evaluation"
+  | "ai_engineering"
+  | "platform"
+  | "game"
+  | "support"
+  | "fullstack"
+  | "software"
+  | "unknown";
+
+function approvedRoleFamilyKind(roleFamilyText: string): ApprovedRoleFamilyKind {
+  if (!roleFamilyText) return "unknown";
+  if (
+    hasAny(roleFamilyText, [
+      "ai evaluation",
+      "response evaluation",
+      "response evaluator",
+      "chatbot tester",
+      "yanit degerlendirme",
+      "yanıt değerlendirme",
+    ])
+  ) {
+    return "ai_evaluation";
+  }
+  if (hasAny(roleFamilyText, ["frontend", "front-end", "ui developer", "web frontend"])) {
+    return "frontend";
+  }
+  if (hasAny(roleFamilyText, ["backend", "back-end", "api", "server-side"])) {
+    return "backend";
+  }
+  if (
+    hasAny(roleFamilyText, [
+      "dba",
+      "database administrator",
+      "database operations",
+      "devops",
+      "platform",
+      "sre",
+      "infrastructure",
+    ])
+  ) {
+    return "platform";
+  }
+  if (
+    hasAny(roleFamilyText, [
+      "data/analytics",
+      "data analytics",
+      "data analyst",
+      "data engineer",
+      "data engineering",
+      "business intelligence",
+      "bi",
+      "product analyst",
+      "analytics",
+    ])
+  ) {
+    return "data";
+  }
+  if (hasAny(roleFamilyText, ["ai engineering", "machine learning", "ml engineer", "llm engineer"])) {
+    return "ai_engineering";
+  }
+  if (hasAny(roleFamilyText, ["game", "unity", "game development"])) {
+    return "game";
+  }
+  if (hasAny(roleFamilyText, ["technical support", "customer support", "implementation"])) {
+    return "support";
+  }
+  if (hasAny(roleFamilyText, ["full stack", "full-stack", "fullstack"])) {
+    return "fullstack";
+  }
+  if (hasAny(roleFamilyText, ["software", "developer", "engineering"])) {
+    return "software";
+  }
+  return "unknown";
+}
+
+function roleFamilyScopedTaxonomy(
+  roleKind: ApprovedRoleFamilyKind,
+  text: string
+): ScenarioTaxonomyDisplay | null {
+  if (roleKind === "frontend") {
+    return frontendScenarioTaxonomy(text);
+  }
+  if (roleKind === "backend") {
+    return backendScenarioTaxonomy(text);
+  }
+  if (roleKind === "data") {
+    return dataMetricScenarioTaxonomy();
+  }
+  if (roleKind === "ai_evaluation") {
+    return aiEvaluationScenarioTaxonomy(text);
+  }
+  if (roleKind === "platform") {
+    return isDatabaseOperationsText(text)
+      ? databaseScenarioTaxonomy(text)
+      : taxonomy("OPERATIONAL_INCIDENT_REVIEW", "Monitoring / alerting / service availability", [
+          "Incident triage",
+          "Monitoring",
+          "Runbook",
+        ]);
+  }
+  if (roleKind === "game" && isGameDevelopmentScenarioText(text)) {
+    return taxonomy("CODE_DEBUGGING", "Unity gameplay / mobile performance", [
+      "Unity",
+      "C#",
+      "Gameplay systems",
+      "Performance profiling",
+      "Mobile optimization",
+    ]);
+  }
+  if (roleKind === "support") {
+    return taxonomy("CUSTOMER_SUPPORT_TRIAGE", "Müşteri problemi / teknik destek triage", [
+      "Customer issue",
+      "Evidence collection",
+      "Escalation",
+    ]);
+  }
+  return null;
+}
+
+function rolelessScenarioTaxonomy() {
+  return taxonomy("CODE_DEBUGGING", "Teknik problem incelemesi", [
+    "Problem analysis",
+    "Evidence order",
+    "Solution reasoning",
+  ]);
+}
+
+function frontendScenarioTaxonomy(text: string) {
+  const tags = [
+    hasAny(text, ["landing page", "website", "web sitesi", "web site", "seo", "meta"])
+      ? "Landing page quality"
+      : null,
+    hasAny(text, ["responsive", "breakpoint", "accessibility", "aria", "keyboard", "focus"])
+      ? "Responsive/accessibility"
+      : null,
+    hasAny(text, ["core web vitals", "lcp", "cls", "inp", "page speed", "performance"])
+      ? "Frontend performance"
+      : null,
+    hasAny(text, ["conversion", "cta", "form completion", "form capture", "email capture"])
+      ? "Conversion-focused UI"
+      : null,
+    hasAny(text, ["react", "next.js", "nextjs", "component", "html", "css", "tailwind"])
+      ? "Frontend implementation"
+      : null,
+  ].filter((tag): tag is string => Boolean(tag));
+
+  return taxonomy("FEATURE_IMPLEMENTATION", "Frontend kalite incelemesi", tags.length
+    ? tags.slice(0, 5)
+    : ["Frontend", "UI implementation", "Web production quality"]);
+}
+
+function backendScenarioTaxonomy(_text: string) {
+  return taxonomy("FEATURE_IMPLEMENTATION", "API contract / backend data consistency", [
+    "API contract",
+    "Service logic",
+    "Data access",
+    "Error handling",
+  ]);
+}
+
+function dataMetricScenarioTaxonomy() {
+  return taxonomy("DATA_METRIC_ANALYSIS", "Metric / dashboard / SQL doğrulama", [
+    "Metric definition",
+    "SQL validation",
+    "Data quality",
+  ]);
+}
+
+function aiTrainingDataTaxonomy() {
+  return taxonomy("DATA_METRIC_ANALYSIS", "AI training data / SQL-Python doğrulama", [
+    "Training data quality",
+    "SQL reasoning",
+    "Python / data handling",
+    "LLM-assisted review",
+  ]);
+}
+
+function canUseAiEvaluationTaxonomy(roleKind: ApprovedRoleFamilyKind) {
+  return roleKind === "ai_evaluation" || roleKind === "unknown";
+}
+
+function canUseDataMetricTaxonomy(roleKind: ApprovedRoleFamilyKind, text: string) {
+  if (roleKind === "data") return true;
+  if (roleKind === "ai_engineering") return isAiDataScenarioText(text);
+  if (roleKind === "unknown" || roleKind === "fullstack" || roleKind === "software") {
+    return hasExplicitDataMetricTask(text);
+  }
+  return false;
+}
+
+function hasExplicitDataMetricTask(text: string) {
+  return hasAny(text, [
+    "data analyst",
+    "product analyst",
+    "data analytics",
+    "business intelligence",
+    "bi analyst",
+    "sql validation",
+    "sql query",
+    "sql sorgu",
+    "dashboard metric",
+    "metric definition",
+    "event table",
+    "event tablosu",
+    "cohort",
+    "funnel",
+    "segment",
+    "data quality",
+    "data validation",
+  ]);
 }
 
 function taxonomy(
@@ -423,7 +649,7 @@ function hasAny(text: string, needles: string[]) {
 }
 
 function shouldMatchAsStandaloneToken(needle: string) {
-  return needle.length <= 3 && /^[a-z0-9+#]+$/.test(needle);
+  return (needle.length <= 3 || needle === "java") && /^[a-z0-9+#]+$/.test(needle);
 }
 
 function tokenizeScenarioTaxonomyText(text: string): string[] {

@@ -23,7 +23,7 @@ export function SkillChip({
         "inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium leading-tight",
         tone === "supporting"
           ? "border-sky-200/70 dark:border-sky-900/50 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300"
-          : "border-border bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300",
+          : "border-border bg-muted text-foreground",
         className
       )}
     >

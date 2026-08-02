@@ -1,10 +1,46 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Bricolage_Grotesque, Inter } from "next/font/google";
+
 import "./globals.css";
+import "./print.css";
+import "./animations.css";
+
+/*
+ * Font ailesi Nedwork ile ORTAK — adayın iki ürün arasında geçerken fark ettiği
+ * ilk şey tipografi. Gövde Inter, başlıklar Bricolage Grotesque.
+ *
+ * `.variable` kullanılıyor, `.className` DEĞİL: tailwind.config.ts font-sans'ı
+ * `var(--font-inter)` üzerinden okuyor. `.className` uygulanırsa font-family
+ * doğrudan basılır ama değişken hiç tanımlanmaz ve Tailwind'in `font-sans`ı
+ * sessizce yedeğe düşer. (Nedwork tarafında tam olarak bu durum var; oradaki
+ * font yalnız listedeki literal 'Inter' yedeği sayesinde çalışıyor.)
+ *
+ * latin-ext alt kümesi Türkçe için ŞART — ğ/ı/ş/İ karakterleri onda.
+ */
+const inter = Inter({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const bricolage = Bricolage_Grotesque({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-display",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "NEDWORK İşeHazır — NEDA destekli işe hazırlık platformu",
+  title: "NEDA — Nedwork iş ortağı",
   description:
     "Firmaların adayları rol bazlı değerlendirmesini ve işe hazır hale getirmesini sağlayan NEDA destekli platform.",
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    // .dark --background (223 51% 8%) karşılığı — tarayıcı çubuğu temaya uysun.
+    { media: "(prefers-color-scheme: dark)", color: "#0a101f" },
+  ],
 };
 
 export default function RootLayout({
@@ -13,7 +49,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="tr" suppressHydrationWarning>
+    <html
+      lang="tr"
+      className={`${inter.variable} ${bricolage.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script
           dangerouslySetInnerHTML={{

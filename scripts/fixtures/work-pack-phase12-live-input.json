@@ -1,0 +1,74 @@
+{
+  "jobAnalysisId": "cmrvsrr0p000bl09pta7oqtiz",
+  "selectedScenarioId": "cmrvst5ad000al0a5i2uf0i21",
+  "selectedScenarioTitle": "Geri Dönüş ve Geç Gelen Yanıt Senaryosunda Kalıcı Düzeltme Tasarımı",
+  "scenarioDifficulty": "discriminating",
+  "assessmentDurationMinutes": 45,
+  "requiredQuestionCount": 4,
+  "generationKey": "scenario-ai:cmrvsrr0p000bl09pta7oqtiz:97cfcc63379a6999:v2",
+  "roleFamily": "Frontend",
+  "scenarioType": "Özellik geliştirme",
+  "jobTitle": "Mid Frontend Developer",
+  "problemContext": "Yavaş ağda kullanıcı kupon uygular, ürün adedini değiştirir, ardından ödeme adımına gider ve sepete geri döner. Bu sırada bazen daha önceki bir response geç gelerek yeni state’i ezebiliyor veya sayfa eski sepet özetini gösteriyor. API tarafı doğru veriyi dönse de frontend’de hangi akışın öncelikli olduğu net değil.",
+  "candidateTask": "Aday, bu akışta geç gelen response, navigation geri dönüşü ve component state yeniden kullanımı arasında hangi mekanizmanın hataya yol açtığını analiz eder; ayrıca kalıcı düzeltme için hangi frontend değişikliklerini ve hangi doğrulama/testleri önerdiğini açıklar.",
+  "companyContext": "NovaSepet Teknoloji, E-ticaret Teknolojileri sektöründe faaliyet gösteren; B2C e-ticaret web uygulaması ve satıcı operasyon paneli bulunan bir ürün şirketi. Hedef kullanıcılar alışveriş yapan müşteriler, satıcılar ve operasyon ekipleri. Mevcut iş problemi, sepette kupon/adet değişimi sonrası sipariş özeti ile API yanıtının bazen senkron dışı kalması ve özellikle yavaş ağ ile ödeme akışından geri dönüşte eski state’in gösterilmesi.",
+  "reportedProblems": [
+    "Yavaş ağda kullanıcı kupon uygular, ürün adedini değiştirir, ardından ödeme adımına gider ve sepete geri döner. Bu sırada bazen daha önceki bir response geç gelerek yeni state’i ezebiliyor veya sayfa eski sepet özetini gösteriyor. API tarafı doğru veriyi dönse de frontend’de hangi akışın öncelikli olduğu net değil.",
+    "Kupon uygulandıktan sonra sipariş özeti eski toplam tutarı gösterebiliyor.",
+    "Ürün adedi değişince API doğru toplam döndürse de arayüz önceki state’i render edebiliyor.",
+    "Yavaş bağlantıda state güncellemeleri ve API yanıtları arasında yarış durumu oluşabiliyor."
+  ],
+  "seniority": "Mid",
+  "measuredSkillAreas": [
+    "State yönetimi",
+    "Veri akışı ve entegrasyon",
+    "Kod okuma ve debugging",
+    "Test tasarımı",
+    "Test otomasyonu"
+  ],
+  "testedSkills": [
+    "Debugging",
+    "State Management",
+    "API Integration",
+    "Frontend Testing",
+    "Problem Solving",
+    "State yönetimi"
+  ],
+  "supportingSkills": [
+    "CI/CD",
+    "Accessibility",
+    "Performance Optimization",
+    "Monitoring"
+  ],
+  "evaluationApproach": {
+    "id": "debugging_root_cause",
+    "label": "Debugging / root cause",
+    "taskClass": "diagnose_investigate",
+    "expectedMaterialKinds": [
+      "bug report",
+      "logs",
+      "code"
+    ],
+    "materialContractVersion": "evaluation-approach-material-contract-v1"
+  },
+  "selectedScenarioSnapshot": {
+    "evaluationTaskClass": null,
+    "taskClass": null,
+    "evaluationApproach": {
+      "id": "debugging_root_cause",
+      "label": "Debugging / root cause",
+      "taskClass": "diagnose_investigate",
+      "expectedMaterialKinds": [
+        "bug report",
+        "logs",
+        "code"
+      ],
+      "materialContractVersion": "evaluation-approach-material-contract-v1"
+    }
+  },
+  "materialContract": null,
+  "selectedScenarioApprovedEvaluationPlanHash": "d03c9f52bb5138a0d84cd795a181acf8ae4a14a6f6cd07f37cba9f55bb96d228",
+  "approvedEvaluationPlanHash": "d03c9f52bb5138a0d84cd795a181acf8ae4a14a6f6cd07f37cba9f55bb96d228",
+  "approvedJobContextHash": "2335044955",
+  "trustedEvaluatorSourceLedger": []
+}

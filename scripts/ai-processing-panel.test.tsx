@@ -79,7 +79,9 @@ function main() {
   assert.equal(steps.find((step) => step.id === "role")?.status, "done");
   assert.equal(steps.find((step) => step.id === "seniority")?.value ?? null, null);
 
-  const css = readFileSync("app/globals.css", "utf8");
+  // AI hareket katmanı globals.css'ten app/animations.css'e ayrıldı: token
+  // katmanı ile hareket katmanı ayrı gerekçeyle değişsin diye.
+  const css = readFileSync("app/animations.css", "utf8");
   assert.match(css, /@keyframes ai-orb-pulse/);
   assert.match(css, /prefers-reduced-motion: reduce/);
   assert.match(css, /animation: none !important/);
@@ -98,7 +100,12 @@ function main() {
     "utf8"
   );
   assert.match(suggestionsSource, /NedaAiProcessingOverlay/);
-  assert.match(suggestionsSource, /scope="scenario_generation"/);
+  // scope artık koşullu veriliyor:
+  //   scope={selectingId ? "scenario_work_pack" : "scenario_generation"}
+  // Eski birebir regex (scope="scenario_generation") bu biçimi tutmuyordu ve
+  // test sessizce kırık kalmıştı — toplu koşum komutu olmadığı için fark
+  // edilmemiş. Değer referansını doğrulamak iddianın amacı için yeterli.
+  assert.match(suggestionsSource, /"scenario_generation"/);
 
   const publicationSource = readFileSync(
     "components/company/jobs/publication-panel.tsx",

@@ -1,6 +1,10 @@
 import type { SavedJobAnalysis } from "@/lib/job-analysis-db";
 import { evaluationPlanSummary } from "@/lib/evaluation-framework/summary";
 import {
+  buildEvaluationApproachSnapshotFromApprovedPlan,
+  type EvaluationApproachSnapshot,
+} from "@/lib/evaluation-approach-material-contract";
+import {
   metadataForTemplate,
   selectScenarioEngineV2Template,
   type ScenarioEngineV2Template,
@@ -21,6 +25,8 @@ export type ScenarioSuggestionDraft = {
   scenarioMode?: ScenarioMode | string;
   title: string;
   scenarioType: string;
+  evaluationApproach?: EvaluationApproachSnapshot | null;
+  approvedEvaluationPlanHash?: string | null;
   difficulty: string;
   estimatedDurationMinutes: number;
   companyContext: string;
@@ -47,6 +53,13 @@ export type ScenarioSuggestionDraft = {
   companyExplanation: string;
   seniorReviewCaseJson?: SeniorReviewCase;
 };
+
+function scenarioGuardrailSuffix(analysis: SavedJobAnalysis) {
+  const guardrails = analysis.scenarioBrief?.scenarioGuardrails ?? [];
+  return guardrails.length
+    ? ` Context guardrails: ${guardrails.join(" ")}`
+    : "";
+}
 
 export const scenarioVariantOrder: Record<ScenarioVariant, number> = {
   FAST: 1,
@@ -185,6 +198,8 @@ export function generateScenarioSuggestions(
     throw new Error("Approved evaluation plan is required for scenario suggestions.");
   }
   const planSummary = evaluationPlanSummary(approvedPlan);
+  const evaluationApproach =
+    buildEvaluationApproachSnapshotFromApprovedPlan(approvedPlan);
   if (isSeniorReviewAnalysis(analysis)) {
     return generateSeniorReviewSuggestions(analysis);
   }
@@ -243,12 +258,15 @@ export function generateScenarioSuggestions(
       scenarioMode: "STANDARD_SCENARIO",
       title: content.title,
       scenarioType: family.scenarioType,
+      evaluationApproach,
+      approvedEvaluationPlanHash:
+        analysis.approvedEvaluationPlanHash ?? null,
       difficulty: approvedPlan.depth === "deep" ? "Derinleştirici" : variant.difficulty,
       estimatedDurationMinutes: Math.min(
         Math.max(variant.duration, approvedPlan.durationMinutes - 6),
         approvedPlan.durationMinutes
       ),
-      companyContext: `${analysis.companyName}, ${analysis.sector} alanında ${analysis.productType} için ${analysis.targetUsers} kullanıcılarına odaklanıyor. Bu öneri ${analysis.jobTitle} rolünün ${analysis.seniority} seviyesi için hazırlandı.`,
+      companyContext: `${analysis.companyName}, ${analysis.sector} alanında ${analysis.productType} için ${analysis.targetUsers} kullanıcılarına odaklanıyor. Bu öneri ${analysis.jobTitle} rolünün ${analysis.seniority} seviyesi için hazırlandı.${scenarioGuardrailSuffix(analysis)}`,
       problemContext: content.problemContext,
       reportedProblemJson: content.reportedProblems,
       candidateTask: `${content.problemContext} ${content.taskFocus} ${variant.taskDepth}${guidanceTaskNote} Cevapta varsayımlarını, kontrol edeceğin kanıtları ve önerdiğin çözüm kararını net biçimde yaz.`,
@@ -360,6 +378,8 @@ function generateSeniorReviewSuggestions(
     throw new Error("Approved evaluation plan is required for senior review suggestions.");
   }
   const planSummary = evaluationPlanSummary(approvedPlan);
+  const evaluationApproach =
+    buildEvaluationApproachSnapshotFromApprovedPlan(approvedPlan);
   const family = pickSeniorReviewFamily(analysis);
   const measuredAreas = unique([
     ...planSummary.measurementAreaLabels,
@@ -389,12 +409,15 @@ function generateSeniorReviewSuggestions(
       scenarioMode: "SENIOR_REVIEW_SIMULATION",
       title: family.titles[variant.variant],
       scenarioType: planSummary.approachLabel,
+      evaluationApproach,
+      approvedEvaluationPlanHash:
+        analysis.approvedEvaluationPlanHash ?? null,
       difficulty: variant.difficulty,
       estimatedDurationMinutes: Math.min(
         Math.max(variant.duration, approvedPlan.durationMinutes - 8),
         approvedPlan.durationMinutes
       ),
-      companyContext: `${analysis.companyName}, ${analysis.sector} alanında ${analysis.productType} için ${analysis.targetUsers} kullanıcılarına odaklanıyor. Bu öneri ${analysis.jobTitle} rolünün Senior seviyesi için teknik liderlik/review simülasyonu olarak hazırlandı.`,
+      companyContext: `${analysis.companyName}, ${analysis.sector} alanında ${analysis.productType} için ${analysis.targetUsers} kullanıcılarına odaklanıyor. Bu öneri ${analysis.jobTitle} rolünün Senior seviyesi için teknik liderlik/review simülasyonu olarak hazırlandı.${scenarioGuardrailSuffix(analysis)}`,
       problemContext: reviewCase.caseContext,
       reportedProblemJson: [
         reviewCase.caseTitle,

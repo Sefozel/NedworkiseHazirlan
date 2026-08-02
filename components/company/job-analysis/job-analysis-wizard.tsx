@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { NedaAiProcessingOverlay } from "@/components/ai/neda-ai-processing-overlay";
+import { JobSectorCombobox } from "@/components/company/job-analysis/job-sector-combobox";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,7 +40,6 @@ import {
   PRACTICAL_WORK_MODELS,
   ROLE_FAMILIES,
   SCENARIO_PREFERENCES,
-  SECTORS,
   SENIORITIES,
   SKILL_ATLAS_AREAS,
   normalizeWorkModel,
@@ -65,6 +65,11 @@ import {
   type ScenarioFormatKey,
 } from "@/lib/scenario-taxonomy";
 import { canonicalizeImportedSector } from "@/lib/job-post-import/sector-canonicalization";
+import {
+  buildJobSectorSelectionFromCompanyProfile,
+  type JobSectorSelection,
+} from "@/lib/job-sector-selection";
+import { SECTOR_CATALOG_LABELS } from "@/lib/sector-catalog";
 import type {
   AiJobAnalysisDraft,
   AiJobPostImportAnalysis,
@@ -88,6 +93,22 @@ import {
   type EvaluationDepth,
   type EvaluationIntent,
 } from "@/lib/evaluation-framework/types";
+import {
+  EVALUATION_PLAN_STALE_CODE,
+  EVALUATION_PLAN_STALE_MESSAGE,
+} from "@/lib/evaluation-framework/stale-error";
+import type {
+  CompanyResearchLifecycleStatus,
+  CompanyResearchResult,
+  CurrentCompanyIdentity,
+  FieldResolution,
+  ReconciledJobContext,
+} from "@/lib/company-research.shared";
+import {
+  ensureResearchCompatibility,
+  isResearchCompatibleWithCurrentCompany,
+  resolveCurrentCompanyIdentity,
+} from "@/lib/company-research.shared";
 import {
   emptyImportReviewAnswerState,
   formatSalaryRange,
@@ -118,7 +139,9 @@ import {
 
 type FormState = {
   companyName: string;
-  sector: (typeof SECTORS)[number];
+  sector: string;
+  sectorSelection: JobSectorSelection | null;
+  sectorManuallySelected: boolean;
   sectorOriginalLabel: string;
   sectorMappingNote: string;
   productType: string;
@@ -161,6 +184,8 @@ type FormState = {
   importContextOverrideAllowed: boolean;
   useImportedContext: boolean;
   scenarioFocusNote: string;
+  companyResearch: CompanyResearchResult | null;
+  reconciledContext: ReconciledJobContext | null;
   aiJobAnalysisDraft: AiJobAnalysisDraft | null;
   aiJobAnalysisRunId: string;
   evaluationIntent: EvaluationIntent;
@@ -181,11 +206,15 @@ type FormState = {
 
 type AnalysisResponse = {
   ok: boolean;
+  code?: string;
   analysisId?: string;
   createdAt?: string;
   analysis?: JobAnalysisOutput;
   scenarioBrief?: ScenarioBrief;
   error?: string;
+  message?: string;
+  retryable?: boolean;
+  requiredAction?: string;
   details?: Array<{ path: string; message: string }>;
 };
 
@@ -206,6 +235,30 @@ type ImportEditableRow = {
   options?: string[];
 };
 
+type CompanyResearchLifecycle = {
+  status: CompanyResearchLifecycleStatus;
+  companyName?: string;
+  reason?: string;
+  staleRejected?: boolean;
+};
+
+type InlineFieldSuggestion = {
+  field: FieldResolution["field"];
+  currentValue?: string;
+  suggestedValue?: string;
+  source: "job_text" | "company_research" | "reconciliation";
+  confidence: "low" | "medium" | "high";
+  reason: string;
+  alternatives?: {
+    jobText?: string;
+    companyResearch?: string;
+    reconciled?: string;
+  };
+  shouldAutoApply: boolean;
+  requiresReview: boolean;
+  sources?: CompanyResearchResult["sources"];
+};
+
 const LEGACY_ON_CALL_LABEL = "On-call / nöbet";
 const ON_CALL_DISPLAY_LABEL = "Mesai dışı nöbet / alarm sorumluluğu";
 const ON_CALL_DESCRIPTION =
@@ -213,7 +266,9 @@ const ON_CALL_DESCRIPTION =
 
 const initialState: FormState = {
   companyName: "",
-  sector: "SaaS",
+  sector: "",
+  sectorSelection: null,
+  sectorManuallySelected: false,
   sectorOriginalLabel: "",
   sectorMappingNote: "",
   productType: "",
@@ -256,6 +311,8 @@ const initialState: FormState = {
   importContextOverrideAllowed: false,
   useImportedContext: false,
   scenarioFocusNote: "",
+  companyResearch: null,
+  reconciledContext: null,
   aiJobAnalysisDraft: null,
   aiJobAnalysisRunId: "",
   evaluationIntent: "balanced_evidence",
@@ -316,13 +373,22 @@ const EVALUATION_PRIORITY_DESCRIPTIONS: Partial<
 
 export function JobAnalysisWizard({
   initialCompanyName,
+  initialCompanySector,
 }: {
   initialCompanyName?: string;
+  initialCompanySector?: string | null;
 }) {
   const [step, setStep] = React.useState(0);
-  const [state, setState] = React.useState<FormState>({
-    ...initialState,
-    companyName: initialCompanyName ?? initialState.companyName,
+  const [state, setState] = React.useState<FormState>(() => {
+    const sectorSelection = buildJobSectorSelectionFromCompanyProfile(
+      initialCompanySector
+    );
+    return {
+      ...initialState,
+      companyName: initialCompanyName ?? initialState.companyName,
+      sector: sectorSelection?.label ?? "",
+      sectorSelection,
+    };
   });
   const [durationManuallyEdited, setDurationManuallyEdited] =
     React.useState(false);
@@ -342,6 +408,8 @@ export function JobAnalysisWizard({
     React.useState<ImportReviewAnswers>(emptyImportReviewAnswerState);
   const [importFieldEdits, setImportFieldEdits] =
     React.useState<ImportFieldEdits>({});
+  const [companyResearchLifecycle, setCompanyResearchLifecycle] =
+    React.useState<CompanyResearchLifecycle>({ status: "idle" });
 
   const updateRawJobPostText = React.useCallback((nextText: string) => {
     setRawJobPostText(nextText);
@@ -349,6 +417,12 @@ export function JobAnalysisWizard({
     setImportReviewAnswers(emptyImportReviewAnswerState());
     setImportFieldEdits({});
     setImportError(null);
+    setCompanyResearchLifecycle({ status: "idle" });
+    setState((current) => ({
+      ...current,
+      companyResearch: null,
+      reconciledContext: null,
+    }));
   }, []);
 
   const setField = <K extends keyof FormState>(key: K, value: FormState[K]) => {
@@ -363,18 +437,24 @@ export function JobAnalysisWizard({
             approvedEvaluationPlan: null,
           }
         : {};
-      if (key === "sector") {
-        return {
-          ...current,
-          ...base,
-          sector: value as FormState["sector"],
-          sectorOriginalLabel: "",
-          sectorMappingNote: "",
-        };
-      }
-
       return { ...current, ...base, [key]: value };
     });
+  };
+
+  const setSectorSelection = (selection: JobSectorSelection) => {
+    setState((current) => ({
+      ...current,
+      sector: selection.label,
+      sectorSelection: selection,
+      sectorManuallySelected: true,
+      sectorOriginalLabel: "",
+      sectorMappingNote: "",
+      aiEvaluationPlanDraft: null,
+      selectedMeasurementAreaIds: [],
+      selectedPriorityIds: [],
+      selectedApproachId: "",
+      approvedEvaluationPlan: null,
+    }));
   };
 
   const setAnalysisDepth = (analysisDepth: FormState["analysisDepth"]) => {
@@ -424,6 +504,11 @@ export function JobAnalysisWizard({
     setError(null);
 
     try {
+      if (!state.sectorSelection) {
+        setError("Devam etmek için sektör seçin veya sektör adını yazın.");
+        setStep(0);
+        return;
+      }
       const practicalSalaryError = validateSalaryRange(
         practicalValuesFromFormState(state)
       );
@@ -464,16 +549,76 @@ export function JobAnalysisWizard({
     }
   };
 
-  const analyzeJobPostImport = async () => {
+  const resolveCompanyIdentityForImport = React.useCallback(
+    (
+      analysis?: AiJobPostImportAnalysis | null,
+      edits: ImportFieldEdits = importFieldEdits
+    ): CurrentCompanyIdentity | null => {
+      const editedCompanyName = stringFromImportEditValue(
+        edits["company.name"]?.value
+      );
+      const userEditedCompanyName =
+        editedCompanyName ||
+        (state.companyName.trim() &&
+        state.companyName.trim() !== (initialCompanyName ?? "").trim()
+          ? state.companyName
+          : undefined);
+      return resolveCurrentCompanyIdentity({
+        formCompanyName: userEditedCompanyName,
+        companyProfileName: undefined,
+        jobText: rawJobPostText,
+        analysisCompanyName:
+          analysis?.company.name.value ??
+          analysis?.prefill.companyName ??
+          analysis?.importContext.importedCompanyName,
+        companyDescription: analysis?.company.companyDescription.value,
+        sourceLines: [
+          analysis?.company.name.sourceSnippet,
+          analysis?.company.companyDescription.sourceSnippet,
+          analysis?.company.productContext.sourceSnippet,
+        ],
+      });
+    },
+    [importFieldEdits, initialCompanyName, rawJobPostText, state.companyName]
+  );
+
+  const analyzeJobPostImport = async (options?: {
+    companyIdentity?: CurrentCompanyIdentity | null;
+    manualRetry?: boolean;
+    retryAfterStale?: boolean;
+  }) => {
+    const requestedIdentity =
+      options?.companyIdentity ?? resolveCompanyIdentityForImport(null);
     setIsImporting(true);
     setImportError(null);
     setImportAnalysis(null);
+    setImportReviewAnswers(emptyImportReviewAnswerState());
+    setImportFieldEdits({});
+    setCompanyResearchLifecycle(
+      requestedIdentity
+        ? { status: "running", companyName: requestedIdentity.displayName }
+        : { status: "running", reason: "company_identity_resolving" }
+    );
+    setState((current) => ({
+      ...current,
+      companyResearch: null,
+      reconciledContext: null,
+    }));
 
     try {
       const response = await fetch("/api/job-analysis/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rawJobPostText }),
+        body: JSON.stringify({
+          rawJobPostText,
+          ...(requestedIdentity
+            ? {
+                currentCompanyName: requestedIdentity.displayName,
+                normalizedCurrentCompanyName: requestedIdentity.normalizedName,
+                companyIdentitySource: requestedIdentity.source,
+              }
+            : {}),
+        }),
       });
       const json = await readJsonResponse<ImportAnalysisResponse>(response);
 
@@ -491,17 +636,78 @@ export function JobAnalysisWizard({
         return;
       }
 
+      const nextLifecycle = researchLifecycleFromAnalysis(json.analysis);
+      if (
+        nextLifecycle.status === "incompatible" &&
+        !options?.retryAfterStale
+      ) {
+        setCompanyResearchLifecycle({
+          status: "stale_rejected",
+          reason:
+            json.analysis.companyResearch?.compatibilityReason ??
+            "company_identity_mismatch",
+          staleRejected: true,
+        });
+        const currentIdentity = resolveCompanyIdentityForImport(json.analysis);
+        if (!currentIdentity) {
+          setImportAnalysis(json.analysis);
+          setImportReviewAnswers(initialImportReviewAnswersForAnalysis(json.analysis));
+          setImportFieldEdits({});
+          setImportStep(1);
+          setCompanyResearchLifecycle({
+            status: "skipped",
+            reason: "missing_company_identity",
+            staleRejected: true,
+          });
+          return;
+        }
+        setCompanyResearchLifecycle({
+          status: "running",
+          companyName: currentIdentity.displayName,
+          reason: "stale_rejected_refresh",
+          staleRejected: true,
+        });
+        await analyzeJobPostImport({
+          companyIdentity: currentIdentity,
+          retryAfterStale: true,
+        });
+        return;
+      }
+
       setImportAnalysis(json.analysis);
       setImportReviewAnswers(initialImportReviewAnswersForAnalysis(json.analysis));
       setImportFieldEdits({});
       setImportStep(1);
+      setCompanyResearchLifecycle({
+        ...nextLifecycle,
+        companyName: requestedIdentity?.displayName ?? nextLifecycle.companyName,
+        staleRejected: options?.retryAfterStale,
+      });
     } catch {
       setImportError(
         "İlan metni ön analizi sırasında beklenmeyen bir hata oluştu."
       );
+      setCompanyResearchLifecycle({
+        status: "failed",
+        reason: "provider_error",
+        companyName: requestedIdentity?.displayName,
+      });
     } finally {
       setIsImporting(false);
     }
+  };
+
+  const retryCompanyResearchForCurrentImport = async () => {
+    const identity = resolveCompanyIdentityForImport(importAnalysis, importFieldEdits);
+    if (!identity) {
+      setCompanyResearchLifecycle({
+        status: "skipped",
+        reason: "missing_company_identity",
+      });
+      setImportError("Firma adı net değil. Firma alanını düzenleyip tekrar deneyin.");
+      return;
+    }
+    await analyzeJobPostImport({ companyIdentity: identity, manualRetry: true });
   };
 
   const applyJobPostImport = () => {
@@ -542,16 +748,32 @@ export function JobAnalysisWizard({
       importFieldEdits,
       importReviewAnswers
     );
+    const researchedSector = reconciledSuggestion(importAnalysis, "sector");
+    const researchedProductType = reconciledSuggestion(
+      importAnalysis,
+      "productType"
+    );
+    const researchedTargetUsers = reconciledSuggestion(
+      importAnalysis,
+      "targetUsers"
+    );
+    const researchedCompanyDescription = reconciledSuggestion(
+      importAnalysis,
+      "companyDescription"
+    );
     const sectorMapping = canonicalizeImportedSector({
       importedSectorLabel:
         edited.sector ??
+        researchedSector ??
         importAnalysis.company.sector.value ??
         importAnalysis.importContext.originalSectorLabel ??
         prefill.sector,
-      productType: edited.productType ?? prefill.productType,
+      productType: edited.productType ?? researchedProductType ?? prefill.productType,
       companyDescription:
-        edited.companyDescription ?? prefill.companyDescription,
-      allowedSectorOptions: SECTORS,
+        edited.companyDescription ??
+        researchedCompanyDescription ??
+        prefill.companyDescription,
+      allowedSectorOptions: SECTOR_CATALOG_LABELS,
     });
     const canUseImportedContext =
       importAnalysis.importContext.canUseImportedContextOverride &&
@@ -567,21 +789,55 @@ export function JobAnalysisWizard({
           )
         : initialCompanyName ??
           textOrCurrent(edited.companyName ?? prefill.companyName, state.companyName);
+    const scopedCompanyResearch = importAnalysis.companyResearch
+      ? ensureResearchCompatibility(nextCompanyName, importAnalysis.companyResearch)
+      : null;
+    const canUseResearchInForm = Boolean(
+      scopedCompanyResearch &&
+        scopedCompanyResearch.compatibilityStatus !== "incompatible" &&
+        isResearchCompatibleWithCurrentCompany(nextCompanyName, scopedCompanyResearch)
+    );
+    const scopedReconciledContext: ReconciledJobContext | null =
+      canUseResearchInForm &&
+      importAnalysis.reconciledContext &&
+      importAnalysis.reconciledContext?.compatibilityStatus !== "incompatible" &&
+      (!importAnalysis.companyResearch?.jobAnalysisId ||
+        !importAnalysis.reconciledContext?.jobAnalysisId ||
+        importAnalysis.companyResearch.jobAnalysisId ===
+          importAnalysis.reconciledContext.jobAnalysisId)
+        ? importAnalysis.reconciledContext
+        : null;
     setDurationManuallyEdited(false);
-    setState((current) => ({
+    setState((current) => {
+      const importedSectorSelection = current.sectorManuallySelected
+        ? current.sectorSelection
+        : sectorMapping.sectorSelection ?? current.sectorSelection;
+      return {
       ...current,
       companyName: nextCompanyName,
-      sector: sectorMapping.canonicalSector,
-      sectorOriginalLabel: sectorMapping.originalSectorLabel,
-      sectorMappingNote: sectorMapping.reason,
-      productType: textOrEmpty(edited.productType ?? prefill.productType),
-      targetUsers: textOrEmpty(prefill.targetUsers),
+      sector: importedSectorSelection?.label ?? "",
+      sectorSelection: importedSectorSelection,
+      sectorOriginalLabel:
+        current.sectorManuallySelected || !sectorMapping.sectorSelection
+          ? current.sectorOriginalLabel
+          : sectorMapping.originalSectorLabel,
+      sectorMappingNote:
+        current.sectorManuallySelected || !sectorMapping.sectorSelection
+          ? current.sectorMappingNote
+          : sectorMapping.reason,
+      productType: textOrEmpty(
+        edited.productType ?? researchedProductType ?? prefill.productType
+      ),
+      targetUsers: textOrEmpty(researchedTargetUsers ?? prefill.targetUsers),
       companyDescription: textOrEmpty(
-        edited.companyDescription ?? prefill.companyDescription
+        edited.companyDescription ??
+          researchedCompanyDescription ??
+          prefill.companyDescription
       ),
       realBusinessProblems: textOrEmpty(
         appendScenarioFocusNote(
-          prefill.realBusinessProblems,
+          importAnalysis.reconciledContext?.finalRealWorkProblem ??
+            prefill.realBusinessProblems,
           scenarioFocus
         )
       ),
@@ -694,6 +950,8 @@ export function JobAnalysisWizard({
         (importReviewAnswers.useImportedContextOverride ??
           importAnalysis.importContext.useImportedContextByDefault),
       scenarioFocusNote: scenarioFocus ?? "",
+      companyResearch: canUseResearchInForm ? scopedCompanyResearch : null,
+      reconciledContext: scopedReconciledContext,
       aiJobAnalysisDraft: importAnalysis.aiDraft,
       aiJobAnalysisRunId: importAnalysis.aiDraft.analysisRunId,
       evaluationIntent: "balanced_evidence",
@@ -706,7 +964,8 @@ export function JobAnalysisWizard({
       customEvaluationAreaDescription: "",
       evaluationPlanCompanyNotes: "",
       approvedEvaluationPlan: null,
-    }));
+    };
+    });
     setStep(0);
     setError(null);
     setJobPostStartMode("manual");
@@ -752,6 +1011,8 @@ export function JobAnalysisWizard({
               fieldEdits={importFieldEdits}
               onFieldEditsChange={setImportFieldEdits}
               onAnalyze={analyzeJobPostImport}
+              companyResearchLifecycle={companyResearchLifecycle}
+              onRetryCompanyResearch={retryCompanyResearchForCurrentImport}
               onApply={applyJobPostImport}
               onOpenManual={() => setJobPostStartMode("manual")}
             />
@@ -763,7 +1024,9 @@ export function JobAnalysisWizard({
               setStep={setStep}
               state={state}
               setField={setField}
+              setSectorSelection={setSectorSelection}
               companyNameLocked={Boolean(initialCompanyName)}
+              companyProfileSector={initialCompanySector}
               setAnalysisDepth={setAnalysisDepth}
               setCandidateTimeLimit={setCandidateTimeLimit}
               error={error}
@@ -804,7 +1067,7 @@ function JobPostStartChoice({
             <ClipboardPaste className="h-5 w-5" />
           </span>
           <div>
-            <div className="text-base font-semibold text-slate-950 dark:text-slate-100">
+            <div className="text-base font-semibold text-foreground">
               İlan metniyle hızlı başla
             </div>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
@@ -818,14 +1081,14 @@ function JobPostStartChoice({
       <button
         type="button"
         onClick={onStartManual}
-        className="rounded-xl border border-border bg-card p-5 text-left transition hover:border-border hover:bg-slate-50 dark:bg-slate-800/50"
+        className="rounded-xl border border-border bg-card p-5 text-left transition hover:border-border hover:bg-muted"
       >
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted text-foreground">
             <Plus className="h-5 w-5" />
           </span>
           <div>
-            <div className="text-base font-semibold text-slate-950 dark:text-slate-100">
+            <div className="text-base font-semibold text-foreground">
               Manuel form doldur
             </div>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
@@ -851,6 +1114,8 @@ function JobPostImportFlow({
   fieldEdits,
   onFieldEditsChange,
   onAnalyze,
+  companyResearchLifecycle,
+  onRetryCompanyResearch,
   onApply,
   onOpenManual,
 }: {
@@ -866,6 +1131,8 @@ function JobPostImportFlow({
   fieldEdits: ImportFieldEdits;
   onFieldEditsChange: React.Dispatch<React.SetStateAction<ImportFieldEdits>>;
   onAnalyze: () => void;
+  companyResearchLifecycle: CompanyResearchLifecycle;
+  onRetryCompanyResearch: () => void;
   onApply: () => void;
   onOpenManual: () => void;
 }) {
@@ -874,9 +1141,9 @@ function JobPostImportFlow({
       <ImportStepper step={step} />
 
       {step === 0 && (
-        <div className="space-y-4 rounded-xl border border-border bg-slate-50/70 dark:bg-slate-800/50 p-5">
+        <div className="space-y-4 rounded-xl border border-border bg-muted/70 p-5">
           <div>
-            <div className="flex items-center gap-2 text-base font-semibold text-slate-950 dark:text-slate-100">
+            <div className="flex items-center gap-2 text-base font-semibold text-foreground">
               <ClipboardPaste className="h-5 w-5 text-accent" />
               İlan metnini yapıştır
             </div>
@@ -913,7 +1180,7 @@ function JobPostImportFlow({
             </Button>
             <Button
               type="button"
-              onClick={onAnalyze}
+              onClick={() => onAnalyze()}
               disabled={isImporting}
               className="gap-1.5"
             >
@@ -938,6 +1205,8 @@ function JobPostImportFlow({
           onBack={() => onStepChange(0)}
           onContinue={() => onStepChange(2)}
           onOpenManual={onOpenManual}
+          companyResearchLifecycle={companyResearchLifecycle}
+          onRetryCompanyResearch={onRetryCompanyResearch}
         />
       )}
 
@@ -950,6 +1219,8 @@ function JobPostImportFlow({
           onBack={() => onStepChange(1)}
           onApply={onApply}
           onOpenManual={onOpenManual}
+          companyResearchLifecycle={companyResearchLifecycle}
+          onRetryCompanyResearch={onRetryCompanyResearch}
         />
       )}
     </div>
@@ -982,7 +1253,7 @@ function ImportStepper({ step }: { step: number }) {
               step === index
                 ? "bg-accent text-accent-foreground"
                 : index < step
-                  ? "bg-emerald-50 dark:bg-emerald-950/400 text-white"
+                  ? "bg-emerald-600 text-white"
                   : "bg-muted text-muted-foreground"
             )}
           >
@@ -1004,6 +1275,8 @@ function ImportAnalysisReview({
   onBack,
   onContinue,
   onOpenManual,
+  companyResearchLifecycle,
+  onRetryCompanyResearch,
 }: {
   analysis: AiJobPostImportAnalysis;
   fieldEdits: ImportFieldEdits;
@@ -1013,14 +1286,42 @@ function ImportAnalysisReview({
   onBack: () => void;
   onContinue: () => void;
   onOpenManual: () => void;
+  companyResearchLifecycle: CompanyResearchLifecycle;
+  onRetryCompanyResearch: () => void;
 }) {
   const updateFieldEdit = (key: string, edit: ImportFieldEdit) => {
     onFieldEditsChange((current) => ({ ...current, [key]: edit }));
+  };
+  const inlineSuggestions = React.useMemo(
+    () => buildInlineFieldSuggestions(analysis, fieldEdits),
+    [analysis, fieldEdits]
+  );
+  const applyAllCompanySuggestions = () => {
+    for (const key of [
+      "company.name",
+      "company.sector",
+      "company.productContext",
+      "company.companyDescription",
+    ]) {
+      const suggestion = inlineSuggestions[key];
+      if (!suggestion?.suggestedValue?.trim()) continue;
+      updateFieldEdit(key, {
+        status: "edited",
+        value: suggestion.suggestedValue,
+      });
+    }
   };
 
   return (
     <div className="space-y-5">
       <div className="space-y-4">
+        <CompanyResearchStatusBar
+          analysis={analysis}
+          lifecycle={companyResearchLifecycle}
+          inlineSuggestionCount={Object.keys(inlineSuggestions).length}
+          onRetry={onRetryCompanyResearch}
+          onApplyAll={applyAllCompanySuggestions}
+        />
         <ImportCategory
           title="Firma / ürün bağlamı"
           rows={[
@@ -1047,6 +1348,7 @@ function ImportAnalysisReview({
           ]}
           fieldEdits={fieldEdits}
           onFieldEditChange={updateFieldEdit}
+          inlineSuggestions={inlineSuggestions}
         />
         <ImportCategory
           title="Rol bilgisi"
@@ -1177,6 +1479,8 @@ function ImportTransferReview({
   onBack,
   onApply,
   onOpenManual,
+  companyResearchLifecycle,
+  onRetryCompanyResearch,
 }: {
   analysis: AiJobPostImportAnalysis;
   fieldEdits: ImportFieldEdits;
@@ -1185,6 +1489,8 @@ function ImportTransferReview({
   onBack: () => void;
   onApply: () => void;
   onOpenManual: () => void;
+  companyResearchLifecycle: CompanyResearchLifecycle;
+  onRetryCompanyResearch: () => void;
 }) {
   const edited = buildEditedImportValues(analysis, fieldEdits);
   const transferSummary = buildImportTransferSummary(
@@ -1216,7 +1522,7 @@ function ImportTransferReview({
   return (
     <div className="space-y-4 rounded-xl border border-border bg-card p-5">
       <div>
-        <h3 className="text-base font-semibold text-slate-950 dark:text-slate-100">
+        <h3 className="text-base font-semibold text-foreground">
           Forma aktarım / onay
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -1226,10 +1532,17 @@ function ImportTransferReview({
         </p>
       </div>
       {analysis.warnings.companyMismatchWarnings.length ? (
-        <div className="rounded-md border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-950">
+        <div className="rounded-md border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-950 dark:text-amber-200">
           {analysis.warnings.companyMismatchWarnings[0]}
         </div>
       ) : null}
+      <CompanyResearchStatusBar
+        analysis={analysis}
+        lifecycle={companyResearchLifecycle}
+        inlineSuggestionCount={0}
+        onRetry={onRetryCompanyResearch}
+        onApplyAll={() => undefined}
+      />
       <ImportContextOverridePanel
         analysis={analysis}
         reviewAnswers={reviewAnswers}
@@ -1238,8 +1551,8 @@ function ImportTransferReview({
       <div className="grid gap-2 md:grid-cols-2">
         {rows.map(([label, value]) => (
           <div key={label} className="rounded-md border border-border p-3">
-            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">{label}</div>
-            <div className="mt-1 text-sm font-medium text-slate-950 dark:text-slate-100">
+            <div className="text-xs font-semibold text-muted-foreground">{label}</div>
+            <div className="mt-1 text-sm font-medium text-foreground">
           {value?.trim() || "Eksik"}
             </div>
           </div>
@@ -1287,7 +1600,7 @@ function ImportContextOverridePanel({
     context.useImportedContextByDefault;
 
   return (
-    <div className="rounded-md border border-blue-200 dark:border-blue-900/50 bg-blue-50/60 dark:bg-blue-950/40 p-3 text-sm text-blue-950">
+    <div className="rounded-md border border-blue-200 dark:border-blue-900/50 bg-blue-50/60 dark:bg-blue-950/40 p-3 text-sm text-blue-950 dark:text-blue-200">
       <label className="flex cursor-pointer items-start gap-2">
         <input
           type="checkbox"
@@ -1332,6 +1645,908 @@ function ImportContextOverridePanel({
       </div>
     </div>
   );
+}
+
+function CompanyResearchStatusBar({
+  analysis,
+  lifecycle,
+  inlineSuggestionCount,
+  onRetry,
+  onApplyAll,
+}: {
+  analysis: AiJobPostImportAnalysis;
+  lifecycle: CompanyResearchLifecycle;
+  inlineSuggestionCount: number;
+  onRetry: () => void;
+  onApplyAll: () => void;
+}) {
+  const research = analysis.companyResearch;
+  const derived = researchLifecycleFromAnalysis(analysis);
+  const effectiveLifecycle =
+    lifecycle.status === "idle" ? derived : lifecycle;
+  if (
+    effectiveLifecycle.status === "idle" &&
+    !research &&
+    inlineSuggestionCount === 0
+  ) {
+    return null;
+  }
+
+  const statusMeta = companyResearchStatusMeta(effectiveLifecycle, research);
+  const canApplyAll =
+    effectiveLifecycle.status === "success" && inlineSuggestionCount > 0;
+  const canRetry = ["failed", "skipped", "incompatible"].includes(
+    effectiveLifecycle.status
+  );
+
+  return (
+    <div
+      className={cn(
+        "rounded-xl border p-3 text-sm",
+        statusMeta.tone === "green"
+          ? "border-emerald-200 bg-emerald-50/70 text-emerald-950 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-100"
+          : statusMeta.tone === "amber"
+            ? "border-amber-200 bg-amber-50/70 text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100"
+            : "border-blue-200 bg-blue-50/70 text-blue-950 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-100"
+      )}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-2">
+          {effectiveLifecycle.status === "running" ||
+          effectiveLifecycle.status === "queued" ? (
+            <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
+          ) : effectiveLifecycle.status === "success" ? (
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          ) : effectiveLifecycle.status === "failed" ||
+            effectiveLifecycle.status === "incompatible" ? (
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          ) : (
+            <Info className="mt-0.5 h-4 w-4 shrink-0" />
+          )}
+          <div className="min-w-0">
+            <p className="font-semibold">{statusMeta.title}</p>
+            <p className="mt-0.5 text-xs leading-relaxed opacity-85">
+              {statusMeta.description}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {canApplyAll ? (
+            <Button type="button" size="sm" variant="outline" onClick={onApplyAll}>
+              Tüm firma önerilerini uygula
+            </Button>
+          ) : null}
+          {canRetry ? (
+            <Button type="button" size="sm" variant="outline" onClick={onRetry}>
+              Firma araştırmasını yeniden yap
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CompanyResearchSummaryCard({
+  analysis,
+  compact = false,
+  fieldEdits,
+  onFieldEditChange,
+}: {
+  analysis: AiJobPostImportAnalysis;
+  compact?: boolean;
+  fieldEdits?: ImportFieldEdits;
+  onFieldEditChange?: (key: string, edit: ImportFieldEdit) => void;
+}) {
+  void compact;
+  void fieldEdits;
+  void onFieldEditChange;
+  const lifecycle = researchLifecycleFromAnalysis(analysis);
+  return (
+    <CompanyResearchStatusBar
+      analysis={analysis}
+      lifecycle={lifecycle}
+      inlineSuggestionCount={0}
+      onRetry={() => undefined}
+      onApplyAll={() => undefined}
+    />
+  );
+}
+
+function DeprecatedCompanyResearchSummaryCard({
+  analysis,
+  compact = false,
+  fieldEdits,
+  onFieldEditChange,
+}: {
+  analysis: AiJobPostImportAnalysis;
+  compact?: boolean;
+  fieldEdits?: ImportFieldEdits;
+  onFieldEditChange?: (key: string, edit: ImportFieldEdit) => void;
+}) {
+  const currentAnalysisId = analysis.aiDraft?.analysisRunId;
+  const currentCompanyName =
+    (fieldEdits?.["company.name"]
+      ? stringFromImportEditValue(fieldEdits["company.name"].value)
+      : "") ||
+    analysis.company.name.value ||
+    analysis.prefill.companyName ||
+    analysis.importContext.importedCompanyName ||
+    "";
+  const rawResearch = analysis.companyResearch;
+  const analysisIdMatches =
+    !rawResearch?.jobAnalysisId ||
+    !currentAnalysisId ||
+    rawResearch.jobAnalysisId === currentAnalysisId;
+  const compatibleResearch =
+    rawResearch && analysisIdMatches
+      ? ensureResearchCompatibility(currentCompanyName, rawResearch)
+      : null;
+  const isCompatibleResearch =
+    compatibleResearch &&
+    compatibleResearch.compatibilityStatus !== "incompatible" &&
+    isResearchCompatibleWithCurrentCompany(currentCompanyName, compatibleResearch);
+  const research = isCompatibleResearch ? compatibleResearch : null;
+  const reconciled =
+    isCompatibleResearch &&
+    (!analysis.reconciledContext?.jobAnalysisId ||
+      !currentAnalysisId ||
+      analysis.reconciledContext.jobAnalysisId === currentAnalysisId) &&
+    analysis.reconciledContext?.compatibilityStatus !== "incompatible"
+      ? analysis.reconciledContext
+      : null;
+  const [showSources, setShowSources] = React.useState(false);
+  const [expandedField, setExpandedField] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (
+      process.env.NODE_ENV !== "production" &&
+      rawResearch &&
+      (!analysisIdMatches || !isCompatibleResearch)
+    ) {
+      console.warn(
+        "Skipped incompatible company research",
+        `current=${currentCompanyName || "unknown"}`,
+        `research=${rawResearch.companyNameCanonical || rawResearch.companyNameInput || "unknown"}`
+      );
+    }
+  }, [analysisIdMatches, currentCompanyName, isCompatibleResearch, rawResearch]);
+  if (rawResearch && !research) {
+    return (
+      <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
+        <div className="flex items-center gap-2">
+          <Info className="h-4 w-4 text-amber-700 dark:text-amber-300" />
+          <p className="font-semibold">Firma araştırması yapılmadı</p>
+        </div>
+        <p className="mt-2 text-sm leading-relaxed">
+          Önceki firma araştırması bu analizle eşleşmediği için yok sayıldı.
+          Güncel firma kimliği bulunursa yeni araştırma başlatılır; bulunamazsa
+          durum nedeni ayrıca gösterilir.
+        </p>
+      </div>
+    );
+  }
+  if (!research && !reconciled) return null;
+
+  const statusLabel =
+    research?.status === "success"
+      ? "Araştırma tamamlandı"
+      : research?.status === "failed"
+        ? "Araştırma tamamlanamadı"
+        : "Araştırma atlandı";
+  const statusIcon =
+    research?.status === "success" ? (
+      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+    ) : research?.status === "failed" ? (
+      <AlertTriangle className="h-4 w-4 text-amber-600" />
+    ) : (
+      <Info className="h-4 w-4 text-blue-600" />
+    );
+  const suggestions =
+    reconciled?.fieldSuggestions.filter((item) => item.suggestedValue?.trim()) ??
+    [];
+  const guardrails = reconciled?.scenarioGuardrails ?? [];
+  const resolutions = reconciled?.fieldResolutions ?? [];
+  const companyResolutions = resolutions.filter((item) =>
+    [
+      "companyName",
+      "sector",
+      "productType",
+      "targetUsers",
+      "companyDescription",
+      "realWorkProblem",
+    ].includes(item.field)
+  );
+  const canApplyRecommended = Boolean(onFieldEditChange && companyResolutions.length);
+
+  const applyResolution = (
+    resolution: FieldResolution,
+    optionLabel: FieldResolution["recommendedOption"]
+  ) => {
+    const option = resolution.options.find((item) => item.label === optionLabel);
+    if (!option || !onFieldEditChange) return;
+    const key = importFieldKeyForResolution(resolution.field);
+    if (!key) return;
+    onFieldEditChange(key, {
+      status: "edited",
+      value: option.value,
+    });
+  };
+
+  const applyRecommendedCompanyContext = () => {
+    if (!onFieldEditChange) return;
+    for (const resolution of companyResolutions) {
+      if (resolution.field === "realWorkProblem") continue;
+      applyResolution(resolution, resolution.recommendedOption);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-sm text-blue-950 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-100">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-2">
+          {statusIcon}
+          <div>
+            <p className="font-semibold">Şirket araştırması ve bağlam uzlaştırma</p>
+            <p className="mt-0.5 text-xs text-blue-800 dark:text-blue-200/80">
+              {statusLabel}
+              {research?.confidence ? ` · Güven: ${confidenceLabelTr(research.confidence)}` : ""}
+              {reconciled?.roleContextType
+                ? ` · Rol bağlamı: ${roleContextTypeLabel(reconciled.roleContextType)}`
+                : ""}
+            </p>
+          </div>
+        </div>
+        {research?.employerType ? (
+          <Badge variant="outline" className="bg-card/70">
+            {employerTypeLabel(research.employerType)}
+          </Badge>
+        ) : null}
+      </div>
+
+      {research?.companySummary ? (
+        <p className="mt-3 text-sm leading-relaxed">
+          {research.companySummary}
+        </p>
+      ) : research?.uncertaintyNotes.length ? (
+        <p className="mt-3 text-sm leading-relaxed">
+          {research.uncertaintyNotes[0]}
+        </p>
+      ) : null}
+
+      {!compact && companyResolutions.length ? (
+        <div className="mt-4 rounded-lg border border-blue-100 bg-card/75 p-3 dark:border-blue-900/50">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold text-foreground">
+                Alan içi araştırma önerileri
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Şirket alanları için araştırma, teknik rol alanları için ilan metni
+                kaynak kabul edilir.
+              </p>
+            </div>
+            {canApplyRecommended ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={applyRecommendedCompanyContext}
+              >
+                Önerilen firma bağlamını uygula
+              </Button>
+            ) : null}
+          </div>
+          <div className="mt-3 grid gap-2">
+            {companyResolutions.map((resolution) => (
+              <FieldResolutionCard
+                key={resolution.field}
+                resolution={resolution}
+                edit={fieldEdits?.[importFieldKeyForResolution(resolution.field) ?? ""]}
+                canApply={Boolean(importFieldKeyForResolution(resolution.field))}
+                expanded={expandedField === resolution.field}
+                onToggleExpanded={() =>
+                  setExpandedField((current) =>
+                    current === resolution.field ? null : resolution.field
+                  )
+                }
+                onUseOption={(optionLabel) => applyResolution(resolution, optionLabel)}
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {!compact && suggestions.length ? (
+        <div className="mt-3 grid gap-2 md:grid-cols-2">
+          {suggestions.slice(0, 4).map((item) => (
+            <div
+              key={`${item.field}-${item.suggestedValue}`}
+              className="rounded-md border border-blue-100 bg-card/80 p-2 dark:border-blue-900/50"
+            >
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-blue-800 dark:text-blue-300">
+                {fieldSuggestionLabel(item.field)}
+              </div>
+              <div className="mt-1 text-xs font-medium">
+                {item.suggestedValue}
+              </div>
+              <div className="mt-1 text-[11px] text-blue-700 dark:text-blue-300/80">
+                {item.shouldAutoApply
+                  ? "Boş alanlarda öneri olarak kullanılabilir."
+                  : "Kullanıcı onayı olmadan mevcut değeri ezmez."}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {!compact && guardrails.length ? (
+        <div className="mt-3 rounded-md border border-blue-100 bg-card/70 p-2 dark:border-blue-900/50">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-blue-800 dark:text-blue-300">
+            Senaryo güvenlik sınırları
+          </div>
+          <ul className="mt-1 list-disc space-y-1 pl-4 text-xs leading-relaxed">
+            {guardrails.slice(0, 3).map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {!compact && research?.sources.length ? (
+        <div className="mt-3 rounded-md border border-blue-100 bg-card/70 p-2 dark:border-blue-900/50">
+          <button
+            type="button"
+            className="text-xs font-semibold text-blue-800 underline-offset-2 hover:underline dark:text-blue-300"
+            onClick={() => setShowSources((current) => !current)}
+          >
+            {showSources ? "Kaynakları gizle" : "Kaynakları göster"}
+          </button>
+          {showSources ? (
+            <div className="mt-2 grid gap-2">
+              {research.sources.slice(0, 5).map((source) => (
+                <div
+                  key={source.url}
+                  className="rounded border border-blue-100 bg-card p-2 text-xs dark:border-blue-900/50"
+                >
+                  <div className="font-semibold text-foreground">
+                    {source.title || source.domain}
+                  </div>
+                  <div className="mt-0.5 text-muted-foreground">
+                    {source.domain} · {sourceTypeLabel(source.sourceType)} · Güven:{" "}
+                    {confidenceLabelTr(source.confidence)}
+                  </div>
+                  {source.evidenceFor.length ? (
+                    <div className="mt-1 text-blue-800 dark:text-blue-300">
+                      Desteklediği alanlar: {source.evidenceFor.join(", ")}
+                    </div>
+                  ) : null}
+                  <a
+                    href={source.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 inline-block text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
+                  >
+                    Kaynağı aç
+                  </a>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function confidenceLabelTr(confidence: CompanyResearchResult["confidence"]) {
+  if (confidence === "high") return "yüksek";
+  if (confidence === "medium") return "orta";
+  return "düşük";
+}
+
+function FieldResolutionCard({
+  resolution,
+  edit,
+  canApply,
+  expanded,
+  onToggleExpanded,
+  onUseOption,
+}: {
+  resolution: FieldResolution;
+  edit?: ImportFieldEdit;
+  canApply: boolean;
+  expanded: boolean;
+  onToggleExpanded: () => void;
+  onUseOption: (option: FieldResolution["recommendedOption"]) => void;
+}) {
+  const recommended = resolution.options.find(
+    (option) => option.label === resolution.recommendedOption
+  );
+  const currentValue = edit
+    ? stringFromImportEditValue(edit.value)
+    : resolution.currentValue ?? "";
+  const showExpanded =
+    expanded ||
+    resolution.conflictSeverity !== "none" ||
+    resolution.recommendedOption === "manual";
+
+  return (
+    <div className="rounded-md border border-blue-100 bg-card p-3 dark:border-blue-900/50">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-muted-foreground">
+              {fieldResolutionLabel(resolution.field)}
+            </span>
+            {resolution.conflictSeverity !== "none" ? (
+              <Badge variant="outline" className="bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                Onay gerekli
+              </Badge>
+            ) : null}
+            {recommended ? (
+              <Badge variant="outline">
+                NEDA önerisi: {shortSourceLabel(recommended.label)}
+              </Badge>
+            ) : null}
+          </div>
+          <div className="mt-1 text-sm">
+            <span className="font-semibold text-foreground">
+              Mevcut:
+            </span>{" "}
+            {currentValue || "Eksik"}
+          </div>
+          {recommended ? (
+            <div className="mt-1 text-sm">
+              <span className="font-semibold text-foreground">
+                Önerilen:
+              </span>{" "}
+              {recommended.value}
+            </div>
+          ) : null}
+          <div className="mt-1 text-[11px] text-muted-foreground">
+            Kaynak: {recommended?.displayLabel ?? "Belirsiz"} · Güven:{" "}
+            {recommended ? confidenceLabelTr(recommended.confidence) : "düşük"}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {recommended && canApply ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => onUseOption(recommended.label)}
+            >
+              Onayla
+            </Button>
+          ) : null}
+          <Button type="button" size="sm" variant="ghost" onClick={onToggleExpanded}>
+            Alternatifleri gör
+          </Button>
+        </div>
+      </div>
+
+      {showExpanded ? (
+        <div className="mt-3 grid gap-2 md:grid-cols-3">
+          {resolution.options.map((option) => (
+            <div
+              key={`${resolution.field}-${option.label}`}
+              className="rounded border border-border bg-muted p-2 text-b4"
+            >
+              <div className="font-semibold text-foreground">
+                {option.label === "job_text"
+                  ? "A) İlan metninden"
+                  : option.label === "company_research"
+                    ? "B) Firma araştırmasından"
+                    : option.label === "reconciled"
+                      ? "B) NEDA uzlaştırması"
+                      : "C) Kendim yazacağım"}
+              </div>
+              <div className="mt-1 leading-relaxed">{option.value}</div>
+              {option.sourceSummary ? (
+                <div className="mt-1 text-muted-foreground">
+                  Kaynak: {option.sourceSummary}
+                </div>
+              ) : null}
+              {canApply ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="mt-2 h-7 px-2"
+                  onClick={() => onUseOption(option.label)}
+                >
+                  {option.label === "job_text"
+                    ? "A’yı kullan"
+                    : option.label === "company_research"
+                      ? "B’yi kullan"
+                      : option.label === "reconciled"
+                        ? "NEDA önerisini kullan"
+                        : "Kendim yazacağım"}
+                </Button>
+              ) : null}
+            </div>
+          ))}
+          <div className="rounded border border-border bg-muted p-2 text-b4">
+            <div className="font-semibold text-foreground">
+              C) Kendim yazacağım
+            </div>
+            <div className="mt-1 text-muted-foreground">
+              Bu alanı aşağıdaki form satırındaki “Düzenle” ile elle
+              değiştirebilirsin.
+            </div>
+          </div>
+          <div className="md:col-span-3 rounded border border-blue-100 bg-blue-50/70 p-2 text-xs text-blue-950 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-100">
+            <span className="font-semibold">NEDA nedeni:</span>{" "}
+            {resolution.recommendationReason}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function importFieldKeyForResolution(field: FieldResolution["field"]) {
+  const map: Partial<Record<FieldResolution["field"], string>> = {
+    companyName: "company.name",
+    sector: "company.sector",
+    productType: "company.productContext",
+    companyDescription: "company.companyDescription",
+  };
+  return map[field];
+}
+
+function fieldResolutionLabel(field: FieldResolution["field"]) {
+  const labels: Record<FieldResolution["field"], string> = {
+    companyName: "Firma",
+    sector: "Sektör",
+    productType: "Ürün tipi",
+    targetUsers: "Hedef kullanıcılar",
+    companyDescription: "Firma açıklaması",
+    realWorkProblem: "Gerçek iş problemi",
+    role: "Rol",
+    roleFamily: "Rol ailesi",
+    subSpecialization: "Alt uzmanlık",
+    seniority: "Kıdem",
+    roleSummary: "Rol özeti",
+    successExpectation: "Başarı beklentisi",
+    responsibilities: "Sorumluluklar",
+    requiredSkills: "Zorunlu yetkinlikler",
+    preferredSkills: "Tercih edilenler",
+    technologies: "Teknolojiler",
+  };
+  return labels[field];
+}
+
+function shortSourceLabel(label: FieldResolution["recommendedOption"]) {
+  if (label === "job_text") return "A";
+  if (label === "company_research") return "B";
+  if (label === "reconciled") return "Uzlaştırma";
+  return "Manuel";
+}
+
+function employerTypeLabel(type: CompanyResearchResult["employerType"]) {
+  const labels: Record<CompanyResearchResult["employerType"], string> = {
+    direct_employer: "Doğrudan işveren",
+    staffing_recruiting: "Staffing / recruiting",
+    job_board_or_marketplace: "İş platformu / marketplace",
+    agency_or_consultancy: "Ajans / danışmanlık",
+    unknown: "Belirsiz",
+  };
+  return labels[type];
+}
+
+function roleContextTypeLabel(type: ReconciledJobContext["roleContextType"]) {
+  const labels: Record<ReconciledJobContext["roleContextType"], string> = {
+    own_company_product: "kendi ürünü",
+    client_role: "müşteri/client rolü",
+    staffing_or_marketplace_role: "platform/staffing ayrımı gerekli",
+    domain_unknown: "domain belirsiz",
+  };
+  return labels[type];
+}
+
+function fieldSuggestionLabel(
+  field: ReconciledJobContext["fieldSuggestions"][number]["field"]
+) {
+  const labels: Record<
+    ReconciledJobContext["fieldSuggestions"][number]["field"],
+    string
+  > = {
+    sector: "Sektör",
+    productType: "Ürün tipi",
+    targetUsers: "Hedef kullanıcılar",
+    companyDescription: "Firma açıklaması",
+    realWorkProblem: "Gerçek iş problemi",
+    roleSummary: "Rol özeti",
+  };
+  return labels[field];
+}
+
+function sourceTypeLabel(sourceType: CompanyResearchResult["sources"][number]["sourceType"]) {
+  const labels: Record<CompanyResearchResult["sources"][number]["sourceType"], string> = {
+    official_website: "Resmi web sitesi",
+    linkedin: "LinkedIn",
+    company_profile: "Şirket profili",
+    news: "Haber",
+    job_board: "İş ilanı platformu",
+    other: "Diğer",
+  };
+  return labels[sourceType];
+}
+
+function researchLifecycleFromAnalysis(
+  analysis: AiJobPostImportAnalysis | null
+): CompanyResearchLifecycle {
+  const research = analysis?.companyResearch;
+  if (!analysis || !research) return { status: "idle" };
+  if (research.compatibilityStatus === "incompatible") {
+    return {
+      status: "incompatible",
+      companyName: research.companyNameInput,
+      reason: research.compatibilityReason ?? "company_identity_mismatch",
+    };
+  }
+  if (research.status === "success") {
+    return {
+      status: "success",
+      companyName: research.companyNameCanonical ?? research.companyNameInput,
+    };
+  }
+  if (research.status === "failed") {
+    return {
+      status: "failed",
+      companyName: research.companyNameInput,
+      reason: research.errorMessage ?? "provider_error",
+    };
+  }
+  return {
+    status: "skipped",
+    companyName: research.companyNameInput,
+    reason: research.uncertaintyNotes[0] ?? "no_reliable_sources",
+  };
+}
+
+function companyResearchStatusMeta(
+  lifecycle: CompanyResearchLifecycle,
+  research?: CompanyResearchResult
+) {
+  if (lifecycle.status === "running" || lifecycle.status === "queued") {
+    return {
+      tone: "blue" as const,
+      title:
+        lifecycle.staleRejected || lifecycle.reason === "stale_rejected_refresh"
+          ? "Önceki firma araştırması yok sayıldı"
+          : "Firma araştırılıyor",
+      description: lifecycle.companyName
+        ? lifecycle.staleRejected || lifecycle.reason === "stale_rejected_refresh"
+          ? `${lifecycle.companyName} için yeni firma araştırması yapılıyor.`
+          : `Firma araştırılıyor: ${lifecycle.companyName}`
+        : "Firma kimliği çözülüyor ve araştırma hazırlanıyor.",
+    };
+  }
+  if (lifecycle.status === "success") {
+    return {
+      tone: "green" as const,
+      title: "Firma araştırması tamamlandı",
+      description: [
+        research?.confidence ? `Güven: ${confidenceLabelTr(research.confidence)}` : null,
+        "Öneriler ilgili alanların içinde gösteriliyor.",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    };
+  }
+  if (lifecycle.status === "stale_rejected") {
+    return {
+      tone: "amber" as const,
+      title: "Önceki firma araştırması bu analizle eşleşmedi",
+      description:
+        "Stale araştırma gizlendi. Güncel firma kimliği bulunursa yeni araştırma başlatılacak.",
+    };
+  }
+  if (lifecycle.status === "skipped") {
+    return {
+      tone: "amber" as const,
+      title: "Firma araştırması yapılamadı",
+      description: companyResearchReasonLabel(lifecycle.reason),
+    };
+  }
+  if (lifecycle.status === "failed") {
+    return {
+      tone: "amber" as const,
+      title: "Firma araştırması tamamlanamadı",
+      description: companyResearchReasonLabel(lifecycle.reason),
+    };
+  }
+  if (lifecycle.status === "incompatible") {
+    return {
+      tone: "amber" as const,
+      title: "Firma araştırması uyumsuz bulundu",
+      description:
+        "Önceki araştırma bu analizle eşleşmediği için alanlarda gösterilmiyor.",
+    };
+  }
+  return {
+    tone: "blue" as const,
+    title: "Firma araştırması bekliyor",
+    description: "İlan analizi tamamlanınca firma araştırması durumu burada görünür.",
+  };
+}
+
+function companyResearchReasonLabel(reason?: string) {
+  if (!reason) return "Güvenilir firma araştırması üretilemedi.";
+  if (/missing_company_identity|identity is missing|too generic/i.test(reason)) {
+    return "Firma adı net değil. Firma alanını düzenleyip tekrar deneyin.";
+  }
+  if (/api key|not configured|research_not_configured/i.test(reason)) {
+    return "Firma araştırması yapılandırılmamış. API ayarlarını kontrol edin.";
+  }
+  if (/timeout/i.test(reason)) return "Firma araştırması zaman aşımına uğradı.";
+  if (/mismatch|incompatible/i.test(reason)) {
+    return "Araştırma sonucu güncel firma kimliğiyle eşleşmedi.";
+  }
+  return reason;
+}
+
+function buildInlineFieldSuggestions(
+  analysis: AiJobPostImportAnalysis,
+  fieldEdits: ImportFieldEdits
+): Record<string, InlineFieldSuggestion> {
+  const currentCompanyName =
+    stringFromImportEditValue(fieldEdits["company.name"]?.value) ||
+    analysis.company.name.value ||
+    analysis.prefill.companyName ||
+    analysis.importContext.importedCompanyName ||
+    "";
+  const rawResearch = analysis.companyResearch;
+  const currentAnalysisId = analysis.aiDraft?.analysisRunId;
+  const research =
+    rawResearch &&
+    (!rawResearch.jobAnalysisId ||
+      !currentAnalysisId ||
+      rawResearch.jobAnalysisId === currentAnalysisId)
+      ? ensureResearchCompatibility(currentCompanyName, rawResearch)
+      : null;
+  const canUseResearch =
+    research &&
+    research.compatibilityStatus !== "incompatible" &&
+    isResearchCompatibleWithCurrentCompany(currentCompanyName, research);
+  if (!canUseResearch) return {};
+
+  const reconciled =
+    analysis.reconciledContext &&
+    (!analysis.reconciledContext.jobAnalysisId ||
+      !currentAnalysisId ||
+      analysis.reconciledContext.jobAnalysisId === currentAnalysisId) &&
+    analysis.reconciledContext.compatibilityStatus !== "incompatible"
+      ? analysis.reconciledContext
+      : null;
+  const suggestions: Record<string, InlineFieldSuggestion> = {};
+
+  for (const resolution of reconciled?.fieldResolutions ?? []) {
+    const key = importFieldKeyForResolution(resolution.field);
+    if (!key) continue;
+    const recommended = resolution.options.find(
+      (option) => option.label === resolution.recommendedOption
+    );
+    if (!recommended || recommended.label === "manual" || !recommended.value.trim()) {
+      continue;
+    }
+    suggestions[key] = {
+      field: resolution.field,
+      currentValue:
+        stringFromImportEditValue(fieldEdits[key]?.value) ||
+        resolution.currentValue,
+      suggestedValue: recommended.value,
+      source:
+        recommended.label === "company_research"
+          ? "company_research"
+          : recommended.label === "reconciled"
+            ? "reconciliation"
+            : "job_text",
+      confidence: recommended.confidence,
+      reason: resolution.recommendationReason,
+      alternatives: alternativesForResolution(resolution),
+      shouldAutoApply: resolution.shouldAutoApply,
+      requiresReview:
+        !resolution.shouldAutoApply || resolution.conflictSeverity !== "none",
+      sources: sourcesForInlineSuggestion(research, resolution.field),
+    };
+  }
+
+  for (const suggestion of reconciled?.fieldSuggestions ?? []) {
+    const key = importFieldKeyForReconciledSuggestion(suggestion.field);
+    if (!key || suggestions[key] || !suggestion.suggestedValue?.trim()) continue;
+    suggestions[key] = {
+      field: fieldResolutionForReconciledSuggestion(suggestion.field),
+      currentValue: stringFromImportEditValue(fieldEdits[key]?.value),
+      suggestedValue: suggestion.suggestedValue,
+      source: suggestion.source,
+      confidence: suggestion.confidence,
+      reason: suggestion.reason,
+      alternatives: {
+        companyResearch:
+          suggestion.source === "company_research"
+            ? suggestion.suggestedValue
+            : undefined,
+        reconciled:
+          suggestion.source === "reconciliation"
+            ? suggestion.suggestedValue
+            : undefined,
+        jobText:
+          suggestion.source === "job_text" ? suggestion.suggestedValue : undefined,
+      },
+      shouldAutoApply: suggestion.shouldAutoApply,
+      requiresReview: !suggestion.shouldAutoApply,
+      sources: sourcesForInlineSuggestion(
+        research,
+        fieldResolutionForReconciledSuggestion(suggestion.field)
+      ),
+    };
+  }
+
+  return suggestions;
+}
+
+function alternativesForResolution(
+  resolution: FieldResolution
+): InlineFieldSuggestion["alternatives"] {
+  const alternatives: InlineFieldSuggestion["alternatives"] = {};
+  for (const option of resolution.options) {
+    if (option.label === "job_text") alternatives.jobText = option.value;
+    if (option.label === "company_research") {
+      alternatives.companyResearch = option.value;
+    }
+    if (option.label === "reconciled") alternatives.reconciled = option.value;
+  }
+  return alternatives;
+}
+
+function sourcesForInlineSuggestion(
+  research: CompanyResearchResult,
+  field: FieldResolution["field"]
+) {
+  const evidenceKeys = new Set([
+    field,
+    field === "productType" ? "productType" : "",
+    field === "companyDescription" ? "companySummary" : "",
+    field === "sector" ? "sector" : "",
+    field === "targetUsers" ? "targetUsers" : "",
+  ].filter(Boolean));
+  const fieldSources = research.sources.filter((source) =>
+    source.evidenceFor.some((item) => evidenceKeys.has(item))
+  );
+  return fieldSources;
+}
+
+function importFieldKeyForReconciledSuggestion(
+  field: ReconciledJobContext["fieldSuggestions"][number]["field"]
+) {
+  const map: Partial<
+    Record<ReconciledJobContext["fieldSuggestions"][number]["field"], string>
+  > = {
+    sector: "company.sector",
+    productType: "company.productContext",
+    companyDescription: "company.companyDescription",
+  };
+  return map[field];
+}
+
+function fieldResolutionForReconciledSuggestion(
+  field: ReconciledJobContext["fieldSuggestions"][number]["field"]
+): FieldResolution["field"] {
+  if (field === "productType") return "productType";
+  if (field === "companyDescription") return "companyDescription";
+  if (field === "targetUsers") return "targetUsers";
+  if (field === "realWorkProblem") return "realWorkProblem";
+  if (field === "roleSummary") return "roleSummary";
+  return "sector";
+}
+
+function inlineSuggestionSourceLabel(source: InlineFieldSuggestion["source"]) {
+  if (source === "company_research") return "Firma araştırması";
+  if (source === "reconciliation") return "NEDA uzlaştırması";
+  return "İlan metni";
 }
 
 function ImportPracticalHiringReview({
@@ -1427,7 +2642,7 @@ function ImportPracticalHiringReview({
   return (
     <div className="rounded-xl border border-border bg-card p-4">
       <div>
-        <h3 className="text-sm font-semibold text-slate-950 dark:text-slate-100">
+        <h3 className="text-sm font-semibold text-foreground">
           Pratik işe alım bilgileri
         </h3>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -1466,12 +2681,12 @@ function ImportTransferSummary({
   groups: Array<{ title: string; items: string[]; tone?: "blue" | "green" | "amber" }>;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-slate-50 dark:bg-slate-800/50 p-4">
-      <h3 className="text-sm font-semibold text-slate-950 dark:text-slate-100">Aktarım özeti</h3>
+    <div className="rounded-lg border border-border bg-muted p-4">
+      <h3 className="text-sm font-semibold text-foreground">Aktarım özeti</h3>
       <div className="mt-3 grid gap-3 md:grid-cols-2">
         {groups.map((group) => (
           <div key={group.title} className="rounded-md border border-border bg-card p-3">
-            <div className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+            <div className="text-xs font-semibold text-muted-foreground">
               {group.title}
             </div>
             {group.items.length ? (
@@ -1487,7 +2702,7 @@ function ImportTransferSummary({
                           ? "border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300"
                           : group.tone === "blue"
                             ? "border-blue-200 dark:border-blue-900/50 bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300"
-                            : "border-border bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300"
+                            : "border-border bg-muted text-foreground"
                     )}
                   >
                     {item}
@@ -1529,10 +2744,10 @@ function PracticalMissingFieldRow({
     <div className="rounded-md border border-border bg-card p-2.5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <div className="text-xs font-semibold text-muted-foreground">
             {row.label}
           </div>
-          <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{row.description}</p>
+          <p className="mt-1 text-sm text-foreground">{row.description}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <MissingPracticalStatusBadge status={status} />
@@ -1586,7 +2801,7 @@ function MissingPracticalStatusBadge({
       : status === "left_empty"
         ? {
             label: "Şimdilik boş bırakıldı",
-            className: "border-border bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300",
+            className: "border-border bg-muted text-foreground",
           }
         : {
             label: "Eksik",
@@ -1627,8 +2842,8 @@ function TransferApprovalQuestions({
   };
 
   return (
-    <section className="rounded-lg border border-border bg-slate-50 dark:bg-slate-800/50 p-4">
-      <h3 className="text-sm font-semibold text-slate-950 dark:text-slate-100">
+    <section className="rounded-lg border border-border bg-muted p-4">
+      <h3 className="text-sm font-semibold text-foreground">
         Onay isteyen bilgiler
       </h3>
       <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -1670,7 +2885,7 @@ function TransferApprovalQuestions({
           />
         ) : null}
         <div className="rounded-md border border-border bg-card p-3">
-          <div className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+          <div className="text-xs font-semibold text-muted-foreground">
             {scenarioQuestion.title}
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
@@ -1685,8 +2900,8 @@ function TransferApprovalQuestions({
                 className={cn(
                   "rounded-full border px-2.5 py-1 text-[11px] font-semibold transition",
                   reviewAnswers.scenarioFocus === item
-                    ? "border-slate-900 bg-slate-950 text-white"
-                    : "border-border bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 hover:border-border"
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-muted text-foreground hover:border-border"
                 )}
               >
                 {item}
@@ -1979,7 +3194,7 @@ function ApprovalQuestion({
 }) {
   return (
     <div className="rounded-md border border-border bg-card p-3">
-      <div className="text-xs font-semibold text-slate-600 dark:text-slate-400">{title}</div>
+      <div className="text-xs font-semibold text-muted-foreground">{title}</div>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {options.map(([optionValue, label]) => (
           <button
@@ -1989,8 +3204,8 @@ function ApprovalQuestion({
             className={cn(
               "rounded-full border px-2.5 py-1 text-[11px] font-semibold transition",
               value === optionValue
-                ? "border-slate-900 bg-slate-950 text-white"
-                : "border-border bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 hover:border-border"
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-muted text-foreground hover:border-border"
             )}
           >
             {label}
@@ -2006,15 +3221,17 @@ function ImportCategory({
   rows,
   fieldEdits,
   onFieldEditChange,
+  inlineSuggestions = {},
 }: {
   title: string;
   rows: ImportEditableRow[];
   fieldEdits: ImportFieldEdits;
   onFieldEditChange: (key: string, edit: ImportFieldEdit) => void;
+  inlineSuggestions?: Record<string, InlineFieldSuggestion>;
 }) {
   return (
     <div className="rounded-xl border border-border bg-card p-4">
-      <h3 className="text-sm font-semibold text-slate-950 dark:text-slate-100">{title}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       <div className="mt-3 grid gap-2">
         {rows.map((row) => (
           <EditableImportFieldRow
@@ -2022,6 +3239,7 @@ function ImportCategory({
             row={row}
             edit={fieldEdits[row.key]}
             onEditChange={(edit) => onFieldEditChange(row.key, edit)}
+            inlineSuggestion={inlineSuggestions[row.key]}
           />
         ))}
       </div>
@@ -2086,10 +3304,12 @@ function EditableImportFieldRow({
   row,
   edit,
   onEditChange,
+  inlineSuggestion,
 }: {
   row: ImportEditableRow;
   edit?: ImportFieldEdit;
   onEditChange: (edit: ImportFieldEdit) => void;
+  inlineSuggestion?: InlineFieldSuggestion;
 }) {
   const effectiveValue = getImportFieldEditValue(
     edit ? { [row.key]: edit } : {},
@@ -2099,6 +3319,8 @@ function EditableImportFieldRow({
   const status = getImportFieldVisibleStatus(row.field, edit);
   const actions = getImportFieldVisibleActions(row.field, edit);
   const [isEditing, setIsEditing] = React.useState(false);
+  const [showAlternatives, setShowAlternatives] = React.useState(false);
+  const [showSources, setShowSources] = React.useState(false);
   const [draft, setDraft] = React.useState("");
 
   const openEditor = () => {
@@ -2115,17 +3337,24 @@ function EditableImportFieldRow({
   const confirmField = () => {
     onEditChange({ status: "confirmed", value: effectiveValue });
   };
+  const applyInlineSuggestion = () => {
+    if (!inlineSuggestion?.suggestedValue?.trim()) return;
+    onEditChange({
+      status: "edited",
+      value: parseImportFieldDraft(inlineSuggestion.suggestedValue, row.editor),
+    });
+  };
 
   return (
     <div className="rounded-md border border-border bg-card p-2.5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            <div className="text-xs font-semibold text-muted-foreground">
               {row.label}
             </div>
           </div>
-          <div className="mt-1 text-sm font-medium text-slate-950 dark:text-slate-100">
+          <div className="mt-1 text-sm font-medium text-foreground">
             {formatExtractedValue(effectiveValue)}
           </div>
         </div>
@@ -2145,7 +3374,7 @@ function EditableImportFieldRow({
       </div>
 
       {isEditing ? (
-        <div className="mt-3 rounded-md border border-border bg-slate-50 dark:bg-slate-800/50 p-3">
+        <div className="mt-3 rounded-md border border-border bg-muted p-3">
           <ImportFieldEditor row={row} draft={draft} onDraftChange={setDraft} />
           <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
             <Button
@@ -2163,6 +3392,120 @@ function EditableImportFieldRow({
         </div>
       ) : null}
 
+      {inlineSuggestion?.suggestedValue?.trim() ? (
+        <div className="mt-3 rounded-md border border-blue-100 bg-blue-50/70 p-3 text-sm text-blue-950 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-100">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-semibold text-blue-800 dark:text-blue-300">
+                {inlineSuggestion.source === "company_research"
+                  ? "Firma araştırması önerisi"
+                  : inlineSuggestion.source === "reconciliation"
+                    ? "NEDA uzlaştırma önerisi"
+                    : "İlan metni önerisi"}
+              </div>
+              <div className="mt-1 font-medium text-foreground">
+                {inlineSuggestion.suggestedValue}
+              </div>
+              <div className="mt-1 text-[11px] leading-relaxed text-blue-800 dark:text-blue-300/90">
+                Kaynak: {inlineSuggestionSourceLabel(inlineSuggestion.source)} · Güven:{" "}
+                {confidenceLabelTr(inlineSuggestion.confidence)}
+              </div>
+              <div className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                {inlineSuggestion.reason}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={applyInlineSuggestion}
+              >
+                Öneriyi uygula
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setShowAlternatives((current) => !current)}
+              >
+                Alternatifleri gör
+              </Button>
+            </div>
+          </div>
+
+          {showAlternatives ? (
+            <div className="mt-3 grid gap-2 md:grid-cols-3">
+              <InlineAlternativeCard
+                label="A) İlan metninden"
+                value={inlineSuggestion.alternatives?.jobText}
+                onUse={() => {
+                  const value = inlineSuggestion.alternatives?.jobText;
+                  if (value?.trim()) {
+                    onEditChange({
+                      status: "edited",
+                      value: parseImportFieldDraft(value, row.editor),
+                    });
+                  }
+                }}
+              />
+              <InlineAlternativeCard
+                label="B) Firma araştırmasından"
+                value={inlineSuggestion.alternatives?.companyResearch}
+                onUse={() => {
+                  const value = inlineSuggestion.alternatives?.companyResearch;
+                  if (value?.trim()) {
+                    onEditChange({
+                      status: "edited",
+                      value: parseImportFieldDraft(value, row.editor),
+                    });
+                  }
+                }}
+              />
+              <InlineAlternativeCard
+                label="C) Kendim yazacağım"
+                value="Bu alanı Düzenle ile elle değiştirebilirsiniz."
+                onUse={openEditor}
+              />
+              {inlineSuggestion.sources?.length ? (
+                <div className="md:col-span-3 rounded border border-blue-100 bg-card/80 p-2 text-xs dark:border-blue-900/50">
+                  <button
+                    type="button"
+                    className="font-semibold text-blue-800 underline-offset-2 hover:underline dark:text-blue-300"
+                    onClick={() => setShowSources((current) => !current)}
+                  >
+                    {showSources ? "Kaynakları gizle" : "Kaynakları göster"}
+                  </button>
+                  {showSources ? (
+                    <div className="mt-2 grid gap-2">
+                      {inlineSuggestion.sources.slice(0, 4).map((source) => (
+                        <div
+                          key={`${row.key}-${source.url}`}
+                          className="rounded border border-border bg-muted p-2"
+                        >
+                          <div className="font-semibold text-foreground">
+                            {source.title || source.domain}
+                          </div>
+                          <div className="mt-0.5 text-muted-foreground">
+                            {source.domain} · {sourceTypeLabel(source.sourceType)} · Güven:{" "}
+                            {confidenceLabelTr(source.confidence)}
+                          </div>
+                          {source.evidenceFor.length ? (
+                            <div className="mt-1 text-blue-800 dark:text-blue-300">
+                              Desteklediği alanlar: {source.evidenceFor.join(", ")}
+                            </div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {row.field.sourceSnippet ? (
         <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
           Kaynak: {row.field.sourceSnippet}
@@ -2171,6 +3514,36 @@ function EditableImportFieldRow({
         <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
           {row.field.reason}
         </p>
+      ) : null}
+    </div>
+  );
+}
+
+function InlineAlternativeCard({
+  label,
+  value,
+  onUse,
+}: {
+  label: string;
+  value?: string;
+  onUse: () => void;
+}) {
+  return (
+    <div className="rounded border border-border bg-muted p-2 text-b4">
+      <div className="font-semibold text-foreground">{label}</div>
+      <div className="mt-1 leading-relaxed text-muted-foreground">
+        {value?.trim() || "Bu kaynakta net değer yok."}
+      </div>
+      {value?.trim() ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="mt-2 h-7 px-2"
+          onClick={onUse}
+        >
+          Kullan
+        </Button>
       ) : null}
     </div>
   );
@@ -2272,7 +3645,7 @@ function ImportAnalysisPreview({
     <div className="rounded-lg border border-border bg-card p-4 shadow-xs">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-sm font-semibold text-slate-950 dark:text-slate-100">
+          <div className="text-sm font-semibold text-foreground">
             NEDA Ön Analiz
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -2323,8 +3696,8 @@ function ImportFieldRow({
     <div className="rounded-md border border-border bg-card p-2.5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">{label}</div>
-          <div className="mt-1 text-sm font-medium text-slate-950 dark:text-slate-100">
+          <div className="text-xs font-semibold text-muted-foreground">{label}</div>
+          <div className="mt-1 text-sm font-medium text-foreground">
             {formatExtractedValue(field.value)}
           </div>
         </div>
@@ -2363,7 +3736,7 @@ function MissingReviewPanel({
 
   return (
     <div className="mt-4 rounded-md border border-amber-200 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-950/40 p-3">
-      <div className="flex items-center gap-2 text-xs font-semibold text-amber-950">
+      <div className="flex items-center gap-2 text-xs font-semibold text-amber-950 dark:text-amber-200">
         <AlertTriangle className="h-4 w-4" />
         Netleştirilmesi gerekenler
       </div>
@@ -2391,7 +3764,7 @@ function ImportWarningGroup({
         {title}
       </div>
       {items.length ? (
-        <ul className="mt-1.5 space-y-1 text-xs leading-relaxed text-amber-950">
+        <ul className="mt-1.5 space-y-1 text-xs leading-relaxed text-amber-950 dark:text-amber-200">
           {items.map((item) => (
             <li key={item} className="rounded-md bg-card/60 p-2">
               <div>- {displayImportFieldLabel(item)}</div>
@@ -2434,14 +3807,14 @@ function ScenarioSuggestionPanel({
   );
   return (
     <div className="rounded-lg border border-border bg-card p-3">
-      <div className="text-xs font-semibold text-slate-950 dark:text-slate-100">
+      <div className="text-xs font-semibold text-foreground">
         Önerilen senaryo alanları
       </div>
       <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
         {domains.map((item) => (
           <div
             key={item}
-            className="rounded-md border border-border bg-slate-50 dark:bg-slate-800/50 px-2.5 py-2 text-[11px] text-slate-700 dark:text-slate-300"
+            className="rounded-md border border-border bg-muted px-2.5 py-2 text-[11px] text-foreground"
           >
             <div className="font-semibold">{item}</div>
             <div className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-muted-foreground">
@@ -2465,7 +3838,9 @@ function JobAnalysisFormSteps({
   setStep,
   state,
   setField,
+  setSectorSelection,
   companyNameLocked,
+  companyProfileSector,
   setAnalysisDepth,
   setCandidateTimeLimit,
   error,
@@ -2476,7 +3851,9 @@ function JobAnalysisFormSteps({
   setStep: React.Dispatch<React.SetStateAction<number>>;
   state: FormState;
   setField: <K extends keyof FormState>(key: K, value: FormState[K]) => void;
+  setSectorSelection: (selection: JobSectorSelection) => void;
   companyNameLocked?: boolean;
+  companyProfileSector?: string | null;
   setAnalysisDepth: (analysisDepth: FormState["analysisDepth"]) => void;
   setCandidateTimeLimit: (
     candidateTimeLimit: FormState["candidateTimeLimit"]
@@ -2510,7 +3887,7 @@ function JobAnalysisFormSteps({
                   isActive
                     ? "bg-accent text-accent-foreground"
                     : isDone
-                      ? "bg-emerald-50 dark:bg-emerald-950/400 text-white"
+                      ? "bg-emerald-600 text-white"
                       : "bg-muted text-muted-foreground"
                 }`}
               >
@@ -2526,7 +3903,9 @@ function JobAnalysisFormSteps({
         <CompanyContextStep
           state={state}
           setField={setField}
+          setSectorSelection={setSectorSelection}
           companyNameLocked={companyNameLocked}
+          companyProfileSector={companyProfileSector}
         />
       )}
       {step === 1 && <RoleStep state={state} setField={setField} />}
@@ -2578,7 +3957,10 @@ function JobAnalysisFormSteps({
               onClick={() =>
                 setStep((current) => Math.min(steps.length - 1, current + 1))
               }
-              disabled={step === 2 && !state.approvedEvaluationPlan}
+              disabled={
+                (step === 0 && !state.sectorSelection) ||
+                (step === 2 && !state.approvedEvaluationPlan)
+              }
             >
               Devam
             </Button>
@@ -2618,7 +4000,7 @@ function ConfidenceBadge({ confidence }: { confidence: FieldConfidence }) {
       : confidence === "MEDIUM"
         ? "border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300"
         : confidence === "LOW"
-          ? "border-border bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300"
+          ? "border-border bg-muted text-foreground"
           : "border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300";
 
   return (
@@ -2636,11 +4018,15 @@ function ConfidenceBadge({ confidence }: { confidence: FieldConfidence }) {
 function CompanyContextStep({
   state,
   setField,
+  setSectorSelection,
   companyNameLocked,
+  companyProfileSector,
 }: {
   state: FormState;
   setField: <K extends keyof FormState>(key: K, value: FormState[K]) => void;
+  setSectorSelection: (selection: JobSectorSelection) => void;
   companyNameLocked?: boolean;
+  companyProfileSector?: string | null;
 }) {
   const examples = sectorExamples(state.sector);
 
@@ -2664,7 +4050,7 @@ function CompanyContextStep({
                     setField("companyName", event.target.value)
                   }
                   placeholder="Örn. LearnSphere"
-                  className={companyNameLocked ? "bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300" : undefined}
+                  className={companyNameLocked ? "bg-muted text-foreground" : undefined}
                 />
                 {companyNameLocked ? (
                   <p className="mt-1.5 text-xs text-muted-foreground">
@@ -2673,18 +4059,11 @@ function CompanyContextStep({
                 ) : null}
               </Field>
               <Field label="Sektör">
-                <Select
-                  value={state.sector}
-                  onChange={(event) =>
-                    setField("sector", event.target.value as FormState["sector"])
-                  }
-                >
-                  {SECTORS.map((sector) => (
-                    <option key={sector} value={sector}>
-                      {sector}
-                    </option>
-                  ))}
-                </Select>
+                <JobSectorCombobox
+                  value={state.sectorSelection}
+                  companyProfileSector={companyProfileSector}
+                  onChange={setSectorSelection}
+                />
                 {state.sectorOriginalLabel ? (
                   <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
                     {state.sectorMappingNote ||
@@ -2737,7 +4116,7 @@ function CompanyContextStep({
                 onChange={(value) => setField("realBusinessProblems", value)}
                 placeholder={examples.realBusinessProblems}
               />
-              <div className="rounded-md border border-border border-l-emerald-300 bg-card p-3 text-xs leading-relaxed text-slate-950 dark:text-slate-100 shadow-xs">
+              <div className="rounded-md border border-border border-l-emerald-300 bg-card p-3 text-xs leading-relaxed text-foreground shadow-xs">
                 <div className="mb-2 flex items-center gap-2 font-semibold">
                   <Target className="h-4 w-4 text-emerald-600 dark:text-emerald-300" />
                   İyi problem nasıl yazılır?
@@ -3400,7 +4779,7 @@ function EvaluationPlanDraftEditor({
 
   return (
     <div className="mt-4 space-y-4">
-      <div className="rounded-md border border-border bg-slate-50/70 dark:bg-slate-800/50 p-3 text-xs leading-relaxed text-muted-foreground">
+      <div className="rounded-md border border-border bg-muted/70 p-3 text-xs leading-relaxed text-muted-foreground">
         <span className="font-semibold text-foreground">
           Plan önerisi hazır
         </span>{" "}
@@ -3956,7 +5335,7 @@ function ScenarioApproachRecommendationCard({
             {recommendation.description}
           </p>
         </div>
-        <div className="rounded-md border border-border bg-slate-50/60 dark:bg-slate-800/50 p-3">
+        <div className="rounded-md border border-border bg-muted/60 p-3">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             {focusSourceLabel ?? "Teknik odaklar"}
           </p>
@@ -3983,7 +5362,7 @@ function ScenarioApproachRecommendationCard({
       </div>
 
       {showAlternatives && (
-        <div className="mt-4 rounded-md border border-border bg-slate-50/60 dark:bg-slate-800/50 p-3">
+        <div className="mt-4 rounded-md border border-border bg-muted/60 p-3">
           <div className="mb-3">
             <p className="text-sm font-semibold text-foreground">
               Değerlendirme yaklaşımını değiştir
@@ -4094,8 +5473,8 @@ function PreferenceStep({
         </GuideCard>
       </div>
       <EnglishRoleFitSettings state={state} setField={setField} />
-      <label className="flex items-start gap-3 rounded-lg border border-border bg-slate-50/60 dark:bg-slate-800/50 p-3 text-sm">
-        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-card text-slate-600 dark:text-slate-400">
+      <label className="flex items-start gap-3 rounded-lg border border-border bg-muted/60 p-3 text-sm">
+        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-card text-muted-foreground">
           <Info className="h-4 w-4" />
         </span>
         <input
@@ -4173,7 +5552,7 @@ function EnglishRoleFitSettings({
             yapar.
           </p>
         </div>
-        <label className="flex cursor-pointer items-center gap-2 rounded-full border border-border bg-slate-50 dark:bg-slate-800/50 px-3 py-2 text-xs font-semibold text-foreground">
+        <label className="flex cursor-pointer items-center gap-2 rounded-full border border-border bg-muted px-3 py-2 text-xs font-semibold text-foreground">
           <input
             type="checkbox"
             checked={state.englishModuleEnabled}
@@ -4317,12 +5696,25 @@ function SearchableChipInput({
   const canCreate =
     query.trim().length > 1 && normalizedQuery && !selectedSet.has(normalizedQuery);
 
-  const addValue = (value: string) => {
-    const trimmed = value.trim();
-    if (!trimmed || selectedSet.has(normalizeTerm(trimmed))) return;
-    onChange([...selected, trimmed]);
+  const addValues = (value: string) => {
+    const parsed = splitTags(value);
+    if (!parsed.length) return;
+    const next = [...selected];
+    const nextSet = new Set(selectedSet);
+    for (const item of parsed) {
+      const normalized = normalizeTerm(item);
+      if (!normalized || nextSet.has(normalized)) continue;
+      next.push(item);
+      nextSet.add(normalized);
+    }
+    if (next.length === selected.length) return;
+    onChange(next);
     setQuery("");
     setIsOpen(true);
+  };
+
+  const addValue = (value: string) => {
+    addValues(value);
   };
 
   const removeValue = (value: string) => {
@@ -4375,10 +5767,17 @@ function SearchableChipInput({
               onFocus={() => setIsOpen(true)}
               onBlur={() => window.setTimeout(() => setIsOpen(false), 120)}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && canCreate) {
+                if (event.key === "Enter" && (canCreate || splitTags(query).length > 1)) {
                   event.preventDefault();
-                  addValue(query);
+                  addValues(query);
                 }
+              }}
+              onPaste={(event) => {
+                const pasted = event.clipboardData.getData("text");
+                const parsed = splitTags(pasted);
+                if (parsed.length <= 1) return;
+                event.preventDefault();
+                addValues(pasted);
               }}
               placeholder={placeholder}
               className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
@@ -4544,7 +5943,7 @@ function FinalAnalysisSummary({
   const priorityLabels =
     plan?.priorityIds.map((id) => priorityById(id)?.labels.tr ?? id) ?? [];
   return (
-    <div className="rounded-lg border border-border bg-slate-50/60 dark:bg-slate-800/50 p-4 shadow-xs">
+    <div className="rounded-lg border border-border bg-muted/60 p-4 shadow-xs">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-foreground">
@@ -5109,21 +6508,21 @@ function FormGroup({
 
 function softToneClass(tone: SoftTone) {
   if (tone === "accent" || tone === "teal" || tone === "emerald") {
-    return "border-border border-l-emerald-300 bg-card text-slate-950 dark:text-slate-100 shadow-xs";
+    return "border-border border-l-emerald-300 bg-card text-foreground shadow-xs";
   }
   if (tone === "sky") {
-    return "border-border border-l-blue-300 bg-card text-slate-950 dark:text-slate-100 shadow-xs";
+    return "border-border border-l-blue-300 bg-card text-foreground shadow-xs";
   }
   if (tone === "navy") {
-    return "border-border border-t-blue-300 bg-card text-slate-950 dark:text-slate-100 shadow-xs";
+    return "border-border border-t-blue-300 bg-card text-foreground shadow-xs";
   }
   if (tone === "violet") {
-    return "border-border border-l-blue-300 bg-card text-slate-950 dark:text-slate-100 shadow-xs";
+    return "border-border border-l-blue-300 bg-card text-foreground shadow-xs";
   }
   if (tone === "amber") {
-    return "border-border border-l-amber-300 bg-card text-slate-950 dark:text-slate-100 shadow-xs";
+    return "border-border border-l-amber-300 bg-card text-foreground shadow-xs";
   }
-  return "border-border bg-card text-slate-950 dark:text-slate-100 shadow-xs";
+  return "border-border bg-card text-foreground shadow-xs";
 }
 
 function Field({
@@ -5341,10 +6740,66 @@ function realProblemGuideExample(sector: FormState["sector"]) {
 }
 
 function splitTags(value: string) {
-  return value
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
+  return parseAtomicSkillTags(value);
+}
+
+const PROTECTED_SLASH_TERMS = [
+  "CI/CD",
+  "UI/UX",
+  "A/B",
+  "TCP/IP",
+  "HTTP/HTTPS",
+  "I/O",
+] as const;
+
+export function parseAtomicSkillTags(value: string) {
+  const placeholders = new Map<string, string>();
+  let normalized = String(value ?? "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[–—]/g, "-");
+
+  PROTECTED_SLASH_TERMS.forEach((term, index) => {
+    const placeholder = `__NEDA_SLASH_TERM_${index}__`;
+    placeholders.set(placeholder, term);
+    normalized = normalized.replace(
+      new RegExp(escapeRegExp(term), "gi"),
+      placeholder
+    );
+  });
+
+  normalized = normalized
+    .replace(/^\s*(?:[-•*]|\d+[.)])\s+/gm, "")
+    .replace(/[•]/g, "\n")
+    .replace(/[;,]/g, "\n")
+    .replace(/\s+\/\s+/g, "\n");
+
+  const seen = new Set<string>();
+  return normalized
+    .split(/\n+/)
+    .map((item) =>
+      Array.from(placeholders.entries()).reduce(
+        (text, [placeholder, original]) =>
+          text.replace(new RegExp(escapeRegExp(placeholder), "g"), original),
+        item
+      )
+    )
+    .map((item) =>
+      item
+        .replace(/^\s*(?:[-•*]|\d+[.)])\s+/, "")
+        .replace(/\s+/g, " ")
+        .trim()
+    )
+    .filter((item) => item.length > 0)
+    .filter((item) => {
+      const normalizedItem = normalizeTerm(item);
+      if (!normalizedItem || seen.has(normalizedItem)) return false;
+      seen.add(normalizedItem);
+      return true;
+    });
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function adjustMustHaveSkillsForImportReview(
@@ -5466,6 +6921,19 @@ function buildEditedImportValues(
   };
 }
 
+function reconciledSuggestion(
+  analysis: AiJobPostImportAnalysis,
+  field: ReconciledJobContext["fieldSuggestions"][number]["field"]
+) {
+  const suggestion = analysis.reconciledContext?.fieldSuggestions.find(
+    (item) =>
+      item.field === field &&
+      item.suggestedValue?.trim() &&
+      item.confidence !== "low"
+  );
+  return suggestion?.suggestedValue?.trim();
+}
+
 function initialImportReviewAnswersForAnalysis(
   analysis: AiJobPostImportAnalysis
 ): ImportReviewAnswers {
@@ -5498,7 +6966,7 @@ function transferSectorDisplay(
     productType: edited.productType ?? analysis.prefill.productType,
     companyDescription:
       edited.companyDescription ?? analysis.prefill.companyDescription,
-    allowedSectorOptions: SECTORS,
+    allowedSectorOptions: SECTOR_CATALOG_LABELS,
   });
   return mapping.originalSectorLabel
     ? `${mapping.canonicalSector} · ${mapping.originalSectorLabel}`
@@ -5675,6 +7143,8 @@ function evaluationPlanRequestFromState(
     specialization: state.aiJobAnalysisDraft?.role.specialization.value ?? null,
     seniority: state.seniority,
     sector: state.sector,
+    sectorCatalogId: state.sectorSelection?.catalogId ?? null,
+    sectorSelection: state.sectorSelection,
     productType: state.productType,
     targetUsers: state.targetUsers,
     realJobProblem: state.realBusinessProblems,
@@ -5733,6 +7203,7 @@ function buildJobAnalysisSubmitPayload(state: FormState) {
   return {
     companyName: state.companyName,
     sector: state.sector,
+    sectorSelection: state.sectorSelection,
     productType: state.productType,
     targetUsers: state.targetUsers,
     companyDescription: state.companyDescription,
@@ -5763,6 +7234,8 @@ function buildJobAnalysisSubmitPayload(state: FormState) {
     practicalHiringInfo: buildPracticalHiringInfoFromState(state),
     aiJobAnalysisDraft: state.aiJobAnalysisDraft ?? undefined,
     aiJobAnalysisRunId: state.aiJobAnalysisRunId || undefined,
+    companyResearch: state.companyResearch ?? undefined,
+    reconciledContext: state.reconciledContext ?? undefined,
     evaluationIntent: state.evaluationIntent,
     aiEvaluationPlanDraft: state.aiEvaluationPlanDraft ?? undefined,
     approvedEvaluationPlan: state.approvedEvaluationPlan ?? undefined,
@@ -6122,6 +7595,9 @@ async function readJsonResponse<T>(response: Response): Promise<T | null> {
 }
 
 function formatAnalysisError(json: AnalysisResponse, status: number) {
+  if (json.code === EVALUATION_PLAN_STALE_CODE) {
+    return EVALUATION_PLAN_STALE_MESSAGE;
+  }
   const details = json.details
     ?.map((detail) => `${detail.path}: ${detail.message}`)
     .join("\n");

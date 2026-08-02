@@ -16,6 +16,7 @@ import {
   DEFAULT_VERIFY_VOICE_REALTIME_MAX_SECONDS,
   getVerifyVoiceRealtimeDevLimits,
 } from "../lib/verify-voice/realtime-dev-limits";
+import { buildOpenAIRealtimeResponseCreateEvent } from "../lib/verify-voice/openai-realtime-client";
 
 function assertDefaults() {
   const config = buildOpenAIRealtimeSessionConfig({});
@@ -33,7 +34,7 @@ function assertEnvOverrides() {
     OPENAI_REALTIME_MODEL: "custom-realtime-model",
     OPENAI_REALTIME_VOICE: "custom-voice",
   });
-  assert.equal(config.session.model, "custom-realtime-model");
+  assert.equal(config.session.model, DEFAULT_OPENAI_REALTIME_MODEL);
   assert.equal(config.session.audio.output.voice, "custom-voice");
 }
 
@@ -106,6 +107,14 @@ function assertRequestDoesNotExposeKeyInBody() {
   assert.equal(request.url, "https://api.openai.com/v1/realtime/client_secrets");
   assert.match(request.init.headers.Authorization, /^Bearer sk-test-secret$/);
   assert.doesNotMatch(request.init.body, /sk-test-secret/);
+  const body = JSON.parse(request.init.body);
+  assert.equal(body.session.model, "gpt-realtime-2.1-mini");
+}
+
+function assertResponseCreateKeepsSessionModel() {
+  const event = buildOpenAIRealtimeResponseCreateEvent();
+  assert.equal(event.type, "response.create");
+  assert.equal("model" in event.response, false);
 }
 
 assertDefaults();
@@ -115,6 +124,7 @@ assertSafetyIdentifierIsStableAndPrivate();
 assertFeatureFlags();
 assertRealtimeDevLimits();
 assertRequestDoesNotExposeKeyInBody();
+assertResponseCreateKeepsSessionModel();
 assert.match(NEDA_VERIFY_VOICE_REALTIME_INSTRUCTIONS, /AI kullanımı tespiti/);
 
 console.log("verify-voice-openai-realtime-config.test.ts passed");

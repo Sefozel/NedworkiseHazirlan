@@ -12,6 +12,7 @@ import {
   deriveScenarioDomains,
   deriveScenarioTaxonomy,
 } from "@/lib/scenario-taxonomy";
+import { buildEvaluationApproachSnapshotFromApprovedPlan } from "@/lib/evaluation-approach-material-contract";
 
 export function normalizeAiScenarioSuggestions(
   output: AiScenarioOutput,
@@ -37,25 +38,26 @@ export function normalizeAiScenarioOutputSignals(
       scenarioOptions: value.scenarioOptions.map((option) => {
         if (!isRecord(option)) return option;
         const level = typeof option.level === "string" ? option.level : "unknown";
-        const strong = enrichSignalList({
+        const strong = normalizeSignalListForReportOnly({
           value: option.expectedStrongSignals,
-          kind: "strong",
+          label: `${level}: expectedStrongSignals`,
           option,
           input,
         });
-        const weak = enrichSignalList({
+        const weak = normalizeSignalListForReportOnly({
           value: option.expectedWeakSignals,
-          kind: "weak",
+          label: `${level}: expectedWeakSignals`,
           option,
           input,
         });
 
         if (strong.changed) {
-          warnings.push(`${level}: expectedStrongSignals were enriched by normalizer.`);
+          warnings.push(`${level}: expectedStrongSignals were format-normalized by normalizer.`);
         }
         if (weak.changed) {
-          warnings.push(`${level}: expectedWeakSignals were enriched by normalizer.`);
+          warnings.push(`${level}: expectedWeakSignals were format-normalized by normalizer.`);
         }
+        warnings.push(...strong.warnings, ...weak.warnings);
 
         return {
           ...option,
@@ -68,53 +70,106 @@ export function normalizeAiScenarioOutputSignals(
   };
 }
 
-function enrichSignalList({
+function normalizeSignalListForReportOnly({
   value,
-  kind,
+  label,
   option,
   input,
 }: {
   value: unknown;
-  kind: "strong" | "weak";
+  label: string;
   option: Record<string, unknown>;
   input?: AiScenarioInputSnapshot;
 }) {
-  if (!Array.isArray(value)) return { items: value, changed: false };
-
-  const rawItems = value.filter((item): item is string => typeof item === "string");
-  const shouldEnrich = rawItems.length >= 2;
-  const pool = signalPoolFor(kind, input, option);
-  const items = rawItems.map((item, index) => {
-    const normalized = normalizeScenarioSignalText(item);
-    if (!shouldEnrich) return normalized;
-    if (isObservableSignal(normalized) && !isGenericScenarioSignal(normalized)) {
-      return normalized;
-    }
-    return pool[index % pool.length] ?? normalized;
-  });
-
-  if (shouldEnrich) {
-    for (const candidate of pool) {
-      if (items.length >= 4) break;
-      items.push(candidate);
-    }
+  if (!Array.isArray(value)) {
+    return {
+      items: value,
+      changed: false,
+      warnings: [
+        `${label} is missing or not an array; normalizer left it unchanged and did not generate content.`,
+      ],
+    };
   }
 
-  const uniqueItems = unique(items).slice(0, 8);
+  const rawItems = value.filter((item): item is string => typeof item === "string");
+  const formattedItems = rawItems.map(normalizeScenarioSignalText);
+  const isAiEvaluation = isAiEvaluationContextText(signalContextText(input, option));
+  const safeItems = isAiEvaluation
+    ? formattedItems.filter((item) => !AI_EVALUATION_FORBIDDEN_SIGNAL_PATTERN.test(item))
+    : formattedItems;
+  const uniqueItems = unique(safeItems).slice(0, 8);
+  const warnings: string[] = [];
+  const removedNonStringCount = value.length - rawItems.length;
+  const removedUnsafeCount = formattedItems.length - safeItems.length;
+
+  if (removedNonStringCount > 0) {
+    warnings.push(
+      `${label} included ${removedNonStringCount} non-string item(s); normalizer dropped them without replacement.`
+    );
+  }
+  if (removedUnsafeCount > 0) {
+    warnings.push(
+      `${label} included AI Evaluation-unsafe backend/data term(s); normalizer removed them without replacement.`
+    );
+  }
+  if (rawItems.length < 2) {
+    warnings.push(
+      `${label} count below required threshold (${rawItems.length}); content completion is disabled.`
+    );
+  }
+  if (uniqueItems.length < 4) {
+    warnings.push(
+      `${label} includes ${uniqueItems.length} item(s); normalizer did not append fallback signals.`
+    );
+  }
+
+  const genericItems = uniqueItems.filter(isGenericScenarioSignal);
+  if (genericItems.length > 0) {
+    warnings.push(
+      `${label} includes generic signal(s); normalizer reported them without replacement.`
+    );
+  }
+
+  const observableCount = uniqueItems.filter(isObservableScenarioSignal).length;
+  if (uniqueItems.length > 0 && observableCount === 0) {
+    warnings.push(
+      `${label} has no observable evidence/action signal; normalizer did not rewrite it.`
+    );
+  } else if (observableCount > 0 && observableCount < 2) {
+    warnings.push(
+      `${label} has limited observable evidence (${observableCount}); normalizer did not enrich it.`
+    );
+  }
+
+  const roleUnsafeItems = uniqueItems.filter((item) =>
+    isRoleUnsafeSignal(item, input, option)
+  );
+  if (roleUnsafeItems.length > 0) {
+    warnings.push(
+      `${label} includes potentially role-unsafe signal(s); normalizer preserved AI-provided text for validator/human review.`
+    );
+  }
+
+  if (warnings.length > 0) {
+    warnings.unshift(
+      `${label}: normalizerMode=format_report_only; contentCompletion=disabled; repairLoop=disabled; signalEnrichmentApplied=false.`
+    );
+  }
+
   return {
     items: uniqueItems,
     changed:
       uniqueItems.length !== rawItems.length ||
       uniqueItems.some((item, index) => item !== rawItems[index]),
+    warnings,
   };
 }
 
-function signalPoolFor(
-  kind: "strong" | "weak",
+function signalContextText(
   input: AiScenarioInputSnapshot | undefined,
   option: Record<string, unknown>
 ) {
-  const context = [
+  return [
     input?.roleFamily,
     input?.sector,
     input?.productType,
@@ -127,130 +182,43 @@ function signalPoolFor(
     .filter(Boolean)
     .join(" ")
     .toLocaleLowerCase("tr-TR");
-
-  if (isAiEvaluationContextText(context)) {
-    return kind === "strong"
-      ? aiEvaluationStrongSignals()
-      : aiEvaluationWeakSignals();
-  }
-
-  if (/data|analytics|analyst|metric|metrik|dashboard|funnel|sql|event/.test(context)) {
-    return kind === "strong" ? dataAnalyticsStrongSignals() : dataAnalyticsWeakSignals();
-  }
-
-  return kind === "strong" ? defaultStrongSignals(input, option) : defaultWeakSignals(input, option);
-}
-
-function dataAnalyticsStrongSignals() {
-  return [
-    "Aday, dashboard'daki aktif kullanıcı sayısını event tablosundaki user_id ve event_timestamp kayıtlarıyla karşılaştırır.",
-    "Aday, metriğin hangi event adı, zaman aralığı ve segment filtresiyle hesaplandığını açıklar.",
-    "Aday, funnel adımındaki düşüşü event parametresi, tracking değişikliği veya filtre farkıyla ilişkilendirir.",
-    "Aday, duplicate user veya segment çakışmasının metriği nasıl bozabileceğini belirtir.",
-    "Aday, SQL doğrulamasını ürün kararına etkisiyle birlikte açıklar.",
-    "Aday, dashboard sonucu ile ham event kaynağı arasındaki farkı kanıta dayalı şekilde yorumlar.",
-  ];
-}
-
-function dataAnalyticsWeakSignals() {
-  return [
-    "Aday, sadece dashboard ekranındaki sayıya bakıp ham event kaynağını doğrulamaz.",
-    "Aday, metrik tanımını belirtmeden SQL sonucunu yeterli kanıt sayar.",
-    "Aday, zaman aralığı, segment filtresi veya duplicate user ihtimalini kontrol etmez.",
-    "Aday, funnel düşüşünü kullanıcı davranışı ile tracking hatası arasında ayırmaz.",
-    "Aday, event adı veya event parametresi değişikliklerinin metriği nasıl etkileyebileceğini açıklamaz.",
-    "Aday, bulgusunu ürün/growth ekibinin karar etkisine bağlamaz.",
-  ];
-}
-
-function aiEvaluationStrongSignals() {
-  return [
-    "Aday, yanıt içindeki iddiayı metin kanıtı veya verilen bağlamla karşılaştırır.",
-    "Aday, problemli ifadeyi yanıt referansı ya da mesaj referansıyla işaretler.",
-    "Aday, riskli yanıt örüntüsünü yeniden test etmek için net prompt varyasyonu veya kontrol sorusu önerir.",
-    "Aday, hata türünü kullanıcı etkisi ve önerilen düzeltmeyle birlikte açıklar.",
-  ];
-}
-
-function aiEvaluationWeakSignals() {
-  return [
-    "Aday, problemli iddianın hangi mesaj veya yanıt parçasından geldiğini belirtmez.",
-    "Aday, verilen bağlamda olmayan bilgiyi ayırmadan genel yorum yapar.",
-    "Aday, riskli yanıt örüntüsünü doğrulamak için prompt varyasyonu veya kontrol sorusu önermez.",
-    "Aday, önerilen düzeltmeyi kanıt ve kullanıcı etkisine bağlamaz.",
-  ];
-}
-
-function defaultStrongSignals(
-  input: AiScenarioInputSnapshot | undefined,
-  option: Record<string, unknown>
-) {
-  const technicalObject = primaryTechnicalObject(input, option);
-  return [
-    `Aday, ${technicalObject} üzerindeki çelişkiyi somut kayıt veya response kanıtıyla karşılaştırır.`,
-    "Aday, log/API/DB kayıtlarını hangi sırayla kontrol edeceğini açıklar.",
-    "Aday, canlı sistem riskini test, monitoring veya doğrulama kontrolüyle kapatmayı önerir.",
-    "Aday, geçici düzeltme ile kalıcı veri tutarlılığı çözümünü ayırır.",
-  ];
-}
-
-function defaultWeakSignals(
-  input: AiScenarioInputSnapshot | undefined,
-  option: Record<string, unknown>
-) {
-  const technicalObject = primaryTechnicalObject(input, option);
-  return [
-    `Aday, ${technicalObject} için hangi kayıt veya response'un doğru kaynak olduğunu belirtmez.`,
-    "Aday, log/API/DB kanıt sırasını açıklamadan genel kontrol adımları yazar.",
-    "Aday, test veya monitoring kanıtı önermeden çözümün çalıştığını varsayar.",
-    "Aday, retry, cache, state veya veri tutarlılığı riskini somut kontrolle ayırmaz.",
-  ];
-}
-
-function primaryTechnicalObject(
-  input: AiScenarioInputSnapshot | undefined,
-  option: Record<string, unknown>
-) {
-  const context = [
-    input?.productType,
-    input?.realBusinessProblems,
-    asText(option.reportedProblem),
-    asStringArray(option.testedSkills).join(" "),
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLocaleLowerCase("tr-TR");
-
-  if (/payment|order|inventory|ödeme|sipariş|stok/.test(context)) {
-    return "payment/order/inventory state";
-  }
-  if (/permission|feature flag|billing|tenant/.test(context)) {
-    return "tenant, permission veya billing kaydı";
-  }
-  if (/ledger|transaction|fintech|settlement/.test(context)) {
-    return "transaction ve ledger kaydı";
-  }
-  if (/subscriber|telecom|provisioning|sla/.test(context)) {
-    return "subscriber state ve provisioning kaydı";
-  }
-  return "senaryo verisi";
-}
-
-function isObservableSignal(item: string) {
-  return /sql|query|sorgu|event|event_name|event_timestamp|user_id|tracking|metric|metrik|dashboard|funnel|retention|segment|cohort|filter|filtre|parametre|parameter|tablo|table|timestamp|time range|zaman aralığı|zaman araligi|duplicate user|active user|aktif kullanıcı|aktif kullanici|data quality|veri kalite|log|api|db|database|request|response|test|monitor|alert|idempot|retry|kanıt|kanit|kayıt|kayit|state|reconciliation|transaction|doğrula|dogrula|validation|kontrol/i.test(
-    item
-  );
 }
 
 function isGenericScenarioSignal(item: string) {
   const text = item.toLocaleLowerCase("tr-TR").trim();
   return (
-    /iyi analiz eder|mantıklı düşünür|mantikli dusunur|metrikleri yorumlar|veriyi inceler|zayıf analiz yapar|zayif analiz yapar|eksik kalır|eksik kalir|teknik iletişimi iyidir|teknik iletisimi iyidir/.test(
+    /iyi analiz eder|mantıklı düşünür|mantikli dusunur|metrikleri yorumlar|veriyi inceler|zayıf analiz yapar|zayif analiz yapar|eksik kalır|eksik kalir|teknik iletişimi iyidir|teknik iletisimi iyidir|kötü cevap verir|kotu cevap verir/.test(
       text
     ) ||
     /^(aday,\s*)?(iyi|mantıklı|mantikli|detaylı|detayli|güçlü|guclu|zayıf|zayif|yüzeysel|yuzeysel)\s+/.test(
       text
     )
+  );
+}
+
+function isObservableScenarioSignal(item: string) {
+  const text = item.toLocaleLowerCase("tr-TR");
+  const evidenceTerms =
+    /sql|query|sorgu|event|tracking|metric|metrik|dashboard|funnel|retention|segment|cohort|parametre|parameter|tablo|table|timestamp|time range|zaman aralığı|zaman araligi|duplicate user|active user|aktif kullanıcı|aktif kullanici|data quality|veri kalite|log|api|db|database|request|response|test|monitor|alert|idempot|retry|kanıt|kanit|kayıt|kayit|state|reconciliation|transaction|doğrula|dogrula|validation|kontrol|artifact|artefact|eser|materyal|referans|callback|coroutine|profiler|frame|memory|allocation|pooling|instantiate|destroy|edge-case/i;
+  const actionTerms =
+    /açıklar|aciklar|açıklamaz|aciklamaz|belirtir|belirtmez|belirtmeden|karşılaştırır|karsilastirir|karşılaştırmaz|karsilastirmaz|doğrular|dogrular|doğrulamaz|dogrulamaz|kontrol eder|kontrol etmez|kontrol edeceğini|kontrol edecegini|ayırt eder|ayirt eder|ayırmaz|ayirmaz|ilişkilendirir|iliskilendirir|bağlamaz|baglamaz|önerir|onerir|önermez|onermez|sunmaz|somutlaştırmaz|somutlastirmaz|sorgular|sorgulamaz|analiz eder|yorumlar|yorum yapar|kullanmaz|kullanmadan|kullanır|kullanir|kabul eder|sayar|kurar|izler|yazar|varsayar|hesaplandığını|hesaplandigini|kanıtlamaz|kanitlamaz|ölçmez|olcmez|test etmez|referans vermez/i;
+  return evidenceTerms.test(text) && actionTerms.test(text);
+}
+
+function isRoleUnsafeSignal(
+  item: string,
+  input: AiScenarioInputSnapshot | undefined,
+  option: Record<string, unknown>
+) {
+  const context = signalContextText(input, option);
+  const isFrontend =
+    /frontend|front-end|react|next\.?js|html|css|landing|website|web site|responsive|accessibility|seo|core web vitals|lcp|cls|inp|form capture/.test(
+      context
+    ) &&
+    !/backend|data\/analytics|data analyst|sql developer|database|dba/.test(context);
+  if (!isFrontend) return false;
+  return /sql|dashboard\s+sql|log\/api\/db|retry\/cache\/state|subscriber|provisioning|payment callback|ledger|reconciliation/i.test(
+    item
   );
 }
 
@@ -270,66 +238,30 @@ function isAiEvaluationContextText(value: string) {
   );
 }
 
+const AI_EVALUATION_FORBIDDEN_SIGNAL_PATTERN =
+  /log\/api\/db|monitoring|metric|event|source api|retry\/cache\/state|canlı sistem riski|backend/i;
+
 function normalizeAiEvaluationList(items: string[]) {
-  return unique(
-    items.map((item) => {
-      if (/problem çözme ve algoritmik düşünme/i.test(item)) {
-        return "Hata türü ayrıştırma";
-      }
-      if (/teknik iletişim ve karar açıklama/i.test(item)) {
-        return "Yapılandırılmış geri bildirim ve karar açıklama";
-      }
-      if (/test ve kalite farkındalığı/i.test(item)) {
-        return "Yanıt kalite kontrolü";
-      }
-      return sanitizeAiEvaluationText(item);
-    })
-  );
+  return unique(items.map(normalizeScenarioSignalText));
 }
 
 function normalizeAiEvaluationSignals(
   items: string[],
-  kind: "strong" | "weak"
+  _kind: "strong" | "weak"
 ) {
-  const sanitized = unique(items.map(sanitizeAiEvaluationText));
-  const forbiddenPattern =
-    /log\/api\/db|monitoring|metric|event|source api|retry\/cache\/state|canlı sistem riski|backend/i;
-  const filtered = sanitized.filter((item) => !forbiddenPattern.test(item));
-  const pool = kind === "strong" ? aiEvaluationStrongSignals() : aiEvaluationWeakSignals();
-  return unique([...filtered, ...pool]).slice(0, 8);
+  return unique(
+    items
+      .map(normalizeScenarioSignalText)
+      .filter((item) => !AI_EVALUATION_FORBIDDEN_SIGNAL_PATTERN.test(item))
+  ).slice(0, 8);
 }
 
 function normalizeAiEvaluationFollowUps(items: string[]) {
-  const replacements = [
-    "Hangi yanıt veya mesaj referansı kararınızı en güçlü destekliyor?",
-    "Riskli yanıt örüntüsünü doğrulamak için hangi prompt varyasyonunu denersiniz?",
-    "Verilen bağlamda olmayan iddiayı daha güvenli nasıl yeniden yazarsınız?",
-  ];
-  const forbiddenPattern =
-    /log\/api\/db|monitoring|metric|event|source api|retry\/cache\/state|canlı sistem riski|backend/i;
-  return unique([
-    ...items
-      .map(sanitizeAiEvaluationText)
-      .filter((item) => !forbiddenPattern.test(item)),
-    ...replacements,
-  ]).slice(0, 6);
-}
-
-function sanitizeAiEvaluationText(item: string) {
-  return item
-    .replace(/log\/API\/DB kayıtlarını hangi sırayla kontrol edeceğini açıklar\./gi, "yanıt içindeki iddiayı metin kanıtı veya verilen bağlamla karşılaştırır.")
-    .replace(/canlı sistem riskini test, monitoring veya doğrulama kontrolüyle kapatmayı önerir\./gi, "riskli yanıt örüntüsünü yeniden test etmek için net prompt varyasyonu veya kontrol sorusu önerir.")
-    .replace(/log\/API\/DB kanıt sırasını açıklamadan genel kontrol adımları yazar\./gi, "problemli iddianın hangi mesaj veya yanıt parçasından geldiğini belirtmez.")
-    .replace(/test veya monitoring kanıtı önermeden çözümün çalıştığını varsayar\./gi, "prompt varyasyonu veya ek kontrol sorusu önermeden kararını tamamlanmış varsayar.")
-    .replace(/metric\/event\/source api/gi, "yanıt referansı / mesaj referansı / metin içi kanıt")
-    .replace(/source api/gi, "verilen bağlam")
-    .replace(/log\/API\/DB/gi, "yanıt referansı / mesaj referansı")
-    .replace(/\bmonitoring\b/gi, "ek doğrulama")
-    .replace(/\bmetric\b/gi, "değerlendirme ölçütü")
-    .replace(/\bevent\b/gi, "yanıt örüntüsü")
-    .replace(/retry\/cache\/state/gi, "prompt varyasyonu / ek bağlam / yanıt tutarlılığı")
-    .replace(/canlı sistem riski/gi, "kullanıcı etkisi riski")
-    .replace(/\bbackend\b/gi, "yanıt değerlendirme");
+  return unique(
+    items
+      .map(normalizeScenarioSignalText)
+      .filter((item) => !AI_EVALUATION_FORBIDDEN_SIGNAL_PATTERN.test(item))
+  ).slice(0, 6);
 }
 
 function normalizeOption(
@@ -402,6 +334,12 @@ function normalizeOption(
     title: option.title,
     scenarioType:
       taxonomy.formatKey === "CODE_DEBUGGING" ? rawScenarioType : taxonomy.formatLabel,
+    evaluationApproach:
+      buildEvaluationApproachSnapshotFromApprovedPlan(
+        analysis.approvedEvaluationPlan
+      ),
+    approvedEvaluationPlanHash:
+      analysis.approvedEvaluationPlanHash ?? null,
     difficulty: difficultyLabel(option.level),
     estimatedDurationMinutes: Math.max(5, Math.round(option.estimatedMinutes)),
     companyContext:
@@ -412,9 +350,7 @@ function normalizeOption(
       .filter(Boolean)
       .slice(0, 4),
     candidateTask: option.candidateTask,
-    answerFieldsJson: option.answerSections.length
-      ? option.answerSections
-      : defaultAnswerFields(option.level),
+    answerFieldsJson: option.answerSections,
     measuredSkillAreasJson: isAiEvaluation
       ? normalizeAiEvaluationList(measuredSkillAreas)
       : measuredSkillAreas,
@@ -468,28 +404,6 @@ function variantLabel(variant: ScenarioVariant) {
   return "Ayırt edici";
 }
 
-function defaultAnswerFields(level: AiScenarioOptionOutput["level"]) {
-  if (level === "fast") {
-    return ["Problem analizi", "İlk kontrol adımları", "Kısa çözüm önerisi"];
-  }
-  if (level === "balanced") {
-    return [
-      "Problem analizi",
-      "Debugging / inceleme yaklaşımı",
-      "Önerilen çözüm",
-      "Opsiyonel kod / pseudo-code",
-    ];
-  }
-  return [
-    "Problem analizi",
-    "Kök neden araştırması",
-    "Kalıcı çözüm tasarımı",
-    "Trade-off / alternatif çözüm kıyaslaması",
-    "Edge case / production riski",
-    "Opsiyonel kod / pseudo-code",
-  ];
-}
-
 function levelOrder(level: AiScenarioOptionOutput["level"]) {
   if (level === "fast") return 1;
   if (level === "balanced") return 2;
@@ -509,38 +423,8 @@ function unique(items: string[]) {
   return result;
 }
 
-function normalizeSignalList(value: unknown) {
-  if (!Array.isArray(value)) return value;
-  return value.map((item) =>
-    typeof item === "string" ? normalizeScenarioSignalText(item) : item
-  );
-}
-
 export function normalizeScenarioSignalText(value: string) {
-  const text = value.trim();
-  const lower = text.toLocaleLowerCase("tr-TR");
-
-  if (/^metrik tanımını açıklar\.?$|^metrik tanimini aciklar\.?$/.test(lower)) {
-    return "Aday, metriğin hangi event, zaman aralığı ve segment filtresiyle hesaplandığını açıklar.";
-  }
-
-  if (/^eventleri kontrol eder\.?$|^eventleri inceler\.?$/.test(lower)) {
-    return "Aday, dashboard metriğini etkileyen event adlarını ve event parametrelerini kontrol eder.";
-  }
-
-  if (/^sql ile kontrol eder\.?$|^sql kontrolü yapar\.?$|^sql kontrolu yapar\.?$/.test(lower)) {
-    return "Aday, dashboard metriği ile event tablosu arasındaki farkı SQL sorgusuyla kontrol eder.";
-  }
-
-  if (/^dashboard'?a bakar\.?$|^dashboard ekranına bakar\.?$|^dashboard ekranina bakar\.?$/.test(lower)) {
-    return "Aday, dashboard sayısını event kaynağı, zaman aralığı ve segment filtresiyle karşılaştırmadan yeterli kanıt sayar.";
-  }
-
-  if (/^funnel'?ı inceler\.?$|^funnel'?i inceler\.?$|^funnel düşüşünü inceler\.?$|^funnel dususunu inceler\.?$/.test(lower)) {
-    return "Aday, funnel adımındaki düşüşü event parametresi, segment filtresi ve tracking değişikliğiyle ilişkilendirir.";
-  }
-
-  return text;
+  return value.trim().replace(/\s+/g, " ");
 }
 
 function slug(value: string) {

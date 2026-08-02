@@ -82,7 +82,9 @@ function makeFixedCandidate(c: GoldenCase): CandidateApplication {
 
 function evaluateCase(c: GoldenCase) {
   const app = makeFixedCandidate(c);
-  const r = runFreshDraftEvaluation(app);
+  const r = runFreshDraftEvaluation(app, {
+    allowLegacyGenericEvaluationForTest: true,
+  });
   const technicalHits = collectTechnicalHits(r.debugJson);
   return {
     id: c.id,

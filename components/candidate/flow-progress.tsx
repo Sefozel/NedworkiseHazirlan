@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Check } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const FLOW_STEPS = [
@@ -116,9 +116,9 @@ export function FlowProgress() {
                   className={cn(
                     "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold transition-colors",
                     isPhaseDone
-                      ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/400 text-white"
+                      ? "border-emerald-600 bg-emerald-600 text-white"
                       : isPhaseActive
-                      ? "border-accent bg-accent text-white"
+                      ? "border-primary bg-primary text-primary-foreground"
                       : "border-border bg-card text-muted-foreground"
                   )}
                 >
@@ -148,7 +148,7 @@ export function FlowProgress() {
                 <div
                   className={cn(
                     "h-full transition-all duration-300",
-                    isPhaseDone ? "bg-emerald-50 dark:bg-emerald-950/400" : "bg-accent"
+                    isPhaseDone ? "bg-emerald-500" : "bg-accent"
                   )}
                   style={{ width: `${phaseFill}%` }}
                 />
@@ -176,31 +176,35 @@ export function FlowFooter({
 }) {
   return (
     <div className="mt-8 flex flex-col-reverse items-stretch gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
+      {/* Yön işaretleri metin okuyla (← →) yazılıydı: ekran okuyucu bunları
+          "sol ok" diye okur ve yazı tipine göre hizası kayar. Lucide ikonu
+          `aria-hidden` gelir, etiket metni tek başına anlamlı kalır. */}
       {backHref ? (
         <Link
           href={backHref}
-          className="inline-flex h-10 items-center justify-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md px-3 text-b3-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
-          ← Geri
+          <ArrowLeft className="h-4 w-4" />
+          Geri
         </Link>
       ) : (
         <span />
       )}
       <div className="flex items-center gap-3 sm:justify-end">
-        {hint && (
-          <span className="text-xs text-muted-foreground">{hint}</span>
-        )}
+        {hint && <span className="text-b4 text-muted-foreground">{hint}</span>}
         {onNext && (
           <button
             onClick={onNext}
             disabled={nextDisabled}
             className={cn(
-              "inline-flex h-10 items-center rounded-md px-5 text-sm font-medium shadow-sm transition-colors",
-              "bg-foreground text-background hover:bg-foreground/90",
+              "inline-flex h-10 items-center gap-2 rounded-md px-5 text-b3-medium shadow-sm transition-colors",
+              "bg-primary text-primary-foreground hover:bg-primary/90",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
               "disabled:cursor-not-allowed disabled:opacity-50"
             )}
           >
-            {nextLabel} →
+            {nextLabel}
+            <ArrowRight className="h-4 w-4" />
           </button>
         )}
       </div>
